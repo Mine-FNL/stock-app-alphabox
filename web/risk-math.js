@@ -202,7 +202,7 @@ const RISK = (() => {
     for (const r of grid) { if (table && r.filter(Boolean).length < 2) continue; const t = (r[ci] || "").toUpperCase().replace(/^\$(?=.)/, "").replace(/\*+$/, ""); if (!t || /^((ACCOUNT |GRAND |PORTFOLIO |SUB ?)?TOTALS?|SUM|PENDING ACTIVITY)\b/.test(t)) continue; if (qi < 0) { rows.push({t, q: 1}); continue; } const n = number(r[qi] ?? ""); if (!n) { bad.push(t); continue; } pct = pct || n.pct; rows.push({t, q: n.v}); }
     if (bad.length) notes.push(`No usable number for ${bad.slice(0, 8).join(", ")}${bad.length > 8 ? ` and ${bad.length - 8} more` : ""}: left out.`);
     if (qi < 0) return {rows, kind: "equal", notes, table};
-    if (!kind) { const g = sum(rows.map(r => Math.abs(r.q))), near = v => Math.abs(g - v) <= v * .05; kind = pct || near(1) || near(100) ? "weight" : "shares"; notes.push(kind === "weight" ? "Read the numbers as weights." : "Read the numbers as share counts. If they are dollars or weights, change it below."); }
+    if (!kind) { const g = sum(rows.map(r => Math.abs(r.q))), near = v => Math.abs(g - v) <= v * .05; kind = pct || near(1) || near(100) ? "weight" : "shares"; notes.push(kind === "weight" ? "Read the numbers as weights." : "Read the numbers as share counts. If they are dollars or weights, change Amounts under Portfolio."); }
     if (want && kind !== want) { if (want === "equal") return {rows: rows.map(r => ({t: r.t, q: 1})), kind: want, notes: []}; if (kind === "weight" && pct) rows.forEach(r => { r.q /= 100; }); kind = want; pct = false; notes.length = bad.length ? 1 : 0; }
     if (kind === "weight" && (pct || sum(rows.map(r => Math.abs(r.q))) > 5)) rows.forEach(r => { r.q /= 100; });
     return {rows, kind, notes, table};

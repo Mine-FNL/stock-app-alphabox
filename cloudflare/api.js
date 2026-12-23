@@ -119,7 +119,7 @@ async function risk(env, o, b) {
   const shock = s => { const z = R.shock(A.Fc, A.beta, Object.fromEntries(Object.entries(s).map(([k, v]) => [K.indexOf(k), v])), true); return round(z.total); };
   if (hl.unknown.length) notes.push(`Not in the data, left out: ${hl.unknown.join(", ")}.`);
   if (A.left.length) notes.push(`Too new to measure (under 126 days), left out: ${A.left.join(", ")}.`);
-  notes.push(...hl.got.notes.map(n => n.replace(/ If they are dollars or weights, change it below\./, " Send amounts: \"value\" or \"weight\" if they are dollars or weights.")));
+  notes.push(...hl.got.notes.map(n => n.replace(/ If they are dollars or weights, change Amounts under Portfolio\./, " Send amounts: \"value\" or \"weight\" if they are dollars or weights.")));
   if (A.filled > .005) notes.push(`${round(A.filled * 100, 1)}% of the window had no price for some holdings; those days are simulated from factor exposures.`);
   return {
     as_of: date(ix.dates.length - 1), window: {days: look, from: date(A.a), to: date(ix.dates.length - 1)}, benchmark: bench, confidence: conf, account_value: value, account_value_assumed: !toNum(b.account_value) && !hl.w.value, notes,
