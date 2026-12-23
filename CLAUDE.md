@@ -13,9 +13,10 @@ what an agent must know before changing anything.
   data as static files, at https://stock-app.tmp-r-9-u-y0.workers.dev. `cloudflare/worker.js` is its only code: it asks for a
   password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`).
   `make cloudflare` deploys the pages from git HEAD (commit first) together with `data/derived/`, as one version.
-- **The old address** https://165-227-215-72.sslip.io/stocks/ on the trading server only redirects here (302, made by
-  `make redirect`). The server holds no copy. When the Cloudflare address changes, set `cloudflare_url` in `settings.toml` and
-  run `make redirect`. The trading repo's home page links to the site and to its Data page (`pages/site/site.toml` there).
+- **The app's earlier address** on the trading server only redirects here (302, made by `make redirect`, which reaches
+  the server named by `server` in `settings.toml`). The server holds no copy. When the Cloudflare address changes, set
+  `cloudflare_url` in `settings.toml` and run `make redirect`. The trading repo's home page links to the site and to its Data
+  page (`pages/site/site.toml` there).
 - **The refresh job** is `.github/workflows/refresh.yml`, on GitHub Actions:
   - Mondays: Yahoo and French.
   - Tuesday to Saturday: Sharadar's daily prices.
