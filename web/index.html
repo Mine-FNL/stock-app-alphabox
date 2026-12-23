@@ -287,7 +287,7 @@ function statements() {
       table(["", ...ix.map(i => day(T.end[i].slice(0, 7)))], live.map(([n, z]) => h("tr", {class: "pickrow" + (z === st.row ? " on" : ""), onclick: () => { st.row = z; draw(); }}, h("td", {}, h("button", {type: "button", class: "flat", "aria-pressed": String(z === st.row)}, n)), ix.map(i => h("td", {class: st.view === "growth" ? tone(fig(z, i)) : null}, show_(z, fig(z, i)))))))); };
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
-const missing = () => [h("h2", {}, "What this page doesn't have"), h("p", {}, "Analysts' forecasts and price targets, company guidance, sales by product or region, what management said on calls, insider trading, who owns the shares, short interest, and news. A full research report would cover these, so check them before acting."), h("p", {class: "muted small"}, `Source: Sharadar, from company filings. Prices to ${day(IX.prices)}, filings to ${day(IX.filings)}; nothing refreshes by itself yet. For information only, not advice.`)];
+const missing = () => [h("h2", {}, "What this page doesn't have"), h("p", {}, "Analysts' forecasts and price targets, company guidance, sales by product or region, what management said on calls, insider trading, who owns the shares, short interest, and news. A full research report would cover these, so check them before acting."), h("p", {class: "muted small"}, `Prices as of ${day(IX.prices)}, filings as of ${day(IX.filings)}.`)];
 
 // looking up
 const key = "stocks-recent", recent = () => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; } };
