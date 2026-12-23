@@ -26,8 +26,8 @@ and add the answer here afterwards. All dates are 2026.
 
 ## Writing and the look of the pages
 
-- **Plain words, no unexplained shorthand.** Every chart says what it asks, how to read it and what it shows now, in a line
-  or two.
+- **Plain words, no unexplained shorthand.** **One short line per chart** saying what it asks and how to read it (confirmed
+  12-23: "one short line per chart is fine"); no more than that.
 - **Less text.** 12-23: "cut down the explanatory text" on every page (risk, lookup, rankings, data); removed the lookup intro,
   the "What this page doesn't have" list, the "What it can't tell you" section, the methods tab's data table, source column and
   dates.
@@ -95,7 +95,7 @@ and add the answer here afterwards. All dates are 2026.
 
 - **A separate private repo** (github.com/aurtistictrader/stock-app), **fresh history**, self-contained (12-23).
 - **Cloudflare only** ("cloudflare only, redirect /stocks/ there", 12-23); the old trading-server address only redirects.
-- **The site is public, except the Data page,** which has a simple password and is out of the nav bar (12-23). The browser
+- **The site stays public, except the Data page** (confirmed 12-23: "keep the site public"). The Data page has a simple password and is out of the nav bar (12-23). The browser
   remembers it (12-23: "cache the password for /data").
 - **A JSON API that a separate MCP server or other tool can use; no API key for now; a private document describing it**
   ("forgo the api key for now, just build the api and give me a private doc for it", 12-23).
@@ -107,13 +107,9 @@ and add the answer here afterwards. All dates are 2026.
 
 These came up while writing this and aren't settled anywhere I could find:
 
-1. **Who else will use it?** It reads as a personal tool, but the original ask mentions analysts and family offices and the API
-   is meant to be shared. Should the public site stay open to anyone with the link?
-2. **How much explanation is right?** The owner cut most explanatory text, while the project rule says every chart explains
-   what it asks and how to read it. Is one short line per chart the right amount?
-3. **Phones:** how much should the layout be tuned for phones, and which pages matter most there?
-4. **Alerts:** the watchlist is browser-only. Is email or push notification wanted later (it would need sign-in and a server)?
-5. **Where monitoring and execution live:** should portfolio monitoring and execution recommendations grow in this app, or
+1. **Phones:** how much should the layout be tuned for phones, and which pages matter most there?
+2. **Alerts:** the watchlist is browser-only. Is email or push notification wanted later (it would need sign-in and a server)?
+3. **Where monitoring and execution live:** should portfolio monitoring and execution recommendations grow in this app, or
    stay in the trading project?
-6. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
+4. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
    look first. Is that on the horizon?

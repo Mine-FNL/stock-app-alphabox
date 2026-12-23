@@ -66,5 +66,5 @@ what an agent must know before changing anything.
 - **End commit messages with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Run `make test` before committing.
   It needs Node: the risk maths runs in node against numpy and scipy, and broker imports run against `tests/brokers/`.
 - **A change to the pages or data isn't done until it is deployed** (`make cloudflare`) and checked on the live site.
-- **Write for the owner:** plain words and no unexplained shorthand. Every chart says what it asks, how to read it, and what it
-  shows now.
+- **Write for the owner:** plain words and no unexplained shorthand. Each chart gets one short line saying what it asks and
+  how to read it, and no more (owner, 2026-12-23). The site stays public, apart from the Data page.
