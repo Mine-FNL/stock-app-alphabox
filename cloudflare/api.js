@@ -168,7 +168,7 @@ export async function api(request, env) {
   const url = new URL(request.url), path = url.pathname.replace(/\/+$/, ""), o = url.origin;
   if (request.method === "OPTIONS") return new Response(null, {status: 204, headers: HEAD});
   try {
-    if (path === "/api" || path === BASE) return json({name: "Ballast API", version: V, endpoints: ENDPOINTS.map(([method, path, what]) => ({method, path, what}))});
+    if (path === "/api" || path === BASE) return json({name: "AlphaBox API", version: V, endpoints: ENDPOINTS.map(([method, path, what]) => ({method, path, what}))});
     if (!path.startsWith(BASE + "/")) throw new Fail(404, "not_found", `Unknown path. See /api for the endpoints.`);
     const p = path.slice(BASE.length + 1).split("/").map(decodeURIComponent);
     if (p[0] === "portfolio" && p[1] === "risk" && p.length === 2) {

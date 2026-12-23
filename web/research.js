@@ -26,7 +26,7 @@ const RESEARCH = (() => {
     const box_ = h("textarea", {placeholder: "Your thesis, open questions, what to check next.", "aria-label": `Your notes on ${t}`, style: "min-height:110px", oninput: () => { clearTimeout(wait); wait = setTimeout(() => {
       const all = notes(), v = box_.value.trim(); if (v) all[t] = {text: box_.value, at: today()}; else delete all[t]; write(NK, all); said.textContent = v ? "Saved" : ""; }, 400); }});
     box_.value = n ? n.text : "";
-    return h("section", {class: "noprint"}, h("h2", {}, "Your notes"), box_, h("div", {class: "set"}, star(t), said), h("p", {class: "muted small"}, "Notes and the watchlist stay in this browser."));
+    return h("section", {class: "noprint"}, h("h2", {}, "Your notes"), box_, h("div", {class: "set"}, star(t), C && C.t === t && compareLink(C), said), h("p", {class: "muted small"}, "Notes and the watchlist stay in this browser."));
   }
 
   // the market: the S&P 500, sectors and factors over a period, and how widely the year's gains are spread
