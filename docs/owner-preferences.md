@@ -39,6 +39,8 @@ and add the answer here afterwards. All dates are 2026.
   codes, keyboard shortcuts, dense tables.
 - **Buttons must look like buttons:** "Add to watchlist" and "Compare" looked "like part of the title", so they got their own
   group (12-23).
+- **Desktop first; phones are secondary** (12-23). Pages must still work on a phone (nothing cut off or unusable), but
+  layout effort goes to the desktop.
 - **Names:** the app went Stock app → Ballast ("use Ballast", 12-23) → AlphaBox (12-23). The home is **Market Overview**, the
   company page is **Research** (formerly Lookup), 12-23.
 
@@ -100,14 +102,11 @@ and add the answer here afterwards. All dates are 2026.
   remembers it (12-23: "cache the password for /data").
 - **A JSON API that a separate MCP server or other tool can use; no API key for now; a private document describing it**
   ("forgo the api key for now, just build the api and give me a private doc for it", 12-23).
-- **No licence, nothing commercial for now** (12-23).
+- **No licence, nothing commercial for now** (12-23, confirmed again the same day). If that changes, check Sharadar's licence
+  and the bundled libraries' terms first.
 - **The refresh runs on GitHub Actions** with its own AWS user, `stock-app-refresh` ("create the dedicated stock-app-refresh
   key", 12-23).
 
 ## Open questions to ask the owner
 
-These came up while writing this and aren't settled anywhere I could find:
-
-1. **Phones:** how much should the layout be tuned for phones, and which pages matter most there?
-2. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
-   look first. Is that on the horizon?
+None open as of 2026-12-23. Add new ones here as they come up, and move each answer into its section once given.
