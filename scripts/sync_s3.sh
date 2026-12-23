@@ -15,6 +15,7 @@ RAW=$("$PY" -c "import sys; sys.path.insert(0, '$ROOT'); import stockapp; print(
 ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1.zip' --include 'sharadar/*/sep.zip'
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
+      --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
       --include 'yahoo-risk-funds/*' --include 'french-factors/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in

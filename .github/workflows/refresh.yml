@@ -3,9 +3,12 @@
 # Each run's result goes in the shared run log (scripts/runs.sh), which the site's Data page (data.html) shows.
 #
 # When:
+#   Tue-Sat 10:00 UTC        the newest Sharadar prices and valuations (make ingest-daily: TICKERS, plus a week of SEP and DAILY
+#                            on top of the monthly snapshot) and the free sources, then rebuild and redeploy. The free sources come
+#                            daily too: the risk page's prices stop at the newest Yahoo SPY day
 #   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy
 #   the 2nd of each month    the same plus a new Sharadar snapshot (paid; prices and filings for every company)
-#   by hand                  Actions > Refresh data > Run workflow, choosing whether to fetch Sharadar
+#   by hand                  Actions > Refresh data > Run workflow, choosing a full Sharadar snapshot or the daily prices
 #
 # Repository secrets it needs (GitHub: Settings > Secrets and variables > Actions > New repository secret, or `gh secret set NAME`):
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
@@ -22,12 +25,17 @@ name: Refresh data
 
 on:
   schedule:
+    - cron: "0 10 * * 2-6"
     - cron: "0 7 * * 1"
     - cron: "0 8 2 * *"
   workflow_dispatch:
     inputs:
       sharadar:
         description: "Also fetch a new Sharadar snapshot (paid key; slow)"
+        type: boolean
+        default: false
+      daily:
+        description: "Also fetch Sharadar's newest prices and valuations (paid key; a minute or two)"
         type: boolean
         default: false
 
@@ -44,6 +52,7 @@ jobs:
     timeout-minutes: 120
     env:
       SHARADAR: ${{ github.event.schedule == '0 8 2 * *' || inputs.sharadar == true }}
+      DAILY: ${{ github.event.schedule == '0 10 * * 2-6' || inputs.daily == true }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +101,12 @@ jobs:
         run: |
           .venv/bin/python scripts/fetch.py sharadar
           scripts/sync_s3.sh push
+
+      - name: Ingest Sharadar's newest prices and valuations, store them on S3
+        if: env.DAILY == 'true' && env.SHARADAR != 'true'
+        env:
+          NASDAQ_DATA_LINK_API_KEY: ${{ secrets.NASDAQ_DATA_LINK_API_KEY }}
+        run: make ingest-daily
 
       - name: Save the raw data for the next run
         if: always()

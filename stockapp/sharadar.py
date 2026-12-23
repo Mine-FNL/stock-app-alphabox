@@ -208,3 +208,120 @@ def fetch(tables: list[str], via: str = "sharadar") -> str:
     req = {"captured": captured, "via": via, "from": FROM, "names": len(universe()), "files": requests}
     stockapp.store_bytes(json.dumps(req, indent=1).encode(), "requests.json", DATASET, captured)
     return captured
+
+
+# ---- daily: recent rows on top of the newest full snapshot ----
+
+RECENT = ("SEP", "DAILY")         # the tables a daily fetch adds rows to; TICKERS comes whole with them, SF1 and EVENTS stay monthly
+OVERLAP = 7                       # days each daily fetch reaches back before the newest data already stored, so splices overlap
+CLOSE_LIKE = ("open", "high", "low", "close")      # split-adjusted in SEP: rescaled across a splice with close's ratio
+WHY_DAILY = "stock app: the newest prices and valuations of every US stock, on top of the monthly snapshot"
+
+
+def _day(folder_name: str) -> str:
+    return f"{folder_name[:4]}-{folder_name[4:6]}-{folder_name[6:8]}"
+
+
+def fetch_recent(via: str = "sharadar") -> str:
+    """TICKERS whole, and every SEP and DAILY row from OVERLAP days before the newest stored data of that table, into a new
+    snapshot: <table>-delta-p01.csv pages (or <table>-delta.zip by Nasdaq export). If Sharadar refuses a date-only request, the
+    rows come in pages of 30 of the stocks priced in that window instead (<table>-delta-NNN-pNN.csv). Returns the folder name."""
+    if via not in ROUTES:
+        raise SystemExit(f"via must be one of {sorted(ROUTES)}")
+    since = {}
+    for t in RECENT:
+        parts = stockapp.sharadar_parts(t.lower())
+        since[t] = str((pd.Timestamp(_day(parts[-1]["folder"].name)) - pd.Timedelta(days=OVERLAP)).date())
+    k = key()
+    captured = stockapp.captured_now()
+    folder = stockapp.RAW / DATASET / captured
+    log = folder / "fetch-log.jsonl"
+    requests: list[dict] = []
+
+    def keep(fn: str, raw: bytes, table: str, t0: float, how: str) -> None:
+        dest = stockapp.store_bytes(raw, fn, DATASET, captured)
+        requests.append({"file": fn, "table": table, "via": via, "how": how, "bytes": len(raw)})
+        stockapp.log(log, {"at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "why": WHY_DAILY, "input": f"sharadar {table}",
+                           "source": ROUTES[via], "ok": True, "bytes": len(raw), "stored": str(dest.relative_to(stockapp.DATA)),
+                           "seconds": round(time.time() - t0, 1)})
+
+    t0 = time.time()
+    (ext, raw), = get("TICKERS", {}, via, k)
+    keep(f"tickers.{ext}", raw, "TICKERS", t0, "whole table")
+    tickers = read_table_bytes(raw, f"tickers.{ext}")
+    for table in RECENT:
+        name, t0 = table.lower(), time.time()
+        try:
+            got = get(table, {"date.gte": since[table]}, via, k)
+            for i, (ext, raw) in enumerate(got):
+                keep(f"{name}-delta.{ext}" if ext == "zip" else f"{name}-delta-p{i + 1:02d}.{ext}", raw, table, t0, f"every row from {since[table]}")
+            print(f"{table}: every row from {since[table]}, {sum(len(r) for _, r in got) / 1e6:.1f} MB", flush=True)
+            continue
+        except (SystemExit, ValueError) as e:
+            if isinstance(e, KeyMissing) or "refused the key" in str(e):
+                raise
+            print(f"{table}: a date-only request was refused ({str(e)[:160]}); asking in pages of {CHUNK} names", flush=True)
+        t = tickers[tickers["table"].isin(["SEP", "stocks"])]
+        recent = sorted(t.loc[pd.to_datetime(t["lastpricedate"], errors="coerce") >= pd.Timestamp(since[table]), "ticker"].dropna().astype(str).unique())
+        for j, c in enumerate(ticker_chunks(recent), 1):
+            t0 = time.time()
+            for i, (ext, raw) in enumerate(get(table, {"ticker": ",".join(c), "date.gte": since[table]}, via, k)):
+                keep(f"{name}-delta-{j:03d}-p{i + 1:02d}.{ext}", raw, table, t0, f"{len(c)} tickers from {since[table]}")
+        print(f"{table}: {len(recent)} names from {since[table]}", flush=True)
+    req = {"captured": captured, "via": via, "from": min(since.values()), "since": since, "names": len(names(tickers)), "files": requests}
+    stockapp.store_bytes(json.dumps(req, indent=1).encode(), "requests.json", DATASET, captured)
+    return captured
+
+
+def stream(table: str, columns: list[str] | None, types, keep=None):
+    """Arrow tables of one Sharadar table: the newest full snapshot, then each newer daily fetch, each source cut off where the next
+    one starts, so the newest copy of a day wins. Across a splice, older SEP prices are rescaled to the newer copy's adjustment
+    (a split or dividend since then changes every earlier close and closeadj), with the median ratio over the days both hold.
+    columns: what to read (None: all); types(cols) -> {column: arrow type}; keep(table) -> table, a filter run on each batch."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.csv as pacsv
+    parts = stockapp.sharadar_parts(table)
+    cuts = [p["since"] for p in parts[1:]] + [None]                   # each source keeps the days before the next one starts
+
+    def batches(files, cols=None, conv_cols=None):
+        for header, f in stockapp.csv_streams(files):
+            use = [c for c in (cols or header) if c in header]
+            conv = pacsv.ConvertOptions(column_types=types(header), include_columns=use, null_values=[""], strings_can_be_null=True)
+            for b in pacsv.open_csv(f, read_options=pacsv.ReadOptions(block_size=1 << 25, column_names=header), convert_options=conv):
+                yield pa.Table.from_batches([b])
+
+    factor: list[dict] = [{} for _ in parts]                          # per source: column -> (tickers, factors) to rescale by
+    if table == "sep" and len(parts) > 1:
+        need = ["ticker", "date", "close", "closeadj"]
+        tails = []                                                    # each source's rows on or after the next source's start
+        for p, cut in zip(parts, cuts):
+            rows = [b.filter(pc.greater_equal(b["date"], cut)) if cut else b for b in batches(p["files"], need)]
+            tails.append(pa.concat_tables(rows).to_pandas() if rows else pd.DataFrame(columns=need))
+        step = []
+        for i in range(len(parts) - 1):
+            m = tails[i].merge(tails[i + 1], on=["ticker", "date"], suffixes=("", "_new"))
+            r = pd.DataFrame({"ticker": m["ticker"], "close": m["close_new"] / m["close"], "closeadj": m["closeadj_new"] / m["closeadj"]})
+            r = r.replace([float("inf"), -float("inf")], float("nan")).groupby("ticker").median()
+            step.append(r.where((r - 1).abs() > 1e-6, 1.0).fillna(1.0))
+        total = pd.DataFrame(columns=["close", "closeadj"], dtype=float)
+        for i in range(len(parts) - 2, -1, -1):                       # source i is rescaled by every later splice's ratio
+            total = step[i].mul(total, fill_value=1.0) if len(total) else step[i]
+            moved = total[(total["close"] != 1) | (total["closeadj"] != 1)]
+            if len(moved):
+                tk = pa.array(moved.index.astype(str))
+                factor[i] = {"close": (tk, pa.array(moved["close"].to_numpy())), "closeadj": (tk, pa.array(moved["closeadj"].to_numpy()))}
+
+    for p, cut, fac in zip(parts, cuts, factor):
+        for b in batches(p["files"], columns):
+            if cut:
+                b = b.filter(pc.less(b["date"], cut))
+            if fac and len(b):
+                for col in b.column_names:
+                    src = "closeadj" if col == "closeadj" else "close" if col in CLOSE_LIKE or col == "volume" else None
+                    if src:
+                        tk, f = fac[src]
+                        mult = pc.fill_null(pc.take(f, pc.index_in(b["ticker"], value_set=tk)), 1.0)
+                        new = pc.divide(b[col], mult) if col == "volume" else pc.multiply(b[col], mult)
+                        b = b.set_column(b.column_names.index(col), col, new)
+            yield keep(b) if keep else b

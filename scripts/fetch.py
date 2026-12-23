@@ -1,6 +1,7 @@
 """Fetch the app's data into data/raw/. Each run writes a new dated folder; nothing already stored is changed.
 
     python scripts/fetch.py sharadar [--via sharadar|nasdaq] [--tables SEP,DAILY]   # paid: needs NASDAQ_DATA_LINK_API_KEY in the shell
+    python scripts/fetch.py sharadar --daily                                         # paid: TICKERS, plus the last week or so of SEP and DAILY
     python scripts/fetch.py sharadar --import /path/to/zips                          # zips you already hold (tickers.zip, sf1.zip, ...)
     python scripts/fetch.py funds                                                    # Yahoo: the ~125 funds and coins, free
     python scripts/fetch.py factors                                                  # Kenneth French's daily factors, free
@@ -22,6 +23,7 @@ def main() -> None:
     a.add_argument("what", choices=("sharadar", "funds", "factors"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
+    a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
     a.add_argument("--import", dest="imp", type=pathlib.Path, help="a folder holding Sharadar zips to store instead of downloading")
     x = a.parse_args()
     if x.what == "funds":
@@ -39,6 +41,9 @@ def main() -> None:
                 if not src.is_file():
                     sys.exit(f"no {src}")
                 print(stockapp.ingest(src, "sharadar", captured, link=True))
+            return
+        if x.daily:
+            print(stockapp.RAW / sharadar.DATASET / sharadar.fetch_recent(x.via))
             return
         print(stockapp.RAW / sharadar.DATASET / sharadar.fetch(tables, x.via))
 

@@ -13,11 +13,11 @@ from concurrent.futures import ProcessPoolExecutor
 
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
+from stockapp import sharadar  # noqa: E402
 
 OUT = stockapp.DERIVED / "stock-lookup"
 ORDER = ("tickers", "events", "sf1", "sep", "daily")         # tickers first: the others keep only listed names
@@ -33,39 +33,40 @@ def listed() -> pa.Array:
 
 
 def main(table: str) -> str:
-    files = stockapp.sharadar_files(table)
+    parts = stockapp.sharadar_parts(table)
     OUT.mkdir(parents=True, exist_ok=True)
     names = None if table == "tickers" else listed()
-    out, rows = None, 0
-    tmp = OUT / f"{table}.parquet.tmp"
-    schema = None
-    for cols, f in stockapp.csv_streams(files):
+
+    def types(cols):
         if table == "tickers":       # small, and every column is text but the SIC code
-            types = {c: pa.float64() if c == "siccode" else pa.string() for c in cols}
-        else:
-            types = {c: pa.string() if c in TEXT else pa.float64() for c in cols}
-        # only an empty cell is missing: a ticker can be spelled "NA"
-        conv = pacsv.ConvertOptions(column_types=types, include_columns=KEEP.get(table), null_values=[""], strings_can_be_null=True)
-        read = pacsv.ReadOptions(block_size=1 << 25, column_names=cols)
-        for batch in pacsv.open_csv(f, read_options=read, convert_options=conv):
-            t = pa.Table.from_batches([batch])
-            if names is not None:
-                day = t["calendardate" if table == "sf1" else "date"]
-                keep = pc.and_(pc.is_in(t["ticker"], value_set=names), pc.greater_equal(day, FROM[table]))
-                if table == "sf1":
-                    keep = pc.and_(keep, pc.is_in(t["dimension"], value_set=pa.array(["ARQ", "ART", "ARY"])))
-                t = t.filter(keep)
-            if out is None:
-                schema = t.schema
-                out = pq.ParquetWriter(tmp, schema)
-            out.write_table(t.select(schema.names).cast(schema))     # pages may order their columns differently
-            rows += len(t)
+            return {c: pa.float64() if c == "siccode" else pa.string() for c in cols}
+        return {c: pa.string() if c in TEXT else pa.float64() for c in cols}
+
+    def keep(t):
+        if names is None:
+            return t
+        day = t["calendardate" if table == "sf1" else "date"]
+        k = pc.and_(pc.is_in(t["ticker"], value_set=names), pc.greater_equal(day, FROM[table]))
+        if table == "sf1":
+            k = pc.and_(k, pc.is_in(t["dimension"], value_set=pa.array(["ARQ", "ART", "ARY"])))
+        return t.filter(k)
+
+    out, rows, schema = None, 0, None
+    tmp = OUT / f"{table}.parquet.tmp"
+    # only an empty cell is missing (a ticker can be spelled "NA"); the newest copy of a day wins (stockapp.sharadar.stream)
+    for t in sharadar.stream(table, KEEP.get(table), types, keep):
+        if out is None:
+            schema = t.schema
+            out = pq.ParquetWriter(tmp, schema)
+        out.write_table(t.select(schema.names).cast(schema))     # pages may order their columns differently
+        rows += len(t)
     if out is None:
-        raise SystemExit(f"{table}: no rows in {files[0].parent}")
+        raise SystemExit(f"{table}: no rows in {parts[0]['folder']}")
     out.close()
     tmp.rename(OUT / f"{table}.parquet")
-    src = str(files[0]) if len(files) == 1 else f"{files[0].parent} ({len(files)} pages)"
-    (OUT / f"{table}.source.json").write_text(json.dumps({"source": src, "files": [str(p) for p in files], "from": FROM.get(table), "rows": rows}))
+    files = [f for p in parts for f in p["files"]]
+    src = str(files[0]) if len(files) == 1 else f"{parts[0]['folder']} ({len(files)} files)" + (f" + {len(parts) - 1} daily fetches to {parts[-1]['folder'].name}" if len(parts) > 1 else "")
+    (OUT / f"{table}.source.json").write_text(json.dumps({"source": src, "files": [str(f) for f in files], "from": FROM.get(table), "rows": rows}))
     return f"{table}: {rows:,} rows from {src}"
 
 

@@ -22,12 +22,11 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
-import pyarrow.csv as pacsv
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import stockapp  # noqa: E402
-from stockapp import french  # noqa: E402
+from stockapp import french, sharadar  # noqa: E402
 
 OUT = stockapp.DERIVED / "risk-page"
 TICKERS = stockapp.DERIVED / "stock-lookup/tickers.parquet"
@@ -51,19 +50,14 @@ newest = stockapp.newest
 
 
 def stocks() -> tuple[pd.DataFrame, pathlib.Path]:
-    """Daily prices of every company still listed, streamed out of the raw SEP file (one zip, or pages)."""
-    files = stockapp.sharadar_files("sep")
+    """Daily prices of every company still listed: the raw SEP snapshot plus any newer daily fetches (stockapp.sharadar.stream)."""
+    parts_ = stockapp.sharadar_parts("sep")
     t = pd.read_parquet(TICKERS, columns=["table", "ticker", "isdelisted"])
     names = pa.array(sorted(set(t[(t.table == "stocks") & (t.isdelisted == "N")].ticker.dropna())))
     keep = ["ticker", "date", "close", "closeadj", "volume"]
-    parts = []
-    for cols, f in stockapp.csv_streams(files):
-        conv = pacsv.ConvertOptions(column_types={c: pa.string() if c in ("ticker", "date") else pa.float64() for c in keep}, include_columns=keep,
-                                    null_values=[""], strings_can_be_null=True)
-        for batch in pacsv.open_csv(f, read_options=pacsv.ReadOptions(block_size=1 << 25, column_names=cols), convert_options=conv):
-            b = pa.Table.from_batches([batch])
-            parts.append(b.filter(pc.and_(pc.is_in(b["ticker"], value_set=names), pc.greater_equal(b["date"], "2007-04-20"))))
-    src = files[0] if len(files) == 1 else files[0].parent
+    types = lambda cols: {c: pa.string() if c in ("ticker", "date") else pa.float64() for c in cols if c in keep}
+    parts = list(sharadar.stream("sep", keep, types, lambda b: b.filter(pc.and_(pc.is_in(b["ticker"], value_set=names), pc.greater_equal(b["date"], "2007-04-20")))))
+    src = parts_[-1]["files"][0] if len(parts_) == 1 and len(parts_[0]["files"]) == 1 else parts_[-1]["folder"]
     d = pa.concat_tables(parts).to_pandas()
     d["date"] = pd.to_datetime(d["date"])
     return d.sort_values(["ticker", "date"]), src

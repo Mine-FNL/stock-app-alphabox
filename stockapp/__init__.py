@@ -131,3 +131,28 @@ def csv_streams(files: list[pathlib.Path]):
             f.close()
             if z:
                 z.close()
+
+
+def sharadar_parts(table: str) -> list[dict]:
+    """The newest full snapshot of a table, then every daily fetch after it that holds the table (scripts/fetch.py sharadar
+    --daily), oldest first: [{"folder", "files", "since"}], since None for the full one. A daily fetch counts only while the days
+    chain: it must start on or before the day the source before it was fetched, so no gap is ever papered over."""
+    files = sharadar_files(table)
+    parts = [{"folder": files[0].parent, "files": files, "since": None}]
+    for folder in sorted(p for p in (RAW / "sharadar").glob("*/") if p.name > files[0].parent.name):
+        req = folder / "requests.json"
+        if not req.is_file():
+            continue
+        r = json.loads(req.read_text())
+        since = (r.get("since") or {}).get(table.upper())
+        delta = sorted(folder / f["file"] for f in r.get("files", []) if re.fullmatch(rf"{table}-delta(-\d+)?(-p\d+)?\.(csv|zip)", f["file"]))
+        if not since or not delta:
+            continue
+        before = parts[-1]["folder"].name
+        if since > f"{before[:4]}-{before[4:6]}-{before[6:8]}":
+            print(f"warning: {folder.name} starts {table} on {since}, after {before} was fetched; newer daily fetches are left out")
+            break
+        if missing := [p.name for p in delta if not p.is_file()]:
+            raise SystemExit(f"{folder} lacks {len(missing)} {table} files, first {missing[0]}: scripts/sync_s3.sh pull")
+        parts.append({"folder": folder, "files": delta, "since": since})
+    return parts

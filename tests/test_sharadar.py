@@ -69,3 +69,75 @@ def test_missing_pages_stop_the_build(raw):
     (raw / "20261202T0000Z" / "sep-001-p01.csv").unlink()
     with pytest.raises(SystemExit, match="sync_s3.sh pull"):
         stockapp.sharadar_files("sep")
+
+
+# ---- daily fetches on top of a full snapshot ----
+
+import pandas as pd  # noqa: E402
+import pyarrow as pa  # noqa: E402
+
+SEP_TYPES = lambda cols: {c: pa.string() if c in ("ticker", "date") else pa.float64() for c in cols}
+
+
+def sep_csv(rows):
+    return "ticker,date,close,closeadj,volume\n" + "".join(f"{t},{d},{c},{a},{v}\n" for t, d, c, a, v in rows)
+
+
+def daily(folder, since, files):
+    put(folder, files)
+    (folder / "requests.json").write_text(json.dumps({"names": 2, "since": {"SEP": since, "DAILY": since},
+                                                       "files": [{"file": n} for n in files] + [{"file": "tickers.zip"}]}))
+
+
+def read_sep():
+    return pa.concat_tables(list(sharadar.stream("sep", None, SEP_TYPES))).to_pandas().sort_values(["ticker", "date"]).reset_index(drop=True)
+
+
+def test_daily_fetches_extend_the_full_snapshot_newest_wins(raw):
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-27", 10, 10, 100), ("A", "2026-11-30", 11, 11, 100)]))})
+    daily(raw / "20261203T0000Z", "2026-11-30", {"sep-delta-p01.csv": sep_csv([("A", "2026-11-30", 11, 11, 100), ("A", "2026-12-02", 12, 12, 100)])})
+    daily(raw / "20261204T0000Z", "2026-12-02", {"sep-delta-p01.csv": sep_csv([("A", "2026-12-02", 12, 12, 100), ("A", "2026-12-03", 13, 13, 100)])})
+    d = read_sep()
+    assert d.date.tolist() == ["2026-11-27", "2026-11-30", "2026-12-02", "2026-12-03"]
+    assert d.close.tolist() == [10, 11, 12, 13]
+    assert stockapp.sharadar_files("sep")[0].name == "sep.zip"          # a daily fetch is never taken for the full snapshot
+
+
+def test_a_split_and_a_dividend_rescale_older_rows(raw):
+    # full snapshot before a 2:1 split of A and a dividend of B; the daily fetch carries both adjustments back over its overlap
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-27", 100, 90, 10), ("A", "2026-11-30", 100, 90, 10),
+                                                           ("B", "2026-11-27", 50, 50, 5), ("B", "2026-11-30", 50, 50, 5)]))})
+    daily(raw / "20261203T0000Z", "2026-11-30", {"sep-delta-p01.csv": sep_csv([("A", "2026-11-30", 50, 45, 20), ("A", "2026-12-02", 51, 45.9, 20),
+                                                                                ("B", "2026-11-30", 50, 49, 5), ("B", "2026-12-02", 49, 49, 5)])})
+    d = read_sep().set_index(["ticker", "date"])
+    assert d.loc[("A", "2026-11-27")].tolist() == [50, 45, 20]          # halved price, doubled volume, closeadj on the new scale
+    assert d.loc[("B", "2026-11-27")].tolist() == [50, 49, 5]           # dividend: close untouched, closeadj rescaled
+    r = d.closeadj.groupby(level=0).pct_change().dropna()
+    assert r.loc[("A", "2026-12-02")] == pytest.approx(0.02) and r.loc[("A", "2026-11-30")] == pytest.approx(0)
+
+
+def test_a_gap_stops_the_chain(raw, capsys):
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-30", 1, 1, 1)]))})
+    daily(raw / "20261210T0000Z", "2026-12-05", {"sep-delta-p01.csv": sep_csv([("A", "2026-12-09", 2, 2, 1)])})
+    assert len(stockapp.sharadar_parts("sep")) == 1 and "left out" in capsys.readouterr().out
+
+
+def test_fetch_recent_asks_from_a_week_back(raw, monkeypatch):
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([])), "daily.zip": _zip("ticker,date,marketcap\n")})
+    asked = []
+    tick = "table,ticker,lastpricedate,isdelisted\nSEP,A,2026-12-01,N\nSEP,Z,2001-01-01,Y\n"
+
+    def get(table, filters, via, k):
+        asked.append((table, filters))
+        return [("zip", _zip(tick))] if table == "TICKERS" else [("csv", sep_csv([("A", "2026-12-02", 1, 1, 1)]).encode())]
+    monkeypatch.setattr(sharadar, "get", get)
+    monkeypatch.setenv("NASDAQ_DATA_LINK_API_KEY", "x")
+    monkeypatch.setattr(stockapp, "captured_now", lambda: "20261203T1000Z")
+    monkeypatch.setattr(stockapp, "DATA", raw.parent)
+    sharadar.fetch_recent()
+    assert asked == [("TICKERS", {}), ("SEP", {"date.gte": "2026-11-24"}), ("DAILY", {"date.gte": "2026-11-24"})]
+    r = json.loads((raw / "20261203T1000Z" / "requests.json").read_text())
+    assert r["since"] == {"SEP": "2026-11-24", "DAILY": "2026-11-24"} and r["names"] == 1
+    assert sorted(p.name for p in (raw / "20261203T1000Z").iterdir()) == ["daily-delta-p01.csv", "fetch-log.jsonl", "manifest.json",
+                                                                           "requests.json", "sep-delta-p01.csv", "tickers.zip"]
+    assert [p["folder"].name for p in stockapp.sharadar_parts("sep")] == ["20261201T0000Z", "20261203T1000Z"]

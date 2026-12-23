@@ -39,12 +39,15 @@ Ingesting is its own step, apart from building. It fetches into `data/raw/<sourc
 ```sh
 export NASDAQ_DATA_LINK_API_KEY=... # your Sharadar key, this shell only
 make ingest                         # Sharadar (a few GB, slow) + Yahoo funds + French factors, then push to S3
+make ingest-daily                   # Sharadar's newest prices and valuations (a few MB), then push
 make ingest-free                    # just Yahoo and French, then push
 ```
 
 The bucket is shared with the trading project. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
 
 Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scripts/fetch_sharadar_all.py`, ported to `stockapp/sharadar.py`). Each table is asked for whole, one zip. If Sharadar refuses that, the fetch falls back to pages of 30 tickers from 2003 on (`sep-001-p01.csv` and so on), which takes hours. TICKERS is always fetched whole. Each snapshot also gets `requests.json` (what was asked, and how) and `fetch-log.jsonl` (one line per request). A paged snapshot counts as the whole market only when its `requests.json` gives `names` as a count. The trading project's S&P 500-only snapshots list their names, so the builders and `make pull` skip them. `--tables SEP,DAILY` fetches only some tables, and the builders take each table from the newest snapshot that has it.
+
+**Daily prices.** `make ingest-daily` (`fetch.py sharadar --daily`) fetches TICKERS whole, plus every SEP and DAILY row from a week before the newest stored data. Those land as `sep-delta-p01.csv` and `daily-delta-p01.csv` in a new snapshot, whose `requests.json` gives each table's start under `since`. It doesn't re-download the history. The builders read the newest full snapshot, then each daily fetch after it in order, and the newest copy of a day wins. A split or dividend changes every earlier `close` and `closeadj` in Sharadar, so older rows are rescaled to the newer copy's adjustment. The scale factor is the median ratio over the days both copies hold, and that one-week overlap is there for this. A daily fetch that would leave a gap is left out, with a warning. The monthly full fetch (`make ingest`) starts a new base and brings SF1 and EVENTS. GitHub Actions runs the daily fetch Tue–Sat at 10:00 UTC (`.github/workflows/refresh.yml`).
 
 Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zip` in one folder)? `python scripts/fetch.py sharadar --import <folder>` stores them without downloading. On the same disk it hard-links them.
 
@@ -81,7 +84,7 @@ To use your own domain, open the project in the Cloudflare dashboard (Workers & 
 
 ## Refreshing
 
-1. `make ingest`, or `make ingest-free` when there's no new Sharadar data. On another machine, `make pull` instead.
+1. `make ingest-daily` and `make ingest-free` for the newest prices, `make ingest` once a month for a full snapshot (accounts and filings too). On another machine, `make pull` instead.
 2. `make data`
 3. `make cloudflare`
 

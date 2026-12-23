@@ -4,7 +4,7 @@
 
 Reads only what is already here: the raw folders (after `make pull` they hold every fetch anyone stored on S3, from this repo,
 the trading project or GitHub Actions, so a folder's name is the day it was fetched), the two built data sets, and the run log
-data/status/runs.jsonl (scripts/runs.sh keeps it on S3). Standard library only.
+data/status/runs.jsonl (scripts/runs.sh keeps it on S3). Standard library only (stockapp's own helpers aside).
 """
 import datetime as dt
 import json
@@ -20,7 +20,8 @@ NOW = dt.datetime.now(dt.timezone.utc)
 DAYS = 120                      # how far back the day-by-day grid goes
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
 # id, name, what it holds, how often it is meant to arrive, the most days it may go without a fetch before it shows late
-SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events for every US company (paid)", "monthly", 40),
+SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events for every US company (paid)",
+             "prices daily, accounts monthly", 5),        # weekday runs Tue-Sat: Saturday to Tuesday is the longest gap
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"
@@ -66,6 +67,14 @@ def fetches(source: str) -> list[dict]:
     return out
 
 
+def newest_used(table: str) -> str | None:
+    """The folder the build read the newest rows of a table from: the full snapshot, or the last daily fetch on top of it."""
+    try:
+        return stockapp.sharadar_parts(table)[-1]["folder"].name
+    except SystemExit:
+        return None
+
+
 def site(path: pathlib.Path) -> dict:
     p = stockapp.DERIVED / path / "site" / "index.json"
     return json.loads(p.read_text()) if p.is_file() else {}
@@ -79,8 +88,8 @@ def main() -> None:
         age = (NOW - last).total_seconds() / 86400 if last else None
         row = {"id": sid, "name": name, "what": what, "every": every, "limit_days": limit, "fetches": f,
                "status": "missing" if last is None else "late" if age > limit else "fresh", "age_days": age}
-        if sid == "sharadar":       # each table can come from a different snapshot: say which one the build used
-            row["tables"] = {t: next((x["folder"] for x in reversed(f) if t in x["tables"]), None) for t in TABLES}
+        if sid == "sharadar":       # each table can come from a different snapshot, SEP and DAILY topped up by daily fetches:
+            row["tables"] = {t: newest_used(t) for t in TABLES}     # say which folder the build's newest rows came from
             if any(v is None for v in row["tables"].values()):
                 row["status"] = "missing"
         sources.append(row)
