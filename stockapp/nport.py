@@ -1,9 +1,10 @@
 """The SEC's Form N-PORT data sets: every bond US funds report holding, with its issuer, coupon, maturity and value. Free, quarterly.
 
-    fetch()     into raw/sec-nport/<UTC time>/, as served: the newest quarter's zip and the SEC's description of its tables; the SEC's
-                index of all filings by form for two years (form-<year>q<n>.gz); and term-sheets.zip, the last year's bond pricing term
-                sheets (Form FWP) of the companies in the app, since fund holdings run months late. Banks' term sheets are left out:
-                they file thousands, nearly all for structured notes.
+    fetch()     into raw/sec-nport/<UTC time>/, as served: the newest quarter's zip and the SEC's description of its tables, unless that
+                quarter is stored already; and term-sheets.zip, the bond pricing term sheets (Form FWP) the companies in the app filed
+                in the last year and that no earlier fetch stored, since fund holdings run months late. So the first fetch is large
+                (about 1.4 GB, much of it slide decks inside the term sheets) and later ones small. Banks' term sheets are left out: they file thousands, nearly all for structured notes.
+    holdings(), sheets()    the stored files the build reads: the newest quarter's zip, and every term-sheets.zip
 
 The SEC refuses automated requests that don't give a contact, so this needs SEC_CONTACT (an email address) in the environment. It goes
 to sec.gov in the User-Agent and nowhere else: it is never stored, logged or printed.
@@ -29,7 +30,7 @@ PAGE = "https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets
 README = "https://www.sec.gov/files/nport_readme.pdf"
 DATASET = "sec-nport"
 ARCHIVE = "https://www.sec.gov/Archives/"
-INDEXES, SHEETS = 8, 4          # quarters of the filing index, and of term sheets
+SHEETS = 5                      # quarters of the filing index searched for term sheets: the last year, and this quarter so far
 
 
 def contact() -> str:
@@ -65,6 +66,23 @@ def issuers() -> set[str]:
     return set(t.secfilings.dropna().str.extract(r"CIK=0*(\d+)")[0].dropna())
 
 
+def holdings() -> pathlib.Path | None:
+    return max((stockapp.RAW / DATASET).glob("*/*_nport.zip"), key=lambda p: (p.name, p.parent.name), default=None)
+
+
+def sheets() -> list[pathlib.Path]:
+    return sorted((stockapp.RAW / DATASET).glob("*/term-sheets.zip"))
+
+
+def stored() -> set[str]:
+    """The term sheets already here."""
+    out = set()
+    for z in sheets():
+        with zipfile.ZipFile(z) as f:
+            out |= set(f.namelist())
+    return out
+
+
 def fetch() -> pathlib.Path:
     head = {"User-Agent": f"stock-app {contact()}"}
 
@@ -83,21 +101,27 @@ def fetch() -> pathlib.Path:
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         url = newest(get(PAGE, tmp / "page.html").read_text(errors="replace"))
-        z = get(url, tmp / url.rsplit("/", 1)[1])
-        with z.open("rb") as f:
-            if f.read(2) != b"PK":
-                raise stockapp.Empty(f"{z.name}: not a zip")
-        folder = stockapp.ingest(z, DATASET, captured).parent
-        stockapp.ingest(get(README, tmp / "nport_readme.pdf"), DATASET, captured)
-        print(f"{z.name} stored; now the filing index and term sheets", flush=True)
+        name = url.rsplit("/", 1)[1]
+        if any((stockapp.RAW / DATASET).glob(f"*/{name}")):
+            print(f"{name} is stored already; looking for new term sheets", flush=True)
+        else:
+            z = get(url, tmp / name)
+            with z.open("rb") as f:
+                if f.read(2) != b"PK":
+                    raise stockapp.Empty(f"{z.name}: not a zip")
+            stockapp.ingest(z, DATASET, captured)
+            stockapp.ingest(get(README, tmp / "nport_readme.pdf"), DATASET, captured)
+            print(f"{z.name} stored; now the term sheets", flush=True)
         want, wanted, missed = issuers(), [], []
-        for i, (y, q) in enumerate(quarters(dt.date.today(), INDEXES)):
-            g = get(f"{ARCHIVE}edgar/full-index/{y}/QTR{q}/form.gz", tmp / f"form-{y}q{q}.gz")
-            stockapp.ingest(g, DATASET, captured)
-            if i < SHEETS:
-                wanted += [x for x in listing(gzip.decompress(g.read_bytes()).decode("latin-1")) if x[0] == "FWP" and x[1] in want]
-        paths = sorted({x[3] for x in wanted})
-        print(f"{len(paths)} term sheets", flush=True)
+        for y, q in quarters(dt.date.today(), SHEETS):
+            try:
+                g = get(f"{ARCHIVE}edgar/full-index/{y}/QTR{q}/form.gz", tmp / f"form-{y}q{q}.gz")
+            except SystemExit as e:              # the first days of a quarter have no index yet
+                print(f"  no index for {y} Q{q}: {e}", flush=True)
+                continue
+            wanted += [x for x in listing(gzip.decompress(g.read_bytes()).decode("latin-1")) if x[0] == "FWP" and x[1] in want]
+        paths = sorted({x[3] for x in wanted} - stored())
+        print(f"{len(paths)} new term sheets", flush=True)
         with zipfile.ZipFile(tmp / "term-sheets.zip", "w", zipfile.ZIP_DEFLATED) as out:
             for n, path in enumerate(paths, 1):
                 try:
@@ -109,5 +133,4 @@ def fetch() -> pathlib.Path:
                         break
                 if n % 200 == 0:
                     print(f"  {n}", flush=True)
-        stockapp.ingest(tmp / "term-sheets.zip", DATASET, captured)
-        return folder
+        return stockapp.ingest(tmp / "term-sheets.zip", DATASET, captured).parent

@@ -6,7 +6,8 @@
 #   Tue-Sat 10:00 UTC        the newest Sharadar prices and valuations (make ingest-daily: TICKERS, plus a week of SEP and DAILY
 #                            on top of the monthly snapshot) and the free sources, then rebuild and redeploy. The free sources come
 #                            daily too: the risk page's prices stop at the newest Yahoo SPY day
-#   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy
+#   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy; also the SEC's bond
+#                            data (fund holdings when a new quarter is out, and new term sheets) if SEC_CONTACT is set
 #   the 2nd of each month    the same plus a new Sharadar snapshot (paid; prices and filings for every company)
 #   by hand                  Actions > Refresh data > Run workflow, choosing a full Sharadar snapshot or the daily prices
 #
@@ -21,6 +22,9 @@
 #       Workers & Pages overview, right-hand side (or `npx wrangler whoami`). Not secret, kept with the others for one place.
 #   NASDAQ_DATA_LINK_API_KEY
 #       the Sharadar key; only the runs that fetch Sharadar use it
+#   SEC_CONTACT
+#       an email address: the SEC refuses automated downloads without one. It is sent to www.sec.gov only. Without this secret the
+#       bond data isn't refreshed, and the rest of the run goes on. The AWS policy must also cover raw/sec-nport/
 name: Refresh data
 
 on:
@@ -107,6 +111,14 @@ jobs:
         env:
           NASDAQ_DATA_LINK_API_KEY: ${{ secrets.NASDAQ_DATA_LINK_API_KEY }}
         run: make ingest-daily
+
+      # The SEC being down must not stop the prices: the build then uses the bond data already stored
+      - name: Ingest the SEC's bond data, store it on S3
+        if: github.event.schedule == '0 7 * * 1' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: if [ -n "$SEC_CONTACT" ]; then make ingest-bonds; else echo "SEC_CONTACT is not set, so no bond data was fetched"; fi
 
       - name: Save the raw data for the next run
         if: always()

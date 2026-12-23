@@ -1,6 +1,6 @@
 """Cut the newest whole-market Sharadar snapshot of each table (zips or pages) down to what the app needs; the two builders read the result.
 
-    python scripts/extract.py                         # all five tables (sf1, sep and daily run side by side)
+    python scripts/extract.py                         # every table, and the bonds (the large ones run side by side)
     python scripts/extract.py sf1 sep                 # just these
 
 Every company still listed, from FROM on, as first reported (never restated). Writes data/derived/stock-lookup/<table>.parquet and
@@ -20,7 +20,7 @@ import stockapp  # noqa: E402
 from stockapp import sharadar  # noqa: E402
 
 OUT = stockapp.DERIVED / "stock-lookup"
-ORDER = ("tickers", "events", "sf1", "sep", "daily", "bars")  # tickers first: the others keep only listed names
+ORDER = ("tickers", "events", "sf1", "sep", "daily", "bars", "bonds")  # tickers first: the others keep only listed names
 SOURCE = {"bars": "sep"}                    # bars: SEP again, every day Sharadar has, for the price charts only
 FROM = {"sf1": "2013-06-30", "sep": "2021-06-01", "daily": "2016-12-01", "events": "2016-12-01", "bars": "1990-01-01"}
 KEEP = {"sep": ["ticker", "date", "close", "closeadj", "volume"], "bars": ["ticker", "date", "open", "high", "low", "close", "volume", "closeunadj"], "daily": ["ticker", "date", "ev", "evebitda", "marketcap", "pb", "pe", "ps"],
@@ -31,6 +31,25 @@ TEXT = ("ticker", "dimension", "calendardate", "date", "reportperiod", "fiscalpe
 def listed() -> pa.Array:
     t = pq.read_table(OUT / "tickers.parquet", columns=["table", "ticker", "isdelisted"]).to_pylist()
     return pa.array(sorted({r["ticker"] for r in t if r["table"] == "stocks" and r["isdelisted"] == "N" and r["ticker"]}))
+
+
+def bonds() -> str:
+    """bonds.parquet: every listed company's bonds, one row each, from the SEC files stored by scripts/fetch.py bonds (stockapp/bonds.py)."""
+    from stockapp import bonds as b, nport
+    z, sheets = nport.holdings(), nport.sheets()
+    if z is None:
+        (OUT / "bonds.parquet").unlink(missing_ok=True)
+        return f"bonds: no {stockapp.RAW / nport.DATASET}, so pages say bonds aren't loaded (scripts/fetch.py bonds)"
+    t = pq.read_table(OUT / "tickers.parquet", columns=["table", "isdelisted", "name", "cusips", "secfilings"]).to_pandas()
+    t = t[(t.table == "stocks") & (t.isdelisted == "N")].assign(cik=lambda x: x.secfilings.str.extract(r"CIK=0*(\d+)")[0]).dropna(subset=["cik"])
+    held, equity = b.holdings(z)
+    held["cik"] = b.company(held, t, equity)
+    out = b.join(b.bonds(held.dropna(subset=["cik"])), b.sheets(sheets))
+    out = out[out.cik.isin(set(t.cik))]
+    out.to_parquet(OUT / "bonds.parquet.tmp")
+    (OUT / "bonds.parquet.tmp").rename(OUT / "bonds.parquet")
+    (OUT / "bonds.source.json").write_text(json.dumps({"source": str(z), "files": [str(z), *map(str, sheets)], "rows": len(out)}))
+    return f"bonds: {len(out):,} bonds of {out.cik.nunique():,} companies from {z.name} and {len(sheets)} batches of term sheets"
 
 
 def main(table: str) -> str:
@@ -79,5 +98,7 @@ if __name__ == "__main__":
     for t in [t for t in want if t in ("tickers", "events")]:
         print(main(t), flush=True)
     with ProcessPoolExecutor(3) as pool:
-        for line in pool.map(main, [t for t in want if t not in ("tickers", "events")]):
+        for line in pool.map(main, [t for t in want if t not in ("tickers", "events", "bonds")]):
             print(line, flush=True)
+    if "bonds" in want:                     # on its own: it takes 2 GB, and the refresh runner has 7.7
+        print(bonds(), flush=True)

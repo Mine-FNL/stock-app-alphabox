@@ -1,11 +1,12 @@
 #!/bin/zsh
 # Share the app's raw data through the S3 bucket in settings.toml (the trading project's, same layout: raw/<dataset>/<UTC time>/).
 #   scripts/sync_s3.sh pull           bring down only what the build reads (scripts/pick_raw.py): each Sharadar table's newest
-#                                     whole-market snapshot and the daily fetches after it, the newest Yahoo and French folders
+#                                     whole-market snapshot and the daily fetches after it, the newest Yahoo and French folders,
+#                                     the newest quarter of the SEC's fund holdings and every batch of bond term sheets
 #   scripts/sync_s3.sh pull --prune   the same, then delete local folders the build no longer reads (for the GitHub runner)
-#   scripts/sync_s3.sh pull --all     every snapshot of the three datasets, as before
+#   scripts/sync_s3.sh pull --all     every snapshot of these datasets, as before
 #   scripts/sync_s3.sh push    send up raw folders fetched here (make ingest does this after fetching)
-# Only the three datasets the app reads move, and nothing is ever deleted on either side. Raw folders are written once
+# Only the datasets the app reads move, and nothing is ever deleted on either side. Raw folders are written once
 # and named by fetch time, so a folder fetched here never collides with one fetched by the trading project.
 # Needs the AWS CLI with a key that can list, read and add to the bucket (aws configure).
 set -euo pipefail
@@ -18,13 +19,15 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'french-factors/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'french-factors/*' --include 'sec-nport/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
     if [[ ${2:-} != --all ]]; then
       LIST=$(mktemp); trap 'rm -f "$LIST"' EXIT
       for ds in sharadar yahoo-risk-funds french-factors; do aws s3 ls --recursive "$BUCKET/raw/$ds/"; done > "$LIST"
+      # an empty folder also makes this fail; without bonds the pages just leave them out
+      aws s3 ls --recursive "$BUCKET/raw/sec-nport/" >> "$LIST" || echo "no bond data pulled: raw/sec-nport/ is empty, or this key can't list it" >&2
       # each Sharadar folder's requests.json says what kind of fetch it was; they are small
       aws s3 sync --only-show-errors --exclude '*' --include '*/requests.json' "$BUCKET/raw/sharadar/" "$RAW/sharadar/"
       "$PY" "$ROOT/scripts/pick_raw.py" "$LIST" ${2:+$2} | while IFS=$'\t' read -r dir pats; do
@@ -47,7 +50,7 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors -type f \( -name '*.zip' -o -name '*.csv' \) 2>/dev/null | sort)
+    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors $([[ -d sec-nport ]] && echo sec-nport) -type f \( -name '*.zip' -o -name '*.csv' \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)
     (( missing == 0 )) || { echo "FAILED: $missing files are not on S3" >&2; exit 1; }

@@ -28,7 +28,7 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`. Each fetch is a new `<UTC time>/` folder, written once.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds). Each fetch is a new `<UTC time>/` folder, written once.
   Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily` and `make ingest-free` fetch into
   `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
@@ -36,6 +36,8 @@ what an agent must know before changing anything.
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
   change `pick_raw.py` in the same commit, or the runner won't download the new files. `pull --all` downloads everything;
   `pull --prune` is only for the runner.
+- **Bonds** come from the SEC (`stockapp/nport.py` fetches, `stockapp/bonds.py` reads). The fetch needs `SEC_CONTACT`, an email
+  address the owner supplies. It goes to www.sec.gov only: never write it down, log it or send it elsewhere.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
 - **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its

@@ -23,7 +23,8 @@ TABLES = ("tickers", "sf1", "sep", "daily", "events")
 SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events for every US company (paid)",
              "prices daily, accounts monthly", 5),        # weekday runs Tue-Sat: Saturday to Tuesday is the longest gap
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
-           ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9)]
+           ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),
+           ("sec-nport", "SEC bonds", "Bonds that US funds report holding, and companies' own bond term sheets", "weekly", 9)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"
 
 

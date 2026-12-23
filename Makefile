@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free fetch fetch-free data serve test cloudflare redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds fetch fetch-free data serve test cloudflare redirect
 
 setup:            ## make the Python environment
 	python3 -m venv .venv && $(PY) -m pip install -q --upgrade pip && $(PY) -m pip install -q -r requirements.txt
@@ -16,6 +16,10 @@ ingest-daily:     ## Sharadar's newest prices and valuations (needs NASDAQ_DATA_
 	scripts/sync_s3.sh push
 
 ingest-free: fetch-free  ## fetch the free sources, then store them on S3
+	scripts/sync_s3.sh push
+
+ingest-bonds:     ## new bond term sheets and fund holdings from the SEC (needs SEC_CONTACT, an email address), then store them on S3
+	$(PY) scripts/fetch.py bonds
 	scripts/sync_s3.sh push
 
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources

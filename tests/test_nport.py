@@ -38,22 +38,38 @@ def test_filing_index():
     assert nport.quarters(dt.date(2026, 2, 1), 3) == [(2026, 1), (2025, 4), (2025, 3)]
 
 
-def test_fetch_stores_everything_and_only_asks_the_sec(monkeypatch, tmp_path):
+def test_fetch_stores_only_what_is_new_and_only_asks_the_sec(monkeypatch, tmp_path):
     buf = io.BytesIO()
     zipfile.ZipFile(buf, "w").close()
     buf = b"PK" + buf.getvalue()[2:]
-    asked = []
+    asked, index = [], [INDEX]
 
     def serve(req, timeout):
         u = req.full_url
         asked.append(u)
-        return io.BytesIO(b'<a href="/files/x/2026q3_nport.zip">' if u == nport.PAGE else gzip.compress(INDEX.encode()) if u.endswith(".gz") else buf if u.endswith(".zip") else b"sheet")
+        return io.BytesIO(b'<a href="/files/x/2026q3_nport.zip">' if u == nport.PAGE else gzip.compress(index[0].encode()) if u.endswith(".gz") else buf if u.endswith(".zip") else b"sheet")
     monkeypatch.setenv("SEC_CONTACT", "someone@example.com")
     monkeypatch.setattr(nport.urllib.request, "urlopen", serve)
     monkeypatch.setattr(nport.time, "sleep", lambda s: None)
     monkeypatch.setattr(nport.stockapp, "RAW", tmp_path)
     monkeypatch.setattr(nport, "issuers", lambda: {"1326801"})
-    folder = nport.fetch()
-    assert {p.name for p in folder.iterdir()} >= {"2026q3_nport.zip", "nport_readme.pdf", "term-sheets.zip", "manifest.json"} and len(list(folder.glob("form-*.gz"))) == 8
-    assert zipfile.ZipFile(folder / "term-sheets.zip").namelist() == ["edgar/data/1326801/0001193125-26-447522.txt"]
-    assert all(u.startswith("https://www.sec.gov/") for u in asked) and "example.com" not in "".join(p.read_text(errors="ignore") for p in folder.iterdir())
+    times = iter(["20261201T0000Z", "20261208T0000Z"])
+    monkeypatch.setattr(nport.stockapp, "captured_now", lambda: next(times))
+    first = nport.fetch()
+    assert {p.name for p in first.iterdir()} == {"2026q3_nport.zip", "nport_readme.pdf", "term-sheets.zip", "manifest.json"}
+    assert nport.stored() == {"edgar/data/1326801/0001193125-26-447522.txt"}
+    asked.clear()
+    index[0] = INDEX.replace("447522", "500000") + INDEX.splitlines()[3] + "\n"        # one new sheet beside the stored one
+    second = nport.fetch()
+    assert {p.name for p in second.iterdir()} == {"term-sheets.zip", "manifest.json"} and nport.holdings().parent == first
+    assert zipfile.ZipFile(second / "term-sheets.zip").namelist() == ["edgar/data/1326801/0001193125-26-500000.txt"] and not any(u.endswith((".zip", "447522.txt")) for u in asked)
+    assert all(u.startswith("https://www.sec.gov/") for u in asked) and "example.com" not in "".join(p.read_text(errors="ignore") for p in tmp_path.rglob("*") if p.is_file())
+
+
+def test_the_pull_takes_the_newest_quarter_and_every_batch_of_sheets():
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+    import pick_raw
+    none = {d: {} for d in pick_raw.DATASETS}
+    s3 = {**none, "sec-nport": {"20260901T0000Z": {"2026q2_nport.zip": 1, "term-sheets.zip": 1, "form-2026q2.gz": 1}, "20261001T0000Z": {"2026q3_nport.zip": 1, "term-sheets.zip": 1}, "20261008T0000Z": {"term-sheets.zip": 1}}}
+    assert pick_raw.pick(s3) == {"sec-nport/20260901T0000Z": {"term-sheets.zip"}, "sec-nport/20261001T0000Z": {"2026q3_nport.zip".replace("2026q3", "*"), "term-sheets.zip"}, "sec-nport/20261008T0000Z": {"term-sheets.zip"}}
+    assert pick_raw.pick(none) == {}

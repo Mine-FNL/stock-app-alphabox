@@ -1,10 +1,10 @@
-"""Debt, convertibles and other share classes behind each company, for the Debt screen of a company's page (web/debt.js).
+"""Bonds, debt filings and other share classes behind each company, for the Debt screen of a company's page (web/debt.js).
 
     python scripts/build_debt.py        # after build_stock_pages.py; writes data/derived/stock-lookup/site/debt/<first character>.json
 
-What it draws on, all from Sharadar: every 8-K since late 2016 that reports financing (EVENTS), the company's other listed securities
+The bonds come from the SEC (bonds.parquet, scripts/extract.py bonds; stockapp/bonds.py says how). The rest is Sharadar's: every 8-K since late 2016 that reports financing (EVENTS), the company's other listed securities
 (TICKERS and SEP, matched by the SEC's company number, so STRC is found from MSTR), and debt by quarter as first reported (SF1).
-It says that a filing happened and what type it was. The terms of each bond (coupon, maturity, conversion price) are in the filing itself.
+An event says that a filing happened and what type it was, not its terms.
 Files are grouped by first letter, since the website may hold only 20,000 files.
 """
 import json
@@ -12,10 +12,12 @@ import pathlib
 import re
 import shutil
 
+import numpy as np
 import pandas as pd
 
 import build_stock_pages as pages
 from build_stock_pages import DATA
+from stockapp import bonds  # noqa: E402  (build_stock_pages puts the repo on the path)
 
 FINANCING = {"13", "23", "24", "32", "33"}      # 8-K items 1.03, 2.03, 2.04, 3.02 and 3.03
 KEPT = FINANCING | {"53"}                       # 5.03, a charter change, only matters beside one of those
@@ -74,6 +76,23 @@ def quarters(f: pd.DataFrame) -> dict[str, dict]:
     return {t: {"end": [str(x)[:10] for x in g.reportperiod], **{k: g[k].tolist() for k in LINES}} for t, g in f.groupby("ticker") for g in [g.tail(QUARTERS)]}
 
 
+def owed(b: pd.DataFrame, name: str, stock: pd.DataFrame | None, today: pd.Timestamp) -> list[dict]:
+    """A company's bonds not yet due, soonest first, for the page. stock: its daily close (adjusted for splits) and closeunadj, by date."""
+    out = []
+    for r in b[b.due.fillna(pd.Timestamp("2262-01-01")).ge(today) & b.year.ge(today.year)].sort_values(["year", "due"]).itertuples():
+        convert = None
+        if r.conv and r.cur == "USD" and stock is not None and isinstance(r.ratios, (list, np.ndarray)) and pd.notna(r.month):
+            then = stock[stock.index <= r.month]
+            if len(then):
+                now, was = then.close.iloc[-1], then.closeunadj.iloc[-1]
+                p = bonds.conversion(list(r.ratios), r.px, was)
+                convert = p * now / was if p else None                     # in today's shares, if the stock has split since
+        out.append({"by": r.issuer if isinstance(r.issuer, str) and bonds.core(r.issuer) != bonds.core(name) else None, "cur": r.cur, "c": r.coupon, "f": r.type in ("Floating", "Variable"), "due": str(r.due)[:10] if pd.notna(r.due) else None,
+                    "y": int(r.year), "conv": bool(r.conv), "cp": convert, "px": r.px, "asof": str(r.month)[:10] if pd.notna(r.month) else None, "held": r.held_usd, "sold": r.sold, "usd": r.sold * r.fx if pd.notna(r.sold) else None,
+                    "filed": str(r.filed)[:10] if pd.notna(r.filed) else None, "path": r.path if isinstance(r.path, str) else None, "bad": bool(r.default)})
+    return out
+
+
 def main() -> None:
     listed = [r[0] for r in json.loads((DATA / "site/index.json").read_text())["list"]]
     t = pd.read_parquet(pages.TICKERS)
@@ -85,9 +104,18 @@ def main() -> None:
     px["date"] = pd.to_datetime(px["date"])
     listed_shares, numbers = shares(several, px), dict(zip(t.ticker, n))
     q = quarters(pd.read_parquet(DATA / "sf1.parquet", columns=["ticker", "date", "reportperiod", *LINES], filters=[("dimension", "=", "ARQ")]))
+    has = (DATA / "bonds.parquet").is_file()
+    every = pd.read_parquet(DATA / "bonds.parquet") if has else pd.DataFrame({"cik": [], "conv": []})
+    issued = dict(list(every.groupby("cik")))
+    names = dict(zip(t.ticker, t.name))
+    today = px.date.max()
+    stocks = [k for k in listed if numbers.get(k) in set(every[every.conv].cik)] if has else []
+    bars = pd.read_parquet(DATA / "bars.parquet", columns=["ticker", "date", "close", "closeunadj"], filters=[("ticker", "in", stocks), ("date", ">=", str(today - pd.DateOffset(years=1))[:10])]).dropna() if stocks else None
+    prices = {k: g.assign(date=pd.to_datetime(g.date)).set_index("date").sort_index()[["close", "closeunadj"]].astype(float) for k, g in bars.groupby("ticker")} if stocks else {}
     files = {}
     for k in listed:
-        files.setdefault(k[0], {})[k] = {"cik": numbers.get(k), "events": ev.get(k, []), "shares": [s for s in listed_shares.get(numbers.get(k), []) if s["t"] != k], "q": q.get(k)}
+        files.setdefault(k[0], {})[k] = {"cik": numbers.get(k), "events": ev.get(k, []), "shares": [s for s in listed_shares.get(numbers.get(k), []) if s["t"] != k], "q": q.get(k),
+                                         "bonds": owed(issued[numbers[k]], names[k], prices.get(k), today) if numbers.get(k) in issued else [] if has else None}
     new = DATA / "site/debt.new"
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir()
@@ -95,7 +123,7 @@ def main() -> None:
         (new / f"{a}.json").write_text(json.dumps(pages.clean(x), separators=(",", ":"), allow_nan=False))
     shutil.rmtree(DATA / "site/debt", ignore_errors=True)
     new.rename(DATA / "site/debt")
-    print(f"{len(listed)} companies in {len(files)} files; {sum(bool(ev.get(k)) for k in listed)} with financing filings, {sum(numbers.get(k) in listed_shares for k in listed)} with other listed shares")
+    print(f"{len(listed)} companies in {len(files)} files; {sum(bool(ev.get(k)) for k in listed)} with financing filings, {sum(numbers.get(k) in listed_shares for k in listed)} with other listed shares, {sum(bool(x["bonds"]) for f in files.values() for x in f.values())} with bonds")
 
 
 if __name__ == "__main__":

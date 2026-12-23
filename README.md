@@ -41,13 +41,18 @@ export NASDAQ_DATA_LINK_API_KEY=... # your Sharadar key, this shell only
 make ingest                         # Sharadar (a few GB, slow) + Yahoo funds + French factors, then push to S3
 make ingest-daily                   # Sharadar's newest prices and valuations (a few MB), then push
 make ingest-free                    # just Yahoo and French, then push
+SEC_CONTACT=you@example.com make ingest-bonds   # bonds from the SEC (about 1.4 GB the first time, then small, with about 500 MB more each new quarter), then push
 ```
 
-The bucket is shared with the trading project. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
+The bucket is shared with the trading project. This app also stores `raw/sec-nport/` there. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
 
 Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scripts/fetch_sharadar_all.py`, ported to `stockapp/sharadar.py`). Each table is asked for whole, one zip. If Sharadar refuses that, the fetch falls back to pages of 30 tickers from 2003 on (`sep-001-p01.csv` and so on), which takes hours. TICKERS is always fetched whole. Each snapshot also gets `requests.json` (what was asked, and how) and `fetch-log.jsonl` (one line per request). A paged snapshot counts as the whole market only when its `requests.json` gives `names` as a count. The trading project's S&P 500-only snapshots list their names, so the builders and `make pull` skip them. `--tables SEP,DAILY` fetches only some tables, and the builders take each table from the newest snapshot that has it.
 
 **Daily prices.** `make ingest-daily` (`fetch.py sharadar --daily`) fetches TICKERS whole, plus every SEP and DAILY row from a week before the newest stored data. Those land as `sep-delta-p01.csv` and `daily-delta-p01.csv` in a new snapshot, whose `requests.json` gives each table's start under `since`. It doesn't re-download the history. The builders read the newest full snapshot, then each daily fetch after it in order, and the newest copy of a day wins. A split or dividend changes every earlier `close` and `closeadj` in Sharadar, so older rows are rescaled to the newer copy's adjustment. That happens only when the ratio between the two copies is the same on every day both hold, and the one-week overlap is there to check it. A ratio that changes from day to day is Sharadar correcting single prices, so the newer copy replaces just those days. A daily fetch that would leave a gap is left out, with a warning. The monthly full fetch (`make ingest`) starts a new base and brings SF1 and EVENTS. GitHub Actions runs the daily fetch Tue–Sat at 10:00 UTC (`.github/workflows/refresh.yml`).
+
+**Bonds.** `make ingest-bonds` (`fetch.py bonds`) covers every company at once, from two free SEC sources. Form N-PORT lists every bond US funds hold, with coupon, maturity, value and conversion terms. It comes out quarterly, so prices are three to eight months old. Form FWP holds the companies' own term sheets, filed the day a bond is sold, with the exact amount. Each run stores only what isn't stored yet. The SEC refuses automated requests without a contact, so `SEC_CONTACT` must hold an email address. It goes to www.sec.gov and is never stored. `extract.py bonds` turns the files into one row per bond (`stockapp/bonds.py` says how bonds are matched to companies). GitHub Actions runs the fetch on Mondays if the repository has a `SEC_CONTACT` secret. Without any bond data the site still builds, and the bond list is left out.
+
+What it misses: bank loans, bonds no US fund holds, older amounts sold (term sheets go back a year from the first fetch), and the amounts of convertibles sold privately, which have no term sheet.
 
 Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zip` in one folder)? `python scripts/fetch.py sharadar --import <folder>` stores them without downloading. On the same disk it hard-links them.
 
@@ -56,12 +61,12 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | Path | What |
 |---|---|
 | `web/` | The pages, served as they are (`_headers` sets Cloudflare's caching) |
-| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `french.py` |
+| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `french.py`, `nport.py` (the SEC's bond data; `bonds.py` reads it) |
 | `scripts/fetch.py` | Fetches into `data/raw/<source>/<UTC time>/`. Raw files are written once, made read-only and listed in `manifest.json` with a hash |
-| `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet` |
+| `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet`. Also `bonds.parquet`, one row per bond |
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
 | `scripts/build_performance.py` | Returns of factor baskets, sectors and industries over the past year, written to `performance.json` in the same folder. Run it after `build_stock_pages.py`, which replaces that folder |
-| `scripts/build_debt.py` | Filings that report financing, debt by quarter and other listed share classes for each company, written to `debt/` in the same folder. Run it after `build_stock_pages.py` too |
+| `scripts/build_debt.py` | Each company's bonds, filings that report financing, debt by quarter and other listed share classes for each company, written to `debt/` in the same folder. Run it after `build_stock_pages.py` too |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |

@@ -4,12 +4,13 @@
                                                         and write data/status/s3-raw.json (every folder on S3, for the Data page)
     python scripts/pick_raw.py <listing.txt> --prune    also delete local folders of those datasets that the build no longer reads
 
-<listing.txt> is `aws s3 ls --recursive` of raw/sharadar/, raw/yahoo-risk-funds/ and raw/french-factors/. The rule is the builders'
+<listing.txt> is `aws s3 ls --recursive` of the DATASETS below under raw/. The rule is the builders'
 (stockapp.sharadar_parts and stockapp.newest): for each Sharadar table, the newest snapshot holding the whole market (<table>.zip,
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
-(requests.json "since" names it, files <table>-delta*); for Yahoo and French, the newest folder. Each Sharadar folder's
+(requests.json "since" names it, files <table>-delta*); for Yahoo and French, the newest folder;
+for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py). Each Sharadar folder's
 requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
-GitHub Actions runner's: every file stays on S3, and nothing outside these three datasets is touched.
+GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
 """
 import json
 import pathlib
@@ -21,7 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "french-factors")
+DATASETS = ("sharadar", "yahoo-risk-funds", "french-factors", "sec-nport")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -71,6 +72,12 @@ def pick(s3: dict) -> dict[str, set[str]]:
     for d in ("yahoo-risk-funds", "french-factors"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
+    sec = s3["sec-nport"]
+    if quarters := [(x, f) for f in sec for x in sec[f] if x.endswith("_nport.zip")]:
+        want[f"sec-nport/{max(quarters)[1]}"] = {"*_nport.zip"}
+    for f in sec:
+        if "term-sheets.zip" in sec[f]:
+            want.setdefault(f"sec-nport/{f}", set()).add("term-sheets.zip")
     for k in want:                                       # the small files that say what a folder is
         if k.startswith("sharadar/"):
             want[k] |= {"manifest.json", "requests.json"}
