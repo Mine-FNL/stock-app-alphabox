@@ -56,6 +56,7 @@ jumps between them:
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
 | Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500 |
+| Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
 | Full report | ALL | Everything on one page, to read through or print |

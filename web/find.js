@@ -14,6 +14,7 @@ const TABS = [
   ["fa", "FA", "Financials"],
   ["debt", "DEBT", "Debt and accounts"],
   ["gp", "GP", "Price"],
+  ["vol", "VOL", "Volatility"],
   ["rv", "RV", "Peers"],
   ["cf", "CF", "Filings"],
   ["all", "ALL", "Full report"]];
@@ -34,7 +35,7 @@ function search(q) {
   const hits = tickers(q).map(r => ({b: r[0], s: r[1], go: to(keep[0], keep[1], r[0]), exact: f(r[0]) === f(q)}));
   return [...out, ...hits.filter(x => x.exact), ...own_.slice(0, 4), ...hits.filter(x => !x.exact)].slice(0, 9);
 }
-const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", gp: "Returns and risk against the S&P 500", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};
+const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", gp: "Returns and risk against the S&P 500", vol: "How much the price moves: cone, history, five measures and a model surface", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};
 const codes = () => table(["Type after a ticker", h("span", {class: "l"}, "Screen"), h("span", {class: "l"}, "What it shows")], TABS.map(([id, code, name]) => [h("td", {}, h("kbd", {}, code)), h("td", {class: "l"}, C ? h("a", {href: to(id), onclick: () => $("help").close()}, name) : name), h("td", {class: "w l"}, SAYS[id])]));
 function help() { $("help").replaceChildren(h("h3", {}, "Getting around"), h("p", {class: "small"}, "Type a ticker, or a ticker and a code such as ", h("kbd", {}, "AAPL RV"), ". With a company open, type a code or a measure's name on its own. A new ticker opens on the screen you're on."), h("p", {class: "small"}, h("kbd", {}, "/"), " search   ", h("kbd", {}, "1"), " to ", h("kbd", {}, "9"), " screens in order   ", h("kbd", {}, "0"), " full report   ", h("kbd", {}, "?"), " this list"), codes(), h("button", {class: "icon", style: "padding:0 14px", onclick: () => $("help").close()}, "Close")); $("help").showModal(); }
 const inp = $("q"), list = $("list"); let hits = [], sel = 0;
@@ -45,5 +46,5 @@ const look = () => { if (!IX) return; hits = search(inp.value); sel = 0; paint()
 inp.addEventListener("input", look); inp.addEventListener("focus", look); inp.addEventListener("blur", close_);
 inp.addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!hits.length) return; e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; paint(); } else if (e.key === "Enter" && inp.value.trim()) go(hits[sel] || {go: to("des", "", inp.value.trim().toUpperCase())}); else if (e.key === "Escape") { close_(); inp.blur(); } });
 $("keys").addEventListener("click", () => IX && help());
-addEventListener("keydown", e => { if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $("help").open) return; if (e.key === "/") { e.preventDefault(); inp.focus(); } else if (e.key === "?" && IX) help(); else if (C && /^[0-9]$/.test(e.key)) location.hash = to(TABS[e.key === "0" ? 9 : +e.key - 1][0]); });
+addEventListener("keydown", e => { if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || $("help").open) return; if (e.key === "/") { e.preventDefault(); inp.focus(); } else if (e.key === "?" && IX) help(); else if (C && /^[0-9]$/.test(e.key)) location.hash = to(TABS[e.key === "0" ? TABS.length - 1 : +e.key - 1][0]); });
 function start(route) { fetch(DATA + "index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => { IX = x; addEventListener("hashchange", route); route(); }).catch(() => $("page").replaceChildren(h("h1", {}, "Research"), h("p", {}, "Couldn't load the list of companies. Reload the page to try again."))); }
