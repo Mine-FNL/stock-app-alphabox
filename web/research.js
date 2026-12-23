@@ -136,7 +136,7 @@ const RESEARCH = (() => {
   // the market's filings worth a look, from index.json
   function filed() {
     const N = IX.notable || []; if (!N.length) return [];
-    const FORM = {"8-K": "8-K", "13G": "Schedule 13G", "13D": "Schedule 13D", NT: "Late filing notice", TO: "Tender offer"}, list = h("div", {});
+    const FORM = {"8-K": "8-K", "6-K": "6-K", "13G": "Schedule 13G", "13D": "Schedule 13D", NT: "Late filing notice", TO: "Tender offer"}, list = h("div", {});
     const KINDS = [["All", () => true], ["Bad news", r => r[2] === "8-K" && r[3].some(w => !/^(Change of control|Signed|Completed|Change of directors|Regulation FD|Results|Shareholder vote|Other event)/.test(w)) || r[2] === "NT"], ["Activist stakes", r => r[2] === "13D"], ["Deals", r => r[2] === "TO" || r[3].includes("Change of control")]];
     let kind = 0; const seg = h("div", {class: "seg"});
     const draw = all => { const M = N.filter(KINDS[kind][1]); seg.replaceChildren(...KINDS.map(([n, fn], i) => h("button", {type: "button", "aria-pressed": String(i === kind), onclick: () => { kind = i; draw(false); }}, `${n} (${N.filter(fn).length})`))); list.replaceChildren(table(["Filed", h("span", {class: "l"}, "Company"), h("span", {class: "l"}, "Form"), h("span", {class: "l"}, "What it reported"), ""], (all ? M : M.slice(0, 15)).map(([d, t, f, w, url]) =>

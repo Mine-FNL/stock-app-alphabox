@@ -40,6 +40,7 @@ DATASET = "sec-8k"
 HOSTS = {"www.sec.gov", "data.sec.gov"}
 PER_SECOND = 8
 OTHER = {"8.01"}                  # with 9.01 (exhibits attached), which says nothing on its own
+FORMS = ("8-K", "6-K")            # a 6-K is a foreign company's report: no items, so each one is read (Sharadar files them under 8.01)
 
 
 class Pace:
@@ -152,18 +153,27 @@ def history(get, cik: str, want: set[str]) -> dict[str, dict]:
     return out
 
 
-def one_company(get, cik: str, filings: list[tuple[str, str]]) -> tuple[list[dict], list[tuple[str, bytes]]]:
-    """Every wanted 8-K of one company: its record, and the documents of those that name only 8.01."""
-    h = history(get, cik, {acc for acc, _ in filings})
+def cover_off(text: str, cap: int = 4000) -> str:
+    """A 6-K without its standard cover page (which ends with the Form 20-F / 40-F check boxes) and its signatures."""
+    ends = [m.end() for m in re.finditer(r"form 40-f\.?|regulation s-t rule 101\(b\)\(\d\)\.?|yes ?☐ ?no ?☒|no ?☒", text[:5000], re.I)]
+    body = text[ends[-1]:] if ends else text
+    sig = re.search(r"\n\s*signatures?\s*(\n|$)", body, re.I)
+    return body[:sig.start() if sig else cap].strip()[:cap]
+
+
+def one_company(get, cik: str, filings: list[tuple]) -> tuple[list[dict], list[tuple[str, bytes]]]:
+    """Every wanted filing of one company: its record, and the documents of the 8-Ks that name only 8.01 and of every 6-K."""
+    h = history(get, cik, {f[0] for f in filings})
     recs, docs = [], []
-    for acc, filed in filings:
-        r = {"cik": cik, "acc": acc} | h.get(acc, {"filed": filed, "report": None, "doc": None, "items": None})
+    for acc, filed, *form in filings:
+        form = form[0] if form else "8-K"
+        r = {"cik": cik, "acc": acc, "form": form} | h.get(acc, {"filed": filed, "report": None, "doc": None, "items": None})
         folder = f"{ARCHIVE}edgar/data/{cik}/{acc.replace('-', '')}/"
-        if r["items"] and set(r["items"]) - {"9.01"} <= OTHER and r["doc"]:
+        if r["doc"] and (form == "6-K" and r["items"] is not None or r["items"] and set(r["items"]) - {"9.01"} <= OTHER):
             try:
                 raw = get(folder + r["doc"])
                 docs.append((f"{cik}/{acc}/{r['doc']}", raw))
-                r["text"] = item801(plain(raw))
+                r["text"] = cover_off(plain(raw)) if form == "6-K" else item801(plain(raw))
                 if pointer(r["text"]) and (name := exhibit_name(json.loads(get(folder + "index.json")), r["doc"])):
                     ex = get(folder + name)
                     docs.append((f"{cik}/{acc}/{name}", ex))
@@ -174,8 +184,8 @@ def one_company(get, cik: str, filings: list[tuple[str, str]]) -> tuple[list[dic
     return recs, docs
 
 
-def wanted(get, days: int, ciks: set[str], stored: set[str]) -> dict[str, list[tuple[str, str]]]:
-    """{company: [(filing number, date filed)]}: the 8-Ks in the EDGAR form index for the last `days` days not stored yet."""
+def wanted(get, days: int, ciks: set[str], stored: set[str]) -> dict[str, list[tuple[str, str, str]]]:
+    """{company: [(filing number, date filed, form)]}: the 8-Ks and 6-Ks in the EDGAR form index for the last `days` days not stored yet."""
     since, today = f"{dt.date.today() - dt.timedelta(days=days)}", dt.date.today()
     out: dict[str, list] = {}
     for y, q in quarters(today, days // 90 + 2):
@@ -186,12 +196,12 @@ def wanted(get, days: int, ciks: set[str], stored: set[str]) -> dict[str, list[t
         except Gone:                                  # the first day of a quarter has no index yet
             print(f"  no index for {y} Q{q} yet", flush=True)
             continue
-        mine = [r for r in rows if r[0] == "8-K"]
-        print(f"  {y} Q{q}: {len(mine):,} 8-Ks, to {max((r[2] for r in mine), default='-')}", flush=True)
+        mine = [r for r in rows if r[0] in FORMS]
+        print(f"  {y} Q{q}: {len(mine):,} 8-Ks and 6-Ks, to {max((r[2] for r in mine), default='-')}", flush=True)
         for form, cik, filed, path in mine:
             acc = path.rsplit("/", 1)[-1].removesuffix(".txt")
             if cik in ciks and filed >= since and acc not in stored:
-                out.setdefault(cik, []).append((acc, filed))
+                out.setdefault(cik, []).append((acc, filed, form))
     return out
 
 
@@ -199,7 +209,7 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> 
     get, start = get or getter(), time.monotonic()
     stored = {r["acc"] for r in records() if r.get("items") is not None}
     todo = wanted(get, days, companies(), stored)
-    print(f"{sum(map(len, todo.values())):,} new 8-Ks at {len(todo):,} companies", flush=True)
+    print(f"{sum(map(len, todo.values())):,} new 8-Ks and 6-Ks at {len(todo):,} companies", flush=True)
     if not todo:
         return None
     captured, recs, failed = stockapp.captured_now(), [], []
@@ -207,7 +217,7 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> 
         tmp = pathlib.Path(tmp)
         with zipfile.ZipFile(tmp / "docs.zip", "w", zipfile.ZIP_DEFLATED) as z, ThreadPoolExecutor(workers) as pool:
             jobs = {}
-            for cik, fs in sorted(todo.items(), key=lambda kv: max(f for _, f in kv[1]), reverse=True):     # newest first, so a short run gets the news
+            for cik, fs in sorted(todo.items(), key=lambda kv: max(f[1] for f in kv[1]), reverse=True):     # newest first, so a short run gets the news
                 jobs[pool.submit(lambda c=cik, f=fs: one_company(get, c, f) if time.monotonic() - start < minutes * 60 else None)] = cik
             for n, job in enumerate(as_completed(jobs), 1):
                 try:
@@ -223,7 +233,7 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> 
                 if n % 250 == 0:
                     print(f"  {n:,} of {len(jobs):,} companies, {len(recs):,} filings, {time.monotonic() - start:.0f}s", flush=True)
         left = len(todo) - len(failed) - len({r["cik"] for r in recs})
-        print(f"{len(recs):,} filings stored ({sum('text' in r for r in recs):,} with 8.01 text); {len(failed)} companies failed; {left} left for the next run", flush=True)
+        print(f"{len(recs):,} filings stored ({sum('text' in r for r in recs):,} with their words); {len(failed)} companies failed; {left} left for the next run", flush=True)
         if not recs:
             return None
         with gzip.open(tmp / "filings.jsonl.gz", "wt") as g:
@@ -236,7 +246,7 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> 
 # Each label finishes "Other event: ..." on the site. Built and checked against a year of real filings (tests/test_sec8k.py).
 KINDS = [
     ("Dividend declared", r"declared? (a |an |its )?(regular |quarterly |special |monthly |semi-annual |annual |cash |interim |final |supplemental )*(cash )?(dividend|distribution)|dividend (was |has been )?declared|declaration of (a |an |the |its )?.{0,60}?(dividend|distribution)|(board|directors) (has )?approved (a |the )?(quarterly |special )?(cash )?dividend|declared a \$[\d.]+ per (common )?share|dividend rate"),
-    ("Share buyback", r"(share|stock) (re)?purchase (program|plan|authori[sz]ation)|repurchase (up to|of up to) |accelerated share repurchase|authori[sz]ed (the )?(re)?purchase of up to|buyback|dutch auction|tender offer to (purchase|buy) .{0,80}?(shares|common stock)"),
+    ("Share buyback", r"transactions? in own shares|purchase of own shares|share buy-?back|(share|stock) (re)?purchase (program|plan|authori[sz]ation)|repurchase (up to|of up to) |accelerated share repurchase|authori[sz]ed (the )?(re)?purchase of up to|buyback|dutch auction|tender offer to (purchase|buy) .{0,80}?(shares|common stock)"),
     ("Notes offering", r"(priced|pricing of|closed|completed|launch(ed)?|commenced|announc\w+) (an?|its|the)?\s*(underwritten |registered |public |private |offering of )*(offering of )?\$?[\d.,]+ (million|billion)?\s*(aggregate principal amount|in aggregate principal)|senior (unsecured |secured )?notes due|notes offering|debentures due|underwriting agreement.{0,200}?notes|indenture.{0,120}?notes"),
     ("Debt or preferred redeemed or bought back", r"(redeem|redemption of|redemption notice|notice of (full |partial )?redemption).{0,160}?(notes|debentures|bonds|preferred)|tender offers?.{0,240}?(notes|debentures)|(repurchase|exchange|retire)s? .{0,80}?(aggregate principal|convertible (senior )?notes|notes due)"),
     ("Share offering", r"at[- ]the[- ]market|equity distribution agreement|(open market )?sales agreement|(priced|pricing of|closed|launch(ed)?|proposed).{0,60}?(public|underwritten|registered direct)? ?offering of [\d,]+ shares|offering of (its )?(common stock|ordinary shares|american depositary)|registered direct offering|underwritten public offering|private placement"),
@@ -253,7 +263,10 @@ KINDS = [
     ("Investor presentation", r"investor (day|presentation|conference|meeting)|corporate presentation|presentation (materials|slides)|will (present|participate) at|slide (deck|presentation)|fireside"),
     ("Contract or partnership", r"awarded|task order|\bcontract\b|memorandum of understanding|partnership|collaboration|strategic alliance|joint venture|license agreement|supply agreement|distribution agreement"),
     ("Regulator or rate case", r"rate (case|increase|review|request)|(public (utility|utilities|service)|corporation|utilities) commission|\bferc\b|regulatory approval"),
-    ("Annual meeting", r"annual (general )?meeting of (stock|share)holders|annual meeting|record date"),
+    ("Annual meeting", r"annual (general )?meeting of (stock|share)holders|annual meeting|(annual|extraordinary|special) general meeting|\bagm\b|\begm\b|record date"),
+    ("Results released", r"(first|second|third|fourth|q[1-4]|quarter(ly)?|half[- ]year(ly)?|interim|annual|full[- ]year|fiscal( year)?|nine[- ]month|six[- ]month)( quarter)?( \d{4})?( (unaudited|audited|consolidated))? (financial |operating |earnings )?(results|statements|report)|results (for|of) the (quarter|period|year|six|nine|three|first|second|third|fourth)|earnings release"),
+    ("Insider or large-holder dealing", r"\bpdmr\b|persons? discharging managerial|director(s'|s)? (dealings?|shareholdings?)|notification of (major )?holdings?|form 144|major shareholding"),
+    ("Share count update", r"total voting rights|block listing|change in (share capital|number of shares)|monthly (return|report) (of|on) (equity|share)"),
     ("Charter or domicile", r"reincorporat\w+|certificate of conversion|redomesticat\w+|redomicil\w+|change (its|the company's) (name|state of incorporation)|name change"),
     ("Cybersecurity", r"cyber|ransomware|unauthori[sz]ed access|(information )?security (incident|event)|data breach"),
     ("Credit rating", r"moody'?s|standard & poor'?s|s&p global ratings|fitch|credit rating"),

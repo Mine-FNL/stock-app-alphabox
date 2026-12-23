@@ -115,9 +115,11 @@ def test_wanted_skips_stored_and_other_forms(monkeypatch):
     idx = (f"8-K   ACME CORP   123   {d}   edgar/data/123/0000123-26-000001.txt\n"
            f"8-K   ACME CORP   123   {d}   edgar/data/123/0000123-26-000002.txt\n"
            f"8-K/A ACME CORP   123   {d}   edgar/data/123/0000123-26-000004.txt\n"
-           f"8-K   OTHER CO    999   {d}   edgar/data/999/0000999-26-000001.txt\n").encode()
+           f"8-K   OTHER CO    999   {d}   edgar/data/999/0000999-26-000001.txt\n"
+           f"6-K   FOREIGN PLC 777   {d}   edgar/data/777/0000777-26-000001.txt\n"
+           f"10-Q  FOREIGN PLC 777   {d}   edgar/data/777/0000777-26-000002.txt\n").encode()
     get, _ = fake_sec({f"{sec8k.ARCHIVE}edgar/full-index/{y}/QTR{q}/form.gz": gzip.compress(idx)})
-    assert sec8k.wanted(get, 5, {"123"}, {"0000123-26-000002"}) == {"123": [("0000123-26-000001", d)]}
+    assert sec8k.wanted(get, 5, {"123", "777"}, {"0000123-26-000002"}) == {"123": [("0000123-26-000001", d, "8-K")], "777": [("0000777-26-000001", d, "6-K")]}
 
 
 def test_edgar_join():
@@ -157,3 +159,43 @@ def test_fetch_end_to_end(tmp_path, monkeypatch):
     assert folder.parent == tmp_path / "sec-8k" and len(recs) == 2
     assert sec8k.kind(next(r for r in recs if r["cik"] == "123")["text"]) == "Dividend declared"
     assert sec8k.fetch(30, 5, workers=2, get=get) is None          # all stored: nothing asked again
+
+
+SIXK = b"""<p>FORM 6-K</p><p>REPORT OF FOREIGN PRIVATE ISSUER</p><p>Indicate by check mark whether the registrant files or will file annual
+reports under cover of Form 20-F or Form 40-F.</p><p>Form 20-F X Form 40-F</p><p>Exhibit 99.1 Press release dated December 1, 2026</p><p>SIGNATURES</p>"""
+
+
+def test_six_k():
+    t = sec8k.cover_off(sec8k.plain(SIXK))
+    assert t == "Exhibit 99.1 Press release dated December 1, 2026" and sec8k.pointer(t)
+    a = "https://www.sec.gov/Archives/edgar/data/777/"
+    hist = {"filings": {"recent": {"accessionNumber": ["0000777-26-000001"], "filingDate": ["2026-12-01"], "reportDate": [""],
+                                   "primaryDocument": ["f.htm"], "items": [""]}, "files": []}}
+    get, _ = fake_sec({"https://data.sec.gov/submissions/CIK0000000777.json": json.dumps(hist).encode(), a + "000077726000001/f.htm": SIXK,
+                       a + "000077726000001/index.json": json.dumps({"directory": {"item": [{"name": "f.htm"}, {"name": "pr.htm"}]}}).encode(),
+                       a + "000077726000001/pr.htm": b"<p>Foreign PLC: Transaction in Own Shares</p>"})
+    (r,), docs = sec8k.one_company(get, "777", [("0000777-26-000001", "2026-12-01", "6-K")])
+    assert r["form"] == "6-K" and r["items"] == [] and sec8k.kind(r["text"], r["exhibit"]) == "Share buyback" and len(docs) == 2
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Foreign PLC announces third quarter 2026 financial results", "Results released"),
+    ("Director/PDMR Shareholding", "Insider or large-holder dealing"),
+    ("Total Voting Rights", "Share count update"),
+    ("Notice of Annual General Meeting", "Annual meeting"),
+])
+def test_foreign_kinds(text, want):
+    assert sec8k.kind(text) == want
+
+
+def test_edgar_join_foreign():
+    other = bsp.CODES["81"]
+    c = {"sec": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000000777", "kind": "ADR Common Stock", "events": [
+        ["2026-12-01", [other], False, "8-K"], ["2026-11-01", [other], False, "8-K"], ["2026-10-01", [other], False, "8-K"]]}
+    recs = [{"cik": "777", "acc": "0000777-26-000001", "form": "6-K", "filed": "2026-12-01", "report": None, "items": [], "text": "Total Voting Rights"},
+            {"cik": "777", "acc": "0000777-26-000002", "form": "6-K", "filed": "2026-11-01", "report": None, "items": [], "text": "nothing known"}]
+    assert bsp.edgar({"F": c}, recs) == 1
+    e = c["events"]
+    assert e[0][1:4] == [["Share count update"], False, "6-K"] and e[0][4].endswith("0000777-26-000001-index.htm")
+    assert e[1][1] == [bsp.FOREIGN] and e[1][3] == "6-K"
+    assert e[2] == ["2026-10-01", [bsp.FOREIGN], False, "6-K"]          # no record: an ADR's 8.01 row is a 6-K all the same

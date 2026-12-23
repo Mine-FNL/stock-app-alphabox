@@ -40,7 +40,8 @@ CODES = {"11": "Signed a major agreement", "12": "Ended a major agreement", "13"
          "54": "Paused trading in employee benefit plans", "55": "Changed or waived its code of ethics", "56": "Change in shell company status", "57": "Shareholder vote results",
          "58": "Shareholders nominated directors", **dict.fromkeys(("61", "62", "63", "64", "65"), "Asset-backed securities report"),
          "71": "Regulation FD disclosure", "81": "Other event (Item 8.01)"}
-FORMS = {"34": "13G", "35": "13D", "36": "NT", "37": "TO"}     # the rest are 8-K items; 91 (exhibits attached) says nothing on its own
+FORMS = {"34": "13G", "35": "13D", "36": "NT", "37": "TO"}
+FOREIGN = "Other report"                                       # a foreign company's 6-K that the rules can't type     # the rest are 8-K items; 91 (exhibits attached) says nothing on its own
 ALARM = {"13", "24", "26", "31", "36", "40", "41", "42"}
 
 def notable(all_: dict[str, dict], last: str, days: int = 45, floor: float = 3e8) -> list[list]:
@@ -67,9 +68,11 @@ def filings(ev: pd.DataFrame) -> list[tuple]:
 
 
 def edgar(all_: dict[str, dict], recs: list[dict]) -> int:
-    """Join the SEC's 8-Ks (stockapp/sec8k.py) to each company's filings: an 8-K row gets the link to its own filing, and an
-    "other event" (8.01 alone) says what it was when the rules can tell. Sharadar dates an 8-K by the day it was filed, sometimes by
-    the day of the event: both are tried. Rows become [date, labels, flag, form, link]. Returns how many 8.01 rows got a type."""
+    """Join the SEC's 8-Ks and 6-Ks (stockapp/sec8k.py) to each company's filings: a row gets the link to its own filing, and an
+    "other event" says what it was when the rules can tell. Sharadar files a foreign company's 6-K under 8.01 too: those rows become
+    6-Ks (by the SEC's record, or for ADRs and Canadian companies without one, by the kind of company). Sharadar dates a filing by
+    the day it was filed, sometimes by the day of the event: both are tried. Rows become [date, labels, flag, form, link].
+    Returns how many "other event" rows got a type."""
     by: dict[tuple, list[dict]] = {}
     for r in {r["acc"]: r for r in recs}.values():
         for d in dict.fromkeys((r.get("filed"), r.get("report"))):
@@ -78,15 +81,21 @@ def edgar(all_: dict[str, dict], recs: list[dict]) -> int:
     other, typed = [CODES["81"]], 0
     for c in all_.values():
         cik = (re.search(r"CIK=0*(\d+)", c.get("sec") or "") or [None, None])[1]
+        foreign = str(c.get("kind") or "").startswith(("ADR", "Canadian"))
         for e in c["events"]:
             same = by.get((cik, e[0]), []) if e[3] == "8-K" else []
-            if e[1] == other:          # the one that names only 8.01, when the company filed several that day
-                same = [r for r in same if r.get("items") and set(r["items"]) - {"9.01"} <= sec8k.OTHER] or same
+            if e[1] == other:          # the one Sharadar meant, when the company filed several that day
+                same = [r for r in same if r.get("form") == "6-K" or r.get("items") and set(r["items"]) - {"9.01"} <= sec8k.OTHER] or same
             if len(same) == 1 or (same and e[1] == other):
                 r = same[0]
+                e[3] = r.get("form", "8-K")
                 e.append(f"{sec8k.ARCHIVE}edgar/data/{r['cik']}/{r['acc'].replace('-', '')}/{r['acc']}-index.htm")
-                if e[1] == other and (k := sec8k.kind(r.get("text"), r.get("exhibit"))):
-                    e[1], typed = [k], typed + 1
+                if e[1] == other:
+                    k = sec8k.kind(r.get("text"), r.get("exhibit"))
+                    e[1] = [k] if k else [FOREIGN] if e[3] == "6-K" else other
+                    typed += bool(k)
+            elif e[1] == other and foreign:
+                e[1], e[3] = [FOREIGN], "6-K"
     return typed
 
 
