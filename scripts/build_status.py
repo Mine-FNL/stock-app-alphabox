@@ -32,10 +32,22 @@ def when(name: str) -> dt.datetime | None:
     return dt.datetime.strptime("".join(m.groups()), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc) if m else None
 
 
-def whole_market_tables(folder: pathlib.Path) -> list[str]:
+LISTING = stockapp.DATA / "status" / "s3-raw.json"     # every folder on S3, written by the pull (scripts/pick_raw.py)
+META = ("manifest.json", "fetch-log.jsonl", "requests.json")
+
+
+def snapshots(source: str) -> dict[str, dict[str, int]]:
+    """{folder: {file: size}} for every fetch of a source: from the pull's S3 listing when there is one (a pull brings down only
+    the newest folders, so the local copy would lose the history), else from the local folders."""
+    if LISTING.is_file():
+        return json.loads(LISTING.read_text()).get(source, {})
+    return {f.name: {p.name: p.stat().st_size for p in f.iterdir() if p.is_file()} for f in (stockapp.RAW / source).glob("*/")}
+
+
+def whole_market_tables(folder: pathlib.Path, names: set[str]) -> list[str]:
     """The Sharadar tables a snapshot holds for the whole market: <table>.zip, or the pages of a fetch whose requests.json gives
     "names" as a count. The trading project's S&P 500-only snapshots list their names, so they don't count."""
-    got = [t for t in TABLES if (folder / f"{t}.zip").is_file()]
+    got = [t for t in TABLES if f"{t}.zip" in names]
     req = folder / "requests.json"
     if req.is_file():
         try:
@@ -49,20 +61,20 @@ def whole_market_tables(folder: pathlib.Path) -> list[str]:
 
 def fetches(source: str) -> list[dict]:
     out = []
-    for f in sorted((stockapp.RAW / source).glob("*/")):
-        t = when(f.name)
+    for name, listed in sorted(snapshots(source).items()):
+        t = when(name)
         if not t:
             continue
-        files = [p for p in f.iterdir() if p.is_file() and p.name not in ("manifest.json", "fetch-log.jsonl", "requests.json")]
+        files = {k: v for k, v in listed.items() if k not in META}
         if source == "sharadar":
-            tables = whole_market_tables(f)
+            tables = whole_market_tables(stockapp.RAW / source / name, set(files))
             if not tables:
                 continue
         else:
             tables = None
             if not files:
                 continue
-        out.append({"folder": f.name, "at": t.isoformat(), "files": len(files), "bytes": sum(p.stat().st_size for p in files),
+        out.append({"folder": name, "at": t.isoformat(), "files": len(files), "bytes": sum(files.values()),
                     **({"tables": tables} if tables is not None else {})})
     return out
 

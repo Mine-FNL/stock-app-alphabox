@@ -88,7 +88,7 @@ jobs:
 
       - name: Pull the raw data and the run log from S3
         run: |
-          scripts/sync_s3.sh pull
+          scripts/sync_s3.sh pull --prune     # only what the build reads; older folders stay on S3
           scripts/runs.sh pull
 
       - name: Ingest the free sources (Yahoo, French), store them on S3

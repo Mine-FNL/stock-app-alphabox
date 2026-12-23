@@ -1,7 +1,9 @@
 #!/bin/zsh
 # Share the app's raw data through the S3 bucket in settings.toml (the trading project's, same layout: raw/<dataset>/<UTC time>/).
-#   scripts/sync_s3.sh pull    bring down what the builders read: the Sharadar zips (or the pages of a whole-market paged fetch),
-#                              the Yahoo funds and the French factors
+#   scripts/sync_s3.sh pull           bring down only what the build reads (scripts/pick_raw.py): each Sharadar table's newest
+#                                     whole-market snapshot and the daily fetches after it, the newest Yahoo and French folders
+#   scripts/sync_s3.sh pull --prune   the same, then delete local folders the build no longer reads (for the GitHub runner)
+#   scripts/sync_s3.sh pull --all     every snapshot of the three datasets, as before
 #   scripts/sync_s3.sh push    send up raw folders fetched here (make ingest does this after fetching)
 # Only the three datasets the app reads move, and nothing is ever deleted on either side. Raw folders are written once
 # and named by fetch time, so a folder fetched here never collides with one fetched by the trading project.
@@ -20,6 +22,18 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
+    if [[ ${2:-} != --all ]]; then
+      LIST=$(mktemp); trap 'rm -f "$LIST"' EXIT
+      for ds in sharadar yahoo-risk-funds french-factors; do aws s3 ls --recursive "$BUCKET/raw/$ds/"; done > "$LIST"
+      # each Sharadar folder's requests.json says what kind of fetch it was; they are small
+      aws s3 sync --only-show-errors --exclude '*' --include '*/requests.json' "$BUCKET/raw/sharadar/" "$RAW/sharadar/"
+      "$PY" "$ROOT/scripts/pick_raw.py" "$LIST" ${2:+$2} | while IFS=$'\t' read -r dir pats; do
+        inc=(); for p in ${=pats}; do inc+=(--include "$p"); done
+        aws s3 sync --only-show-errors --exclude '*' "${inc[@]}" --exclude '*.DS_Store' "$BUCKET/raw/$dir/" "$RAW/$dir/"
+        echo "pulled $dir"
+      done
+      exit 0
+    fi
     aws s3 sync --only-show-errors "${ONLY[@]}" "$BUCKET/raw/" "$RAW/"
     # pages only from whole-market fetches (requests.json "names" a count), never the trading project's S&P 500-only snapshots
     "$PY" - "$RAW/sharadar" <<'EOF2' | while read -r folder; do
