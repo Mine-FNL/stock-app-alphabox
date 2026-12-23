@@ -29,12 +29,40 @@ DATA = stockapp.DERIVED / "stock-lookup"
 TICKERS, EVENTS = DATA / "tickers.parquet", DATA / "events.parquet"
 BACK = 3                                   # months: the "a quarter ago" the lenses are compared with
 PEER_CAP, PEERS_MIN = 100e6, 12            # an industry's comparison group: at least this market value, and this many of them
-CODES = {"11": "Signed a major agreement", "12": "Ended a major agreement", "13": "Bankruptcy or receivership", "15": "Cybersecurity incident",
+# Sharadar's EVENTS codes (its descriptions table, table = eventcodes): most are 8-K items (81 is Item 8.01), and 34 to 37 are other forms
+CODES = {"11": "Signed a major agreement", "12": "Ended a major agreement", "13": "Bankruptcy or receivership", "14": "Mine safety violations", "15": "Cybersecurity incident",
          "21": "Completed an acquisition or sale", "22": "Results released", "23": "Took on a financial obligation", "24": "Debt repayment triggered early",
          "25": "Restructuring or closure costs", "26": "Wrote down assets", "31": "A notice about its stock exchange listing", "32": "Sold unregistered shares",
-         "33": "Changed shareholders' rights", "41": "Changed auditor", "42": "Past accounts can no longer be relied on", "51": "Change of control",
-         "52": "Change of directors or executives", "53": "Changed bylaws", "57": "Shareholder vote results", "71": "Told investors something new", "81": "Other event"}
-ALARM = {"13", "24", "26", "31", "41", "42"}
+         "33": "Changed shareholders' rights", "34": "A holder of over 5% reported a passive stake", "35": "A holder of over 5% reported a stake it may act on",
+         "36": "Said a quarterly or annual report will be late", "37": "Tender offer for its shares", "40": "Changed auditor", "41": "Changed auditor",
+         "42": "Past accounts can no longer be relied on", "51": "Change of control", "52": "Change of directors or executives", "53": "Changed its charter, bylaws or fiscal year",
+         "54": "Paused trading in employee benefit plans", "55": "Changed or waived its code of ethics", "56": "Change in shell company status", "57": "Shareholder vote results",
+         "58": "Shareholders nominated directors", **dict.fromkeys(("61", "62", "63", "64", "65"), "Asset-backed securities report"),
+         "71": "Regulation FD disclosure", "81": "Other event (Item 8.01)"}
+FORMS = {"34": "13G", "35": "13D", "36": "NT", "37": "TO"}     # the rest are 8-K items; 91 (exhibits attached) says nothing on its own
+ALARM = {"13", "24", "26", "31", "36", "40", "41", "42"}
+
+def notable(all_: dict[str, dict], last: str, days: int = 45, floor: float = 3e8) -> list[list]:
+    """The market's filings worth a look, newest first, for the Research home: types that often carry bad news, activist stakes (13D),
+    late-filing notices, tender offers and changes of control, at companies worth over `floor`. Each is [date, ticker, form, what]."""
+    since, out = f"{pd.Timestamp(last) - pd.Timedelta(days=days):%Y-%m-%d}", []
+    for k, c in all_.items():
+        if (c["cap"] or 0) < floor:
+            continue
+        out += [[d, k, form, what] for d, what, bad, form in c["events"] if d >= since and (bad or form in ("13D", "NT", "TO") or CODES["51"] in what)]
+    return sorted(out, key=lambda r: (r[0], all_[r[1]]["cap"] or 0), reverse=True)[:80]
+
+
+def filings(ev: pd.DataFrame) -> list[tuple]:
+    """Each day's filings, one row per form: (date, form, codes). 8.01, the 8-K's catch-all item, is left out when the same 8-K names a specific one."""
+    out = []
+    for d, c in zip(ev.date, ev.eventcodes):
+        cs = [c for c in dict.fromkeys(str(c).split("|")) if c in CODES]
+        for form in dict.fromkeys(FORMS.get(c, "8-K") for c in cs):
+            mine = [c for c in cs if FORMS.get(c, "8-K") == form]
+            out.append((d, form, [c for c in mine if c != "81"] or mine))
+    return out
+
 
 # key: (lens, label, format, higher is better, for banks and insurers too)
 METRICS = {
@@ -223,8 +251,8 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
     table = lambda rows: {"end": [f"{r['reportperiod']:%Y-%m-%d}" for r in rows], "label": [r["fiscalperiod"] for r in rows], **{k: [r.get(k) for r in rows] for k in KQ}}
     month = caps[caps.date >= caps.date.max() - pd.DateOffset(years=10)].groupby(caps.date.dt.to_period("M")).tail(1) if len(caps) else caps
     hist = {"end": [f"{d:%Y-%m}" for d in month.date], **{k: [v if ok(v) and v > 0 else None for v in month[k]] for k in (["pe", "ps", "pb"] + ([] if financial else ["evebitda"]))}}
-    filed = [(d, [c for c in str(c).split("|") if c in CODES]) for d, c in zip(ev.date, ev.eventcodes)]
-    results = [d for d, c in filed if "22" in c]
+    filed = filings(ev)
+    results = [d for d, _, c in filed if "22" in c]
     uses = [["Cash from operations", a["ncfo"]], ["Investment in the business", a["capex"]], ["Acquisitions and sales", a["ncfbus"]], ["Dividends", a["ncfdiv"]],
             ["Buybacks, less shares issued", a["ncfcommon"]], ["Debt raised, less repaid", a["ncfdebt"]]]
     flow = lambda r: {"end": f"{r['reportperiod']:%Y-%m-%d}", "label": r["fiscalperiod"], **{k: r.get(k) for k in KQ}} if r else None
@@ -237,8 +265,8 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
                     "opinc": a["opinc"], "ncfo": a["ncfo"], "debt": a["debt"], "div": a["ncfdiv"], "buy": a["ncfcommon"], "local": local, "ent": ent, "rev1": b and b["revenue"],
                     "rev3": t3 and t3["revenue"], "revq": q and q["revenue"], "revq1": qy and qy["revenue"], "opinc1": b and b["opinc"]}, "returns": s["returns"], "q": flow(q), "qy": flow(qy), "qp": flow(qp), "quarters": table(Q[-12:]), "years": table(Y[-10:]), "hist": hist, "dupont": dupont,
             "scores": scores, "uses": uses, "reactions": reactions(results[-12:], p, spy)[-8:],
-            "events": [[f"{d:%Y-%m-%d}", [CODES[c] for c in cs], bool(ALARM & set(cs))] for d, cs in filed if cs][-12:][::-1],
-            "alarms": sorted({CODES[c] for d, cs in filed for c in cs if c in ALARM and (px.date.iloc[-1] - d).days <= 365}),
+            "events": [[f"{d:%Y-%m-%d}", [CODES[c] for c in cs], bool(ALARM & set(cs)), form] for d, form, cs in filed][-20:][::-1],
+            "alarms": sorted({CODES[c] for d, _, cs in filed for c in cs if c in ALARM and (px.date.iloc[-1] - d).days <= 365}),
             "px": {"end": [f"{d:%Y-%m-%d}" for d in p.index[-1262:]], "v": [float(v) for v in p.iloc[-1262:]]}}
 
 
@@ -488,7 +516,7 @@ def main() -> None:
             to = next((x for x in re.split(r"[ ,]+", str(r["relatedtickers"] or "")) if x in all_), None)
             if to and "Common" in str(r["category"]):
                 alias[r["ticker"]] = to
-    write(out / "index.json", {"prices": now["day"], "before": was["day"], "filings": now["filings"], "spy": now["spy"], "metrics": {k: list(v[:4]) for k, v in METRICS.items()}, "banks_only": list(BANKS_ONLY), "alias": alias,
+    write(out / "index.json", {"prices": now["day"], "before": was["day"], "filings": now["filings"], "spy": now["spy"], "metrics": {k: list(v[:4]) for k, v in METRICS.items()}, "banks_only": list(BANKS_ONLY), "alias": alias, "notable": notable(all_, now["day"]),
                                "list": sorted([[k, c["name"], c["industry"], c["cap"]] for k, c in all_.items()], key=lambda r: -(r[3] or 0))})
     shutil.rmtree(DATA / "site", ignore_errors=True)
     out.rename(DATA / "site")
