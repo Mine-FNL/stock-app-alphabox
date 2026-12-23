@@ -41,7 +41,7 @@ async function stock(env, o, raw) {
   if (!memo.has("tickers")) memo.set("tickers", new Map(ix.list.map(r => [RUN.squash(r[0]), r[0]])));
   const real = ix.list.some(r => r[0] === (ix.alias[t] || t)) ? ix.alias[t] || t : memo.get("tickers").get(RUN.squash(ix.alias[t] || t));
   if (!real || !/^[A-Z0-9.\-]{1,12}$/.test(real)) throw new Fail(404, "unknown_ticker", `No company data for ${t}. Search with ${BASE}/search?q=…`);
-  if (memo.size > 400) for (const k of [...memo.keys()].filter(k => k.startsWith("stock-data/") && !k.endsWith("index.json") && !k.endsWith("ranks.json")).slice(0, 200)) memo.delete(k);
+  if (memo.size > 400) for (const k of [...memo.keys()].filter(k => (k.startsWith("stock-data/") || k.startsWith("risk-data/p/")) && !k.endsWith("index.json") && !k.endsWith("ranks.json")).slice(0, 200)) memo.delete(k);
   return {ix, c: await file(env, o, `stock-data/${encodeURIComponent(real)}.json`)};
 }
 
@@ -108,7 +108,7 @@ async function risk(env, o, b) {
   const look = [252, 504, 756, 1260, 2520].includes(+b.window_days) ? +b.window_days : 756, conf = +b.confidence === .95 ? .95 : .99, bench = String(b.benchmark || "SPY").toUpperCase(), cut = Math.min(.9, Math.max(.2, toNum(b.group_threshold) ?? .5));
   if (!ctx.X[bench]) throw new Fail(400, "bad_benchmark", `${bench} isn't in the data.`);
   const hl = RUN.holdings(ctx, text, kind); if (hl.error) throw new Fail(422, "bad_holdings", hl.error, {unknown: hl.unknown || []});
-  const load = t => file(env, o, `risk-data/${encodeURIComponent(t)}.json`).then(f => { if (!f) throw new Fail(500, "missing_prices", `No price file for ${t}.`); return RUN.decode(ctx, f); });
+  const load = t => { const {path, key} = RUN.file(ctx.IX, t); return file(env, o, `risk-data/${path}`).then(f => { f = f && key ? f[key] : f; if (!f) throw new Fail(500, "missing_prices", `No price file for ${t}.`); return RUN.decode(ctx, f); }); };
   const [r, bs] = await Promise.all([Promise.all(hl.w.t.map(load)), load(bench)]);
   const m = RUN.measure(ctx, hl, r, look); if (m.error) throw new Fail(422, "too_short", m.error);
   const A = m.A, value = toNum(b.account_value) || hl.w.value || 1e6, P = {value, bench: bs};

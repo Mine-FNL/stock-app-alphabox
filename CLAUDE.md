@@ -38,6 +38,9 @@ what an agent must know before changing anything.
   `pull --prune` is only for the runner.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
+- **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its
+  price chart); the risk page's 6,300 price files go out in 1,024 bundles (`scripts/build_risk_data.py` `shard`, read by
+  `web/risk-run.js` `file`). Never add another file per company or per asset: bundle it the same way. The deploy warns past 18,000.
 - **A figure that can't be worked out is null and shows as a dash, never as zero.**
 
 ## Secrets and keys

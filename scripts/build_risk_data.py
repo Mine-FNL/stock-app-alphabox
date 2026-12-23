@@ -127,6 +127,20 @@ def build(d: pd.DataFrame, funds: dict[str, pd.DataFrame], ff: pd.DataFrame, inf
     return index, files
 
 
+# The price files go out in bundles, not one per asset: Cloudflare's free plan serves at most 20,000 files a site, and one file
+# per asset (6,000+) beside the stock pages' two per company crowded it. Each asset sits in bundle p/<shard>.json under its
+# ticker; web/risk-run.js (file) works out the same shard from the index's "shards". Change the hash in both places or neither.
+SHARDS = 1024
+
+
+def shard(ticker: str, n: int = SHARDS) -> int:
+    """FNV-1a (32-bit) of the ticker's UTF-8 bytes, mod n."""
+    h = 0x811C9DC5
+    for b in ticker.encode():
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h % n
+
+
 def main() -> None:
     d, src = stocks()
     folder = newest("yahoo-risk-funds/*/SPY.csv").parent
@@ -143,12 +157,17 @@ def main() -> None:
     new = OUT / "site.new"
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
+    index["shards"] = SHARDS
+    packs: dict[int, dict] = {}
     for k, v in files.items():
-        (new / f"{k}.json").write_text(json.dumps(v, separators=(",", ":"), allow_nan=False))
+        packs.setdefault(shard(k), {})[k] = v
+    (new / "p").mkdir()
+    for n, v in packs.items():
+        (new / "p" / f"{n}.json").write_text(json.dumps(v, separators=(",", ":"), allow_nan=False))
     (new / "index.json").write_text(json.dumps(index, separators=(",", ":"), allow_nan=False))
     shutil.rmtree(OUT / "site", ignore_errors=True)
     new.rename(OUT / "site")
-    print(f"{len(files)} assets, {index['dropped']} left out for too little or stale history; prices to {index['prices']}, factors to {index['factors_to']}")
+    print(f"{len(files)} assets in {len(packs)} bundles, {index['dropped']} left out for too little or stale history; prices to {index['prices']}, factors to {index['factors_to']}")
 
 
 if __name__ == "__main__":

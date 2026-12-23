@@ -70,9 +70,11 @@ const timeline = (v, from, o) => { const at = thin(Array.from(v, (_, i) => i)); 
 
 // getting a portfolio in
 async function pool(items, fn, n = 8) { const out = []; let i = 0; await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
-const files = new Map();
+const files = new Map(), packs = new Map();     // each bundle fetched once, each asset decoded once (RISK_RUN.file says which bundle)
+const pack = p => packs.get(p) || packs.set(p, fetch(DATA + p).then(r => { if (!r.ok) throw new Error(p); return r.json(); }).catch(e => { packs.delete(p); throw e; })).get(p);
 async function series(t) {
-  if (!files.has(t)) files.set(t, fetch(DATA + encodeURIComponent(t) + ".json").then(r => { if (!r.ok) throw new Error(t); return r.json(); }).then(f => RISK_RUN.decode(ctx, f)).catch(e => { files.delete(t); throw e; }));
+  const {path, key} = RISK_RUN.file(ctx.IX, t);
+  if (!files.has(t)) files.set(t, pack(path).then(f => { f = key ? f[key] : f; if (!f) throw new Error(t); return RISK_RUN.decode(ctx, f); }).catch(e => { files.delete(t); throw e; }));
   return files.get(t);
 }
 // saved portfolios, like watchlists: each keeps its own holdings, account value and units; window, confidence and benchmark are shared

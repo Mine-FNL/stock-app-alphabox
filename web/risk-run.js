@@ -16,7 +16,15 @@ const RISK_RUN = (() => {
     return {IX, R, X: Object.fromEntries(IX.assets.map(a => [a[0], a])), byKey: new Map([...IX.assets].reverse().map(a => [squash(a[0]), a])),
             d: {rf: ints(IX.rf), F: R.FACTORS.map(k => ints(IX.factors[k])), stop: IX.stop}};
   }
-  // one asset's price file, risk-data/<ticker>.json, as daily returns on the index's calendar (NaN where it has no price)
+  // where one asset's prices are: bundle risk-data/p/<shard>.json, under its ticker (scripts/build_risk_data.py, shard: the same
+  // FNV-1a hash of the ticker's UTF-8 bytes); an index without "shards" means one file per asset, risk-data/<ticker>.json
+  function file(IX, t) {
+    if (!IX.shards) return {path: encodeURIComponent(t) + ".json", key: null};
+    let h = 0x811c9dc5;
+    for (const b of new TextEncoder().encode(t)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return {path: "p/" + (h % IX.shards) + ".json", key: t};
+  }
+  // one asset's prices (from its bundle), as daily returns on the index's calendar (NaN where it has no price)
   function decode(ctx, f) {
     const q = new Int16Array(bytes(f.r)), out = new Float64Array(ctx.IX.dates.length).fill(NaN);
     for (let i = 0; i < q.length; i++) if (q[i] !== -32768) out[f.s + i] = q[i] * f.k;
@@ -54,6 +62,6 @@ const RISK_RUN = (() => {
       return {at, name: at.length > 3 ? at.slice(0, 3).map(i => A.H[i].t).join(", ") + ` and ${at.length - 3} more` : at.map(i => A.H[i].t).join(", ").replace(/, ([^,]+)$/, " and $1"), kind: n === at.length ? k : n / at.length > .5 ? "Mostly " + k : "Mixed", w: R.sum(at.map(i => A.w[i])), gross: R.sum(at.map(i => Math.abs(A.w[i]))), risk: R.sum(at.map(i => A.share[i])), both: at.some(i => A.w[i] > 0) && at.some(i => A.w[i] < 0), usual: ps.length ? R.mean(ps.map(([i, j]) => C[i][j])) : null, rough: m.length ? R.mean(m.map(([i, j]) => A.crash.rough[i][j])) : null}; }).sort((a, b) => b.risk - a.risk);
     A.sect = {}; A.H.forEach((x, i) => { const m = A.meta[i], k = m[2]; (A.sect[k] ||= {w: 0, risk: 0, stock: 0}); A.sect[k].w += x.w; A.sect[k].risk += A.share[i]; if (m[4] === "stock") A.sect[k].stock += x.w; });
   }
-  return {PAST, SHOCKS, MAX, squash, prepare, decode, holdings, measure, work};
+  return {PAST, SHOCKS, MAX, squash, prepare, file, decode, holdings, measure, work};
 })();
 if (typeof module !== "undefined") module.exports = RISK_RUN;

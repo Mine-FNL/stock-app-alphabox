@@ -23,6 +23,7 @@ cp -R "$DATA/risk-page/site" "$STAGE/site/risk-data"
 N=$(find "$STAGE/site" -type f | wc -l | tr -d ' ')
 (( N > 8000 )) || { echo "only $N files: a partial build is never deployed"; exit 1; }
 (( N <= 20000 )) || { echo "$N files: over the free plan's 20,000"; exit 1; }
+(( N <= 18000 )) || echo "warning: $N files, near the free plan's 20,000: bundle per-company files (CLAUDE.md, Data)" >&2
 BIG=$(find "$STAGE/site" -type f -size +25M | head -1); [[ -z $BIG ]] || { echo "$BIG is over 25 MiB"; exit 1; }
 # the Worker: cloudflare/*.js, plus the page modules the API shares (wrangler bundles them), all from HEAD, in their repo layout
 mkdir -p "$STAGE/cloudflare" "$STAGE/web"
