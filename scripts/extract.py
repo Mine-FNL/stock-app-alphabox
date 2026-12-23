@@ -20,9 +20,10 @@ import stockapp  # noqa: E402
 from stockapp import sharadar  # noqa: E402
 
 OUT = stockapp.DERIVED / "stock-lookup"
-ORDER = ("tickers", "events", "sf1", "sep", "daily")         # tickers first: the others keep only listed names
-FROM = {"sf1": "2013-06-30", "sep": "2021-06-01", "daily": "2016-12-01", "events": "2016-12-01"}
-KEEP = {"sep": ["ticker", "date", "open", "high", "low", "close", "volume", "closeadj", "closeunadj"], "daily": ["ticker", "date", "ev", "evebitda", "marketcap", "pb", "pe", "ps"],
+ORDER = ("tickers", "events", "sf1", "sep", "daily", "bars")  # tickers first: the others keep only listed names
+SOURCE = {"bars": "sep"}                    # bars: SEP again, every day Sharadar has, for the price charts only
+FROM = {"sf1": "2013-06-30", "sep": "2021-06-01", "daily": "2016-12-01", "events": "2016-12-01", "bars": "1990-01-01"}
+KEEP = {"sep": ["ticker", "date", "close", "closeadj", "volume"], "bars": ["ticker", "date", "open", "high", "low", "close", "volume", "closeunadj"], "daily": ["ticker", "date", "ev", "evebitda", "marketcap", "pb", "pe", "ps"],
         "events": ["ticker", "date", "eventcodes"]}
 TEXT = ("ticker", "dimension", "calendardate", "date", "reportperiod", "fiscalperiod", "lastupdated", "eventcodes")
 
@@ -33,14 +34,15 @@ def listed() -> pa.Array:
 
 
 def main(table: str) -> str:
-    parts = stockapp.sharadar_parts(table)
+    raw = SOURCE.get(table, table)
+    parts = stockapp.sharadar_parts(raw)
     OUT.mkdir(parents=True, exist_ok=True)
     names = None if table == "tickers" else listed()
 
     def types(cols):
         if table == "tickers":       # small, and every column is text but the SIC code
             return {c: pa.float64() if c == "siccode" else pa.string() for c in cols}
-        return {c: pa.string() if c in TEXT else pa.float64() for c in cols}
+        return {c: pa.string() if c in TEXT else pa.float32() if table == "bars" else pa.float64() for c in cols}     # bars: only drawn
 
     def keep(t):
         if names is None:
@@ -54,7 +56,7 @@ def main(table: str) -> str:
     out, rows, schema = None, 0, None
     tmp = OUT / f"{table}.parquet.tmp"
     # only an empty cell is missing (a ticker can be spelled "NA"); the newest copy of a day wins (stockapp.sharadar.stream)
-    for t in sharadar.stream(table, KEEP.get(table), types, keep):
+    for t in sharadar.stream(raw, KEEP.get(table), types, keep):
         if out is None:
             schema = t.schema
             out = pq.ParquetWriter(tmp, schema)

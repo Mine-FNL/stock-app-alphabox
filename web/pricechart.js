@@ -71,7 +71,7 @@ const PriceChart = (() => {
         say(rows[rows.length - 1]);
       };
       const zoom = k => {
-        const end = rows[rows.length - 1].time, months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36}[k];
+        const end = rows[rows.length - 1].time, months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60}[k];
         if (!months) return chart.timeScale().fitContent();
         const d = new Date(end + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - months);
         chart.timeScale().setVisibleRange({from: iso(+d), to: end});
@@ -80,7 +80,7 @@ const PriceChart = (() => {
         onclick: ev => { holder.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget))); pick(k); }}, k)));
       let range = "1Y";
       seg(every, ["D", "W", "M"], k => { at = k; draw(); zoom(range); }, "D");
-      seg(span, ["3M", "6M", "1Y", "3Y", "All"], k => { range = k; zoom(k); }, "1Y");
+      seg(span, ["3M", "6M", "1Y", "3Y", "5Y", "All"], k => { range = k; zoom(k); }, "1Y");
       lines.append(h("button", {type: "button", "aria-pressed": "true", title: "Moving averages of 50 and 200 bars",
         onclick: ev => { showMa = !showMa; ev.currentTarget.setAttribute("aria-pressed", String(showMa)); draw(); }}, "MA 50 / 200"));
       // a log scale gives equal percentage moves equal height, so early years stay readable; the choice is kept for every chart

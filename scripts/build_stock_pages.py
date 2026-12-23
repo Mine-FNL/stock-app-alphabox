@@ -374,16 +374,37 @@ def read(c: dict) -> dict:
     return {"good": good, "bad": bad}
 
 
-def ohlc(g: pd.DataFrame) -> dict:
-    """One company's daily bars for the lookup page's price chart (stock-data/ohlc/<ticker>.json): open, high, low and close as
-    Sharadar gives them (adjusted for splits, not dividends, like most charting sites), volume, and closeunadj, the price that traded.
-    Dates go as the first day and then the days from one bar to the next; prices to the cent (a hundredth of a cent under $1)."""
-    g = g.dropna(subset=["open", "high", "low", "close"])
-    dec = 2 if g.close.median() >= 1 else 4
-    r = lambda col: [round(float(x), dec) for x in g[col]]
-    return {"d0": f"{g.date.iloc[0]:%Y-%m-%d}", "d": [0] + [int(x) for x in g.date.diff().dt.days.iloc[1:]],
-            "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("closeunadj"),
-            "v": [None if pd.isna(x) else int(round(x)) for x in g.volume]}
+def write_bars(dest: pathlib.Path, tickers: set[str], write) -> int:
+    """Each company's daily bars for the price charts (stock-data/ohlc/<ticker>.json), every day Sharadar has: open, high, low and
+    close as Sharadar gives them (adjusted for splits, not dividends, like most charting sites), volume, and closeunadj, the price
+    that traded. Dates go as the first day and then the days from one bar to the next; each price to the cent (a hundredth of a
+    cent under $1, so a split-adjusted 1998 price of $0.12 keeps its moves). Read with pyarrow and cut by ticker with numpy, so 20 million rows never become Python objects."""
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+    n, want = 0, sorted(tickers)
+    for c0 in range(0, len(want), 500):          # 500 companies at a time: the whole table sorted at once peaks near 4 GB
+        t = pq.read_table(DATA / "bars.parquet", filters=[("ticker", "in", want[c0:c0 + 500])])
+        if not len(t):
+            continue
+        t = t.take(pc.sort_indices(t, [("ticker", "ascending"), ("date", "ascending")]))
+        codes = pc.dictionary_encode(t["ticker"]).combine_chunks()
+        idx, names = codes.indices.to_numpy(), codes.dictionary.to_pylist()
+        day = pc.cast(pc.strptime(t["date"], format="%Y-%m-%d", unit="s"), "int64").to_numpy() // 86400
+        col = {k: t[k].to_numpy().astype(np.float64) for k in ("open", "high", "low", "close", "volume", "closeunadj")}
+        del t, codes
+        cuts = np.r_[0, np.flatnonzero(np.diff(idx)) + 1, len(idx)]
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            g = {k: v[a:b] for k, v in col.items()}
+            ok = ~(np.isnan(g["open"]) | np.isnan(g["high"]) | np.isnan(g["low"]) | np.isnan(g["close"]))
+            if not ok.any():
+                continue
+            g, d = {k: v[ok] for k, v in g.items()}, day[a:b][ok]
+            r = lambda k: [None if x != x else x for x in np.where(np.abs(g[k]) >= 1, np.round(g[k], 2), np.round(g[k], 4)).tolist()]
+            write(dest / f"{names[idx[a]]}.json", {"d0": str(np.datetime64(int(d[0]), "D")), "d": [0] + np.diff(d).tolist(),
+                  "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("closeunadj"),
+                  "v": [None if x != x else int(round(x)) for x in g["volume"].tolist()]})
+            n += 1
+    return n
 
 
 def clean(v):
@@ -458,11 +479,7 @@ def main() -> None:
     for k, g in group_files(all_).items():
         write(out / "g" / f"{k}.json", g)
     (out / "ohlc").mkdir()
-    bars = pd.read_parquet(DATA / "sep.parquet", columns=["ticker", "date", "open", "high", "low", "close", "volume", "closeunadj"])
-    bars["date"] = pd.to_datetime(bars["date"])
-    for k, g in bars[bars.ticker.isin(all_.keys())].sort_values(["ticker", "date"]).groupby("ticker"):
-        if not only or k in only:
-            write(out / "ohlc" / f"{k}.json", ohlc(g))
+    write_bars(out / "ohlc", {k for k in all_ if not only or k in only}, write)      # every day Sharadar has (extract.py bars)
     write(out / "ranks.json", rank_table(all_))
     # another class of the same share (GOOG, BRK.A) opens the class that carries the accounts
     alias = {}

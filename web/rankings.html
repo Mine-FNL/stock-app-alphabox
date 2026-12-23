@@ -14,10 +14,11 @@
 <div id="page"><p class="muted">Loading every company’s scores…</p></div>
 </main><div id="tip" hidden></div>
 <script src="ui.js"></script><script src="performance.js"></script>
+<script src="pricechart.js"></script>
 <script>
 "use strict";
 const LENS = {value: ["Value", "how cheap it is for what it earns and owns"], quality: ["Quality", "how much it earns on what it uses, and whether the profit is cash"], growth: ["Growth", "how fast sales and margins are rising"], momentum: ["Momentum", "how the share price has done lately"], stability: ["Stability", "how steady the price is, and how little debt it carries"], payout: ["Payout", "what it hands back to shareholders"]};
-let IX, D, at = {}, shown = 50;
+let IX, D, at = {}, shown = 50, charted = null;      // charted: the ticker whose price chart is open under its row
 const TOP = {"0": "Any size", "2e9": "Over $2 billion", "1e10": "Over $10 billion", "5e10": "Over $50 billion", "2e11": "Over $200 billion"};
 // the address holds the whole view, so Back and a saved link bring it back: #lens/against/sector/size/column/direction
 const read = () => { const [lens, vs, sector, size, col, dir] = location.hash.slice(1).split("/").map(decodeURIComponent); at = {lens: LENS[lens] ? lens : "all", vs: vs === "peer" ? "peer" : "all", sector: D.sectors.includes(sector) ? sector : "", size: TOP[size] ? size : "2e9", dir: dir === "up" ? "up" : "down"}; at.col = cols().some(c => c.k === col) ? col : "score"; };
@@ -43,10 +44,13 @@ function draw() {
   $("page").replaceChildren(h("h1", {}, best ? `${what}: ${best.t} ranks ${at.dir === "down" ? "first" : "last"} of ${rows.length.toLocaleString("en-US")}${by.k === "score" ? "" : " on " + by.n.toLowerCase()}` : "Nothing matches"),
     h("p", {class: "muted"}, at.lens === "all" ? "Six factor scores, 0 to 100, and their equal-weighted average." : `${what}: ${LENS[at.lens][1]}.`),
     h("div", {class: "set"}, pick("Scored against", "vs", [["all", "The whole market"], ["peer", "Its own industry or sector"]]), pick("Sector", "sector", [["", "Every sector"], ...D.sectors.map(x => [x, x])]), pick("Size", "size", Object.entries(TOP).sort((a, b) => a[0] - b[0])), h("button", {class: "btn", type: "button", onclick: () => save(C, rows)}, "Download as CSV")),
-    h("div", {class: "scroll"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Company"), C.map(head))), h("tbody", {}, rows.slice(0, shown).map((r, i) => h("tr", {}, h("td", {}, h("span", {class: "muted small"}, `${i + 1}  `), h("a", {href: open_(r)}, r.t), " ", h("span", {class: "muted small co", title: r.industry}, r.name.length > 30 ? r.name.slice(0, 29) + "…" : r.name)), C.map(c => h("td", {class: c.k === "y1" ? tone(c.v(r)) : null}, c.f(c.v(r))))))))),
+    h("div", {class: "scroll"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Company"), C.map(head))), h("tbody", {}, rows.slice(0, shown).flatMap((r, i) => [h("tr", {}, h("td", {}, h("span", {class: "muted small"}, `${i + 1}  `), h("a", {href: open_(r)}, r.t), " ", h("span", {class: "muted small co", title: r.industry}, r.name.length > 30 ? r.name.slice(0, 29) + "…" : r.name), " ", chartButton(r.t)), C.map(c => h("td", {class: c.k === "y1" ? tone(c.v(r)) : null}, c.f(c.v(r))))),
+      r.t === charted && h("tr", {class: "pc-row"}, h("td", {colspan: C.length + 1}, PriceChart(r.t)))])))),
     rows.length > shown && h("button", {class: "btn", type: "button", onclick: () => { shown += 100; draw(); }}, `Show ${Math.min(100, rows.length - shown)} more of ${(rows.length - shown).toLocaleString("en-US")}`),
     h("details", {}, h("summary", {}, "How to read this"), h("p", {}, "Percentiles; 100 is best. Click a column to sort. Extreme values are often one-offs.")));
 }
+// a row's price chart opens beneath it, one at a time; the table is drawn again, so the chart stays open through a sort
+const chartButton = t => h("button", {type: "button", class: "pc-btn", "aria-expanded": String(t === charted), title: `${t} price chart`, onclick: () => { charted = charted === t ? null : t; draw(); }}, t === charted ? "Close chart" : "Chart");
 function save(C, rows) { const q = v => v == null ? "" : /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v, a = h("a", {download: `rankings-${at.lens}.csv`, href: URL.createObjectURL(new Blob([[["Ticker", "Name", "Sector", "Industry", ...C.map(c => c.n)], ...rows.map(r => [r.t, r.name, r.sector, r.industry, ...C.map(c => c.v(r))])].map(r => r.map(q).join(",")).join("\n")], {type: "text/csv"}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 Promise.all([get("stock-data/index.json"), get("stock-data/ranks.json")]).then(([ix, x]) => { IX = ix; D = {floor: x.floor, rows: x.rows.map(r => Object.fromEntries(x.cols.map((c, i) => [c, r[i]])))}; D.sectors = [...new Set(D.rows.map(r => r.sector).filter(Boolean))].sort(); addEventListener("hashchange", draw); draw(); })
