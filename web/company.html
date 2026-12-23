@@ -231,7 +231,7 @@ function market() {
 }
 // how easily the shares trade: from daily prices and volume (scripts/build_liquidity.py)
 function liquidity() {
-  const L = C.liq; if (!L) return [h("h2", {}, "Trading"), h("p", {class: "muted"}, "Too few days of trading on file.")];
+  const L = C.liq; if (!("liq" in C)) return []; if (!L) return [h("h2", {}, "Trading"), h("p", {class: "muted"}, "Too few days of trading on file.")];      // not built yet: nothing
   const small = v => !has(v) ? "–" : v < 1e-4 ? "under 0.01%" : pct(v, v < .001 ? 3 : v < .01 ? 2 : 1), vol = C.m.vol, sizes = [1e6, 1e7, 1e8];
   const move = q => has(vol) ? vol / Math.sqrt(252) * Math.sqrt(q / L.adv) : null, rank = (k, w) => has(L.pr[k]) ? `, ${w} than at ${L.pr[k]}% of companies` : "";
   const m = L.months, y = m.v.length > 12 ? m.v[m.v.length - 13] : null, now = m.v[m.v.length - 1];
