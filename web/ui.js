@@ -125,8 +125,7 @@ const APP = "AlphaBox";
   if (!wl) { wl = h("a", {href: "watchlist.html"}, "Watchlist"); const r = nav.querySelector('a[href="company.html"]'); r ? r.after(wl) : nav.append(wl); }
   let watched = []; try { watched = JSON.parse(localStorage.getItem("research-watch")) || []; } catch {}
   if (watched.length && !wl.hasAttribute("aria-current")) document.head.append(h("script", {src: "watchlist.js", onload: () => WATCH.badge(wl)}));
-  // the Arbitrage tab after Rankings, on pages whose own HTML doesn't list it
-  if (!nav.querySelector('a[href="arbitrage.html"]')) { const ar = h("a", {href: "arbitrage.html"}, "Arbitrage"), rk = nav.querySelector('a[href="rankings.html"]'); rk ? rk.after(ar) : nav.append(ar); }
+  // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
   const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "arbitrage.html": "exchange", "risk.html": "portfolio"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
