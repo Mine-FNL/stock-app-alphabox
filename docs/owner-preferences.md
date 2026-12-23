@@ -56,7 +56,7 @@ and add the answer here afterwards. All dates are 2026.
 - **Filings in plain words:** 8-K events categorized, including the catch-all "8.01 other events", read from the SEC text with
   **rules only** (no LLM), backfilled one year, run on GitHub Actions (12-23).
 - **Watchlist with updates:** "it would be nice to have an easy place to access or get updates on it" → a Watchlist tab with a
-  count of what's new (12-23).
+  count of what's new (12-23). **No alerts for now** (no email or push; 12-23): the count on the tab is the only notice.
 
 ## Prices and charts
 
@@ -79,8 +79,9 @@ and add the answer here afterwards. All dates are 2026.
   changes to them", 12-23); an overview first with grouped detail tabs (12-23).
 - **The portfolio never leaves the browser.**
 - **Longer-term direction** (12-19, said of the trading project's stack): exploratory research → risk management → portfolio
-  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two and the
-  start of monitoring (the watchlist).
+  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two.
+  **Portfolio monitoring and execution stay in the trading project** (owner, 2026-12-23); the watchlist here is for research,
+  not monitoring.
 
 ## Data
 
@@ -108,8 +109,5 @@ and add the answer here afterwards. All dates are 2026.
 These came up while writing this and aren't settled anywhere I could find:
 
 1. **Phones:** how much should the layout be tuned for phones, and which pages matter most there?
-2. **Alerts:** the watchlist is browser-only. Is email or push notification wanted later (it would need sign-in and a server)?
-3. **Where monitoring and execution live:** should portfolio monitoring and execution recommendations grow in this app, or
-   stay in the trading project?
-4. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
+2. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
    look first. Is that on the horizon?
