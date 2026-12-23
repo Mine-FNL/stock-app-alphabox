@@ -97,6 +97,8 @@ make staging REF=<commit>                # the same from your machine, with your
 
 A commit from before staging existed has no staging workflow of its own, so push-to-staging does nothing for it: use Actions > Deploy staging > Run workflow and give its hash. Staging never changes the live site. Its Data password is its own Worker secret: `npx wrangler secret put DATA_PASSWORD --name stock-app-staging`.
 
+**Nobody pushes to main.** Changes go in through a pull request that the owner merges: `git push origin HEAD:<branch> && gh pr create`. The hook `.githooks/pre-push` refuses a push to main; `make setup` turns it on in a clone (`git config core.hooksPath .githooks`). GitHub itself can't enforce this on a private repo without GitHub Pro (Settings > Branches would then add a rule for main requiring a pull request).
+
 **A push to main deploys nothing.** To put main live, run Actions > Deploy pages > Run workflow (`.github/workflows/deploy.yml`, a few minutes): it tests, then deploys main's pages with the data the site already serves. Or `make cloudflare` from your machine, with your own data. Each live deploy stores its commit on S3, and the data refresh redeploys that commit's pages with the new data, so main's newer pages never go live by themselves.
 
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.

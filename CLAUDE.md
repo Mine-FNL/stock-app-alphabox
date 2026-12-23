@@ -14,6 +14,9 @@ what an agent must know before changing anything.
   data as static files, at https://stock-app.tmp-r-9-u-y0.workers.dev. `cloudflare/worker.js` is its only code: it asks for a
   password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`).
   `make cloudflare` deploys the pages from git HEAD (commit first) together with `data/derived/`, as one version.
+- **Nobody pushes to main** (owner, 2026-12-23): push a branch and open a pull request (`gh pr create`); the owner merges it.
+  `.githooks/pre-push` refuses a push to main (turned on by `make setup`); never get round it. GitHub can't enforce it on this
+  private repo without GitHub Pro.
 - **Pushes go to staging; main goes live by hand** (owner, 2026-12-23). A push to the branch `staging` deploys that commit to the
   Worker `stock-app-staging` (https://stock-app-staging.tmp-r-9-u-y0.workers.dev, the same as the live site, Data page password
   included) with the live data (`.github/workflows/staging.yml`; any older commit: Actions > Deploy staging with its hash, or

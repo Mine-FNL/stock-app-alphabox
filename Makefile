@@ -2,7 +2,8 @@ PY := .venv/bin/python
 
 .PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k fetch fetch-free data serve test cloudflare staging redirect
 
-setup:            ## make the Python environment
+setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
+	git config core.hooksPath .githooks
 	python3 -m venv .venv && $(PY) -m pip install -q --upgrade pip && $(PY) -m pip install -q -r requirements.txt
 
 pull:             ## bring the raw data down from S3 (what the trading project and earlier ingests stored)

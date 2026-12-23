@@ -58,8 +58,9 @@ once. This file is the playbook those sessions follow, written so any capable LL
 ### 5. Deploy and check live (every change to pages or data)
 
 1. `make test`, then commit only your paths (`git add <paths>`, never `-A`), with the Co-Authored-By line from `CLAUDE.md`.
-2. Before pushing, `git log origin/main..HEAD`: if another session's commits are there, push only yours (cherry-pick onto
-   `origin/main` in a clean worktree) unless they agree.
+2. Nobody pushes to main (owner, 2026-12-23; `.githooks/pre-push` refuses it). Put your commits on a branch made from
+   `origin/main` (cherry-pick them in a clean worktree if other sessions' commits are in yours), push it, and open a pull request:
+   `git push origin HEAD:<branch> && gh pr create --base main --head <branch>`. The owner merges it.
 3. Before deploying from your machine, check that your `data/derived/` matches what's live (compare hashes of
    `stock-data/index.json`, `ranks.json`, `risk-data/index.json` and a few company files), so an older build never replaces
    newer data. Check whether a refresh run is in progress (`gh run list --workflow refresh.yml`). Only on the owner's word.
