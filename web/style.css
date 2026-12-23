@@ -609,6 +609,34 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
 .menu span { font-size: 13px; color: var(--muted) }
 .menu p { margin: 4px 10px 6px }
 
+/* Portfolio overview: the key numbers in one strip, and the portfolio as tiles */
+.keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--card); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); margin: 20px 0 30px; overflow: hidden }
+.keys a { display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; color: inherit; text-decoration: none; border-left: 1px solid var(--line); min-width: 0 }
+.keys a:first-child { border-left: 0 }
+.keys a:hover { background: var(--soft) }
+.keys a:hover span { color: var(--link) }
+.keys span { font-size: 13px; font-weight: 550; display: flex; justify-content: space-between }
+.keys i { font-style: normal; color: var(--bad); font-size: 12px }
+.keys strong { font-size: 25px; letter-spacing: -.035em; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap }
+.keys small { font-size: 13px; color: var(--muted); line-height: 1.35 }
+.map { position: relative; height: clamp(300px, 28vw, 370px) }
+.map > * { position: absolute; overflow: hidden; box-sizing: border-box }
+.map .sec { font-size: 12px; font-weight: 550; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; line-height: 17px }
+.map a, .map .cash { display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 4px; color: var(--fg); text-decoration: none; line-height: 1.25; text-align: center }
+.map a:hover, .map a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px }
+.map a b { letter-spacing: -.02em }
+.map a span, .map .cash span { font-size: 12px; white-space: nowrap }
+.map .short { border: 2px dashed var(--fg) }
+.map .cash { background: var(--soft); border: 1px solid var(--edge) }
+.a { --heat: color-mix(in srgb, var(--s1) 52%, var(--card)) }
+.b { --heat: color-mix(in srgb, var(--s1) 26%, var(--card)) }
+.c { --heat: color-mix(in srgb, var(--dim) 34%, var(--card)) }
+.d { --heat: color-mix(in srgb, var(--s2) 34%, var(--card)) }
+.e { --heat: color-mix(in srgb, var(--s2) 68%, var(--card)) }
+.map a, .heatkey i { background: var(--heat) }
+.key.heatkey { margin: 12px 0 0 }
+.key.heatkey i { width: 14px; height: 12px; border-radius: 3px }
+
 /* Data refresh history */
 .grid { display: grid; grid-template-columns: 130px minmax(598px, 1fr); overflow-x: auto; align-items: center; gap: 8px 12px; margin: 14px 0; padding-top: 14px; padding-right: 30px }
 .grid .nm { font-size: 14px; font-weight: 530 }
@@ -618,6 +646,20 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
 .cells .n { background: var(--bad) }
 .cells .t { outline: 1.5px solid var(--fg); outline-offset: 1px }
 .mon { font-size: 12px; color: var(--muted); height: 16px }
+
+@media (max-width: 960px) {
+  .keys { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  .keys a { grid-column: span 2; border-top: 1px solid var(--line); margin-top: -1px }
+  .keys a:nth-child(n+4) { grid-column: span 3 }
+  .keys a:nth-child(4) { border-left: 0 }
+}
+@media (max-width: 560px) {
+  .keys a, .keys a:nth-child(n+4) { grid-column: span 3; padding: 12px 14px }
+  .keys a:nth-child(odd) { border-left: 0 }
+  .keys a:nth-child(4) { border-left: 1px solid var(--line) }
+  .keys a:last-child { grid-column: 1 / -1 }
+  .map { height: 420px }
+}
 
 @media (min-width: 961px) {
   .company-bar ~ #tabs a { padding-inline: clamp(6px, 2vw - 15px, 12px) }
