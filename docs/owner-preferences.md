@@ -1,0 +1,119 @@
+# The owner's preferences and decisions
+
+What the owner has asked for, chosen or rejected, by area, with the date and (in quotes) the owner's own words where they
+help. Use it to make the choice the owner would make. When a new question isn't covered here, ask the owner: don't guess,
+and add the answer here afterwards. All dates are 2026.
+
+## How the owner works with agents
+
+- **Short, direct requests,** often typed fast ("yes, commit, push and deploy"). Read for intent, not spelling.
+- **Ask when unsure, briefly, with a recommendation.** The owner picks from 2 to 4 options and usually takes the recommended one.
+  Bundle questions; don't ask what the code or a sensible default answers. ("anything you are not sure about you can ask and
+  refer to me", 12-23.)
+- **Big changes get flagged before they happen** ("if there is anything that is a big change let me know", 12-23).
+- **Done means deployed and checked live.** The usual cycle is build → "commit, push and deploy" → "check the live site once
+  it's deployed". Report what was checked, plainly.
+- **Cost-aware:** asks what a change costs or risks before committing to it ("i would be ok with pulling all of the data just
+  prefer to know if the indexing process makes it more expensive or what other issues that could arise", 12-23). Stay on free
+  plans (Cloudflare free, GitHub Actions); Sharadar is the one paid source.
+- **Avoid scope creep, but cover the basics** ("i want to avoid scope creep but i do want the basics", 12-23, on bonds and share
+  classes).
+- **Keep everything up to date across repos:** pull every related repo before working ("i want to make sure it's pulling the
+  latest from all repos", 12-23).
+- **Visibility:** wants big work logged on the Central Ops board (a separate project) with links.
+- **Privacy:** keep the server's address, keys and personal details out of git, docs and logs (12-23: had the old server
+  address removed from the README, CLAUDE.md, both repos' settings and the trading repo's files).
+
+## Writing and the look of the pages
+
+- **Plain words, no unexplained shorthand.** Every chart says what it asks, how to read it and what it shows now, in a line
+  or two.
+- **Less text.** 12-23: "cut down the explanatory text" on every page (risk, lookup, rankings, data); removed the lookup intro,
+  the "What this page doesn't have" list, the "What it can't tell you" section, the methods tab's data table, source column and
+  dates.
+- **"Make it look less AI generated in terms of text"** (12-23). No filler, no hedging boilerplate, no marketing tone.
+- **No disclaimers:** removed the disclaimer and the "not investment advice" footer (12-23).
+- **Don't name data sources on the pages** ("remove the explanation of the source of data (sharadar)", "just take sharadar out
+  of the risk page table", 12-23). Sources belong on the private Data page.
+- **Terminal-like navigation:** "refer to equity research reports and also terminals like bloomberg or godel" (12-18); screen
+  codes, keyboard shortcuts, dense tables.
+- **Buttons must look like buttons:** "Add to watchlist" and "Compare" looked "like part of the title", so they got their own
+  group (12-23).
+- **Names:** the app went Stock app → Ballast ("use Ballast", 12-23) → AlphaBox (12-23). The home is **Market Overview**, the
+  company page is **Research** (formerly Lookup), 12-23.
+
+## Company research (the Research page)
+
+- **The original ask (12-18):** "a page where I can lookup a US stock ticker and get a bunch of data on it, especially
+  fundamental important finance factors and financial lenses on the stock currently and over the last quarter that would be
+  useful for an analyst or family office similar to an equity research report."
+- **Easy to dig in:** every lens opens to its measures, workings, history and peer ranking (12-18).
+- **The home as its own page** (12-23: "make the default page for research as a separate page"; chose "home at root").
+- **Side-by-side comparison** of companies (12-23).
+- **Fixed income matters:** "the fixed income debt is pretty important and i want those events and sources available"
+  (12-23, using MSTR as the example); wants ordinary public bonds too, and the debt companies like GOOG and META took on;
+  other share classes of a ticker, "the basics".
+- **Filings in plain words:** 8-K events categorized, including the catch-all "8.01 other events", read from the SEC text with
+  **rules only** (no LLM), backfilled one year, run on GitHub Actions (12-23).
+- **Watchlist with updates:** "it would be nice to have an easy place to access or get updates on it" → a Watchlist tab with a
+  count of what's new (12-23).
+
+## Prices and charts
+
+- **Daily price updates** ("i want daily price updates to be built", 12-23).
+- **OHLC with volume, like TradingView** ("it would be good to have a chart similar to tradingview or just implement that",
+  12-23). Built on TradingView's Lightweight Charts (Apache-2.0, its logo kept).
+- **Full history** ("is it possible to grab all of the data?", 12-23): every day Sharadar has, from 1998; ranges up to 5Y and
+  All.
+- **Candlesticks everywhere a price is drawn, with a line only as an option; the S&P 500 to compare** (12-23).
+- **Charts on Rankings too** (12-23).
+- **Axis labels must be clean:** month names not bare day numbers, no "0.0000" or "-50.00" (fixed 12-23).
+
+## Portfolio risk
+
+- **"A full risk analysis breakdown that follows the quant standards"** (12-18), from an imported sample portfolio or list of
+  assets.
+- **Import and export easily** (CSV, text, Excel, drag and drop, brokers' layouts), add a holding, correlation over time
+  (12-18).
+- **Several portfolios, compared side by side,** including after changes ("i want to ability to compare portfolios if i make
+  changes to them", 12-23); an overview first with grouped detail tabs (12-23).
+- **The portfolio never leaves the browser.**
+- **Longer-term direction** (12-19, said of the trading project's stack): exploratory research → risk management → portfolio
+  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two and the
+  start of monitoring (the watchlist).
+
+## Data
+
+- **Sharadar is the core source; keep buying it monthly** ("the most important is sharadar anyway", "i would continue buying",
+  12-23). Fetch it **the trading project's original way** ("the data needs to be sourced using the original method i had in
+  /trading", 12-23).
+- **Same S3 bucket as the trading project for now, with the ingest jobs kept separate** (12-23).
+- **Pull only what the build needs** ("pull only the newest snapshots", 12-23).
+- **Raw data is never edited or deleted.**
+
+## Hosting, access and sharing
+
+- **A separate private repo** (github.com/aurtistictrader/stock-app), **fresh history**, self-contained (12-23).
+- **Cloudflare only** ("cloudflare only, redirect /stocks/ there", 12-23); the old trading-server address only redirects.
+- **The site is public, except the Data page,** which has a simple password and is out of the nav bar (12-23). The browser
+  remembers it (12-23: "cache the password for /data").
+- **A JSON API that a separate MCP server or other tool can use; no API key for now; a private document describing it**
+  ("forgo the api key for now, just build the api and give me a private doc for it", 12-23).
+- **No licence, nothing commercial for now** (12-23).
+- **The refresh runs on GitHub Actions** with its own AWS user, `stock-app-refresh` ("create the dedicated stock-app-refresh
+  key", 12-23).
+
+## Open questions to ask the owner
+
+These came up while writing this and aren't settled anywhere I could find:
+
+1. **Who else will use it?** It reads as a personal tool, but the original ask mentions analysts and family offices and the API
+   is meant to be shared. Should the public site stay open to anyone with the link?
+2. **How much explanation is right?** The owner cut most explanatory text, while the project rule says every chart explains
+   what it asks and how to read it. Is one short line per chart the right amount?
+3. **Phones:** how much should the layout be tuned for phones, and which pages matter most there?
+4. **Alerts:** the watchlist is browser-only. Is email or push notification wanted later (it would need sign-in and a server)?
+5. **Where monitoring and execution live:** should portfolio monitoring and execution recommendations grow in this app, or
+   stay in the trading project?
+6. **Commercial use later:** if the site ever becomes commercial, Sharadar's licence and the vendored libraries' terms need a
+   look first. Is that on the horizon?
