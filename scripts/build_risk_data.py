@@ -8,7 +8,7 @@
 A full risk breakdown of a pasted or imported portfolio, to the usual quant standards. The page does the sums in the browser, so a
 portfolio never reaches the server. This describes risk; it is not a signal or advice.
 
-Stocks come from the RAW Sharadar SEP zip (every listed company and ADR); funds and coins from Yahoo.
+Stocks come from the RAW Sharadar SEP file (every listed company and ADR); funds and coins from Yahoo.
 Returns include dividends and splits. Every series sits on one calendar, the days US stocks traded, so a coin's weekend move lands on
 Monday. The return after a gap covers the whole gap. A day without a price is marked missing, never zero.
 """
@@ -17,7 +17,6 @@ import json
 import pathlib
 import shutil
 import sys
-import zipfile
 
 import numpy as np
 import pandas as pd
@@ -52,19 +51,19 @@ newest = stockapp.newest
 
 
 def stocks() -> tuple[pd.DataFrame, pathlib.Path]:
-    """Daily prices of every company still listed, streamed out of the raw zip."""
-    src = newest("sharadar/*/sep.zip")
+    """Daily prices of every company still listed, streamed out of the raw SEP file (one zip, or pages)."""
+    files = stockapp.sharadar_files("sep")
     t = pd.read_parquet(TICKERS, columns=["table", "ticker", "isdelisted"])
     names = pa.array(sorted(set(t[(t.table == "stocks") & (t.isdelisted == "N")].ticker.dropna())))
+    keep = ["ticker", "date", "close", "closeadj", "volume"]
     parts = []
-    with zipfile.ZipFile(src) as z:
-        inner = z.namelist()[0]
-        cols = ["ticker", "date", "close", "closeadj", "volume"]
-        conv = pacsv.ConvertOptions(column_types={c: pa.string() if c in ("ticker", "date") else pa.float64() for c in cols}, include_columns=cols,
+    for cols, f in stockapp.csv_streams(files):
+        conv = pacsv.ConvertOptions(column_types={c: pa.string() if c in ("ticker", "date") else pa.float64() for c in keep}, include_columns=keep,
                                     null_values=[""], strings_can_be_null=True)
-        for batch in pacsv.open_csv(z.open(inner), read_options=pacsv.ReadOptions(block_size=1 << 25), convert_options=conv):
+        for batch in pacsv.open_csv(f, read_options=pacsv.ReadOptions(block_size=1 << 25, column_names=cols), convert_options=conv):
             b = pa.Table.from_batches([batch])
             parts.append(b.filter(pc.and_(pc.is_in(b["ticker"], value_set=names), pc.greater_equal(b["date"], "2007-04-20"))))
+    src = files[0] if len(files) == 1 else files[0].parent
     d = pa.concat_tables(parts).to_pandas()
     d["date"] = pd.to_datetime(d["date"])
     return d.sort_values(["ticker", "date"]), src

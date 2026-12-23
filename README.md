@@ -16,7 +16,7 @@ The pages are static. Their data is JSON built on your machine from Sharadar, Ya
 | Node 18+ | Only for the tests (`tests/test_risk_math.py` runs `risk-math.js` in node) |
 | Disk | About 2.3 GB for the raw Sharadar zips and 0.7 GB for what is built from them. Each new fetch adds another dated copy |
 | Memory | The company build has been run on a 16 GB Mac |
-| **Sharadar API key** (paid, monthly) | Company data comes from Sharadar's US bundle (tables TICKERS, SF1, SEP, DAILY, EVENTS), bought at sharadar.com (about $69 a month) or through Nasdaq Data Link. Export the key in the shell as `SHARADAR_API_KEY`. It is never written to disk. Without a key the app still runs on data already fetched; it just can't refresh |
+| **Sharadar API key** (paid, monthly) | Company data comes from Sharadar's US bundle (tables TICKERS, SF1, SEP, DAILY, EVENTS), bought at sharadar.com (about $69 a month) or through Nasdaq Data Link. Export the key in the shell as `NASDAQ_DATA_LINK_API_KEY`, the name the trading project uses (`SHARADAR_API_KEY` also works). It is never written to disk. Without a key the app still runs on data already fetched; it just can't refresh |
 | AWS CLI and a key for the bucket | The raw data is shared through the S3 bucket in `settings.toml`, the trading project's, in the same layout. The key needs list, read and add (`aws configure`) |
 | A Cloudflare account (for the website) | Free. `npx wrangler login` once; Node provides `npx` |
 
@@ -37,12 +37,14 @@ make test
 Ingesting is its own step, apart from building. It fetches into `data/raw/<source>/<UTC time>/` and stores the new folders on S3:
 
 ```sh
-export SHARADAR_API_KEY=...         # your key, this shell only
+export NASDAQ_DATA_LINK_API_KEY=... # your Sharadar key, this shell only
 make ingest                         # Sharadar (a few GB, slow) + Yahoo funds + French factors, then push to S3
 make ingest-free                    # just Yahoo and French, then push
 ```
 
-The bucket is shared with the trading project. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest folder of each table. Nothing is deleted on either side.
+The bucket is shared with the trading project. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
+
+Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scripts/fetch_sharadar_all.py`, ported to `stockapp/sharadar.py`). Each table is asked for whole, one zip. If Sharadar refuses that, the fetch falls back to pages of 30 tickers from 2003 on (`sep-001-p01.csv` and so on), which takes hours. TICKERS is always fetched whole. Each snapshot also gets `requests.json` (what was asked, and how) and `fetch-log.jsonl` (one line per request). A paged snapshot counts as the whole market only when its `requests.json` gives `names` as a count. The trading project's S&P 500-only snapshots list their names, so the builders and `make pull` skip them. `--tables SEP,DAILY` fetches only some tables, and the builders take each table from the newest snapshot that has it.
 
 Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zip` in one folder)? `python scripts/fetch.py sharadar --import <folder>` stores them without downloading. On the same disk it hard-links them.
 
@@ -53,7 +55,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `web/` | The pages, served as they are (`_headers` sets Cloudflare's caching) |
 | `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `french.py` |
 | `scripts/fetch.py` | Fetches into `data/raw/<source>/<UTC time>/`. Raw files are written once, made read-only and listed in `manifest.json` with a hash |
-| `scripts/extract.py` | Cuts the newest Sharadar zips down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet` |
+| `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet` |
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |

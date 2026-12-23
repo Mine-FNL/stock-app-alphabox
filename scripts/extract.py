@@ -1,4 +1,4 @@
-"""Cut the newest Sharadar zips down to what the app needs; the two builders read the result.
+"""Cut the newest whole-market Sharadar snapshot of each table (zips or pages) down to what the app needs; the two builders read the result.
 
     python scripts/extract.py                         # all five tables (sf1, sep and daily run side by side)
     python scripts/extract.py sf1 sep                 # just these
@@ -9,7 +9,6 @@ Every company still listed, from FROM on, as first reported (never restated). Wr
 import json
 import pathlib
 import sys
-import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 import pyarrow as pa
@@ -34,21 +33,21 @@ def listed() -> pa.Array:
 
 
 def main(table: str) -> str:
-    src = stockapp.newest(f"sharadar/*/{table}.zip")
+    files = stockapp.sharadar_files(table)
     OUT.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(src) as z:
-        inner = z.namelist()[0]
-        cols = z.open(inner).readline().decode().strip().split(",")
+    names = None if table == "tickers" else listed()
+    out, rows = None, 0
+    tmp = OUT / f"{table}.parquet.tmp"
+    schema = None
+    for cols, f in stockapp.csv_streams(files):
         if table == "tickers":       # small, and every column is text but the SIC code
             types = {c: pa.float64() if c == "siccode" else pa.string() for c in cols}
         else:
             types = {c: pa.string() if c in TEXT else pa.float64() for c in cols}
         # only an empty cell is missing: a ticker can be spelled "NA"
         conv = pacsv.ConvertOptions(column_types=types, include_columns=KEEP.get(table), null_values=[""], strings_can_be_null=True)
-        names = None if table == "tickers" else listed()
-        out, rows = None, 0
-        tmp = OUT / f"{table}.parquet.tmp"
-        for batch in pacsv.open_csv(z.open(inner), read_options=pacsv.ReadOptions(block_size=1 << 25), convert_options=conv):
+        read = pacsv.ReadOptions(block_size=1 << 25, column_names=cols)
+        for batch in pacsv.open_csv(f, read_options=read, convert_options=conv):
             t = pa.Table.from_batches([batch])
             if names is not None:
                 day = t["calendardate" if table == "sf1" else "date"]
@@ -56,12 +55,17 @@ def main(table: str) -> str:
                 if table == "sf1":
                     keep = pc.and_(keep, pc.is_in(t["dimension"], value_set=pa.array(["ARQ", "ART", "ARY"])))
                 t = t.filter(keep)
-            out = out or pq.ParquetWriter(tmp, t.schema)
-            out.write_table(t)
+            if out is None:
+                schema = t.schema
+                out = pq.ParquetWriter(tmp, schema)
+            out.write_table(t.select(schema.names).cast(schema))     # pages may order their columns differently
             rows += len(t)
-        out.close()
+    if out is None:
+        raise SystemExit(f"{table}: no rows in {files[0].parent}")
+    out.close()
     tmp.rename(OUT / f"{table}.parquet")
-    (OUT / f"{table}.source.json").write_text(json.dumps({"source": str(src), "from": FROM.get(table), "rows": rows}))
+    src = str(files[0]) if len(files) == 1 else f"{files[0].parent} ({len(files)} pages)"
+    (OUT / f"{table}.source.json").write_text(json.dumps({"source": src, "files": [str(p) for p in files], "from": FROM.get(table), "rows": rows}))
     return f"{table}: {rows:,} rows from {src}"
 
 

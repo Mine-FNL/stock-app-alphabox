@@ -4,14 +4,17 @@ Data lives under DATA_DIR (default ./data, or the STOCK_APP_DATA environment var
     data/raw/<dataset>/<UTC time>/      what a source served, exactly as served; written once, read-only, with manifest.json
     data/derived/...                    everything worked out from raw; regenerable, safe to delete
 
-Raw files are never edited. A new fetch is a new folder; the builders read the newest folder of each dataset.
+Raw files are never edited. A new fetch is a new folder; the builders read the newest folder of each dataset (for Sharadar, the
+newest that holds the whole market for a table: sharadar_files()).
 """
 import datetime as dt
 import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
+import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = pathlib.Path(os.environ.get("STOCK_APP_DATA", ROOT / "data")).expanduser().resolve()
@@ -58,7 +61,8 @@ def ingest(src: pathlib.Path, dataset: str, captured: str, link: bool = False) -
         dest.chmod(0o444)
     mpath = folder / "manifest.json"
     m = json.loads(mpath.read_text()) if mpath.is_file() else {"files": {}}
-    m["files"][src.name] = {"source": str(src), "sha256": digest, "copied_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+    m["files"][src.name] = {"source": str(src), "sha256": digest,
+                            "fetched_at": dt.datetime.fromtimestamp(dest.stat().st_mtime, dt.timezone.utc).isoformat(), "copied_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
     mpath.write_text(json.dumps(m, indent=2))
     return dest
 
@@ -78,3 +82,52 @@ def newest(pattern: str) -> pathlib.Path:
     if not found:
         raise SystemExit(f"no {RAW / pattern}: fetch it first (see README.md, 'Get the data')")
     return found[-1]
+
+
+def log(path: pathlib.Path, line: dict) -> None:
+    """One line of a fetch log. A log that can't be written never stops a fetch: it is evidence, not a gate."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            f.write(json.dumps(line, default=str) + "\n")
+    except OSError:
+        pass
+
+
+def sharadar_files(table: str) -> list[pathlib.Path]:
+    """The raw files of one Sharadar table (tickers, sf1, sep, daily, events) in the newest snapshot holding the whole market:
+    <table>.zip, or <table>-NNN-pNN.csv pages that the snapshot's requests.json lists from a whole-market fetch ("names" a count).
+    The trading project's S&P 500-only snapshots page their files the same way but list names, so they are never picked."""
+    for folder in sorted((RAW / "sharadar").glob("*/"), reverse=True):
+        whole = folder / f"{table}.zip"
+        if whole.is_file():
+            return [whole]
+        req = folder / "requests.json"
+        if req.is_file():
+            r = json.loads(req.read_text())
+            if isinstance(r.get("names"), int):
+                pages = sorted(folder / f["file"] for f in r["files"] if re.fullmatch(rf"{table}-\d+-p\d+\.csv", f["file"]))
+                if pages:
+                    if missing := [p.name for p in pages if not p.is_file()]:
+                        raise SystemExit(f"{folder} lacks {len(missing)} {table} pages, first {missing[0]}: scripts/sync_s3.sh pull")
+                    return pages
+    raise SystemExit(f"no Sharadar {table} in {RAW / 'sharadar'}: fetch it first (see README.md, 'Get the data')")
+
+
+def csv_streams(files: list[pathlib.Path]):
+    """(column names, stream past the header) for each raw file, zip or CSV page; a page without rows is skipped."""
+    for p in files:
+        if p.suffix == ".zip":
+            z = zipfile.ZipFile(p)
+            (inner,) = [n for n in z.namelist() if n.lower().endswith(".csv")]
+            f = z.open(inner)
+        else:
+            z, f = None, open(p, "rb")
+        try:
+            cols = f.readline().decode().strip().split(",")
+            if f.peek(1):
+                yield cols, f
+        finally:
+            f.close()
+            if z:
+                z.close()

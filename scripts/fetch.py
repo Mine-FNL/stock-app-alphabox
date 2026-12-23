@@ -1,11 +1,12 @@
 """Fetch the app's data into data/raw/. Each run writes a new dated folder; nothing already stored is changed.
 
-    python scripts/fetch.py sharadar [--via sharadar|nasdaq] [--tables SEP,DAILY]   # paid: needs SHARADAR_API_KEY in the shell
+    python scripts/fetch.py sharadar [--via sharadar|nasdaq] [--tables SEP,DAILY]   # paid: needs NASDAQ_DATA_LINK_API_KEY in the shell
     python scripts/fetch.py sharadar --import /path/to/zips                          # zips you already hold (tickers.zip, sf1.zip, ...)
     python scripts/fetch.py funds                                                    # Yahoo: the ~125 funds and coins, free
     python scripts/fetch.py factors                                                  # Kenneth French's daily factors, free
 
-The whole Sharadar set is a few GB and takes a while (SEP alone is about 2 GB zipped).
+The whole Sharadar set is a few GB and takes a while (SEP alone is about 1 GB zipped). It is fetched the trading project's way
+(stockapp/sharadar.py): each table whole, or in pages of 30 tickers if Sharadar refuses that.
 """
 import argparse
 import pathlib
@@ -39,10 +40,7 @@ def main() -> None:
                     sys.exit(f"no {src}")
                 print(stockapp.ingest(src, "sharadar", captured, link=True))
             return
-        k = sharadar.key()
-        for t in tables:
-            print(f"{t}: downloading...", flush=True)
-            print(stockapp.store_bytes(sharadar.bulk(t, x.via, k), f"{t.lower()}.zip", "sharadar", captured), flush=True)
+        print(stockapp.RAW / sharadar.DATASET / sharadar.fetch(tables, x.via))
 
 
 if __name__ == "__main__":
