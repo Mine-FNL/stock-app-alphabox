@@ -39,5 +39,5 @@ deploy-data:      ## both data sets
 	scripts/deploy.sh stock-data
 	scripts/deploy.sh risk-data
 
-cloudflare:       ## pages and both data sets to Cloudflare Pages, the separate website
+cloudflare:       ## pages and both data sets to Cloudflare, the separate website
 	scripts/deploy_cloudflare.sh

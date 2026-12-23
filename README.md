@@ -59,7 +59,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the server does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |
-| `scripts/deploy_cloudflare.sh` | The pages and both data sets to Cloudflare Pages as one deployment |
+| `scripts/deploy_cloudflare.sh` | The pages and both data sets to Cloudflare (a Worker serving static files) as one deployment |
 | `scripts/deploy.sh` | Copies the pages (from git HEAD) or a data set to the server |
 | `server/setup.sh` | Runs on the server: Caddy routes, optional password, and the switch to the new version |
 | `settings.toml` | The bucket, the Cloudflare project, and the server with its host name and path |
@@ -70,14 +70,14 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 
 It can go to two places, each deployed separately.
 
-**Cloudflare Pages: the website.** The pages and both data sets go up as one deployment to `https://<cloudflare_project>.pages.dev/`. Cloudflare uploads only the files that changed and switches over in one step. No server is involved.
+**Cloudflare: the website.** The pages and both data sets go up as one deployment to a Cloudflare Worker that only serves static files, now https://stock-app.tmp-r-9-u-y0.workers.dev/. Cloudflare's current wrangler hands new Pages sites to Workers this way; the free limits are the same. Cloudflare uploads only the files that changed and switches over in one step, and each version is labelled with its commit, so you can roll back in the dashboard. No server is involved. Pages open without `.html` (`/rankings`, `/risk`); the old names redirect.
 
 ```sh
 npx wrangler login     # once, in a browser
-make cloudflare        # pages from git HEAD (commit first) + data/derived; checks Cloudflare's 20,000-file and 25 MiB limits
+make cloudflare        # pages from git HEAD (commit first) + data/derived; checks the free plan's 20,000-file and 25 MiB limits
 ```
 
-To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Custom domains) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
+To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
 **Your own server: the second copy.**
 
