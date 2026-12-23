@@ -16,7 +16,7 @@
 </style>
 </head>
 <body><main>
-<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Lookup</a><a href="rankings.html">Rankings</a><a href="risk.html" aria-current="page">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections" hidden></nav></div>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Research</a><a href="company.html">Lookup</a><a href="rankings.html">Rankings</a><a href="risk.html" aria-current="page">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections" hidden></nav></div>
 <div id="page"><p class="muted">Loading…</p></div>
 </main><div id="tip" hidden></div>
 <script src="ui.js"></script><script src="risk-math.js"></script><script src="risk-run.js"></script><script src="brokers.js"></script><script src="xlsx.js"></script>
@@ -158,7 +158,7 @@ const S = {
       how("▲ marks a number past its rule of thumb (see Methodology). It flags, it doesn't judge.")]; },
   hold() { const o = order(A.w), T = IX.market, sec = Object.entries(A.sect).sort((a, b) => Math.abs(b[1].w) - Math.abs(a[1].w)), longs = R.sum(A.w.filter(v => v > 0)), shorts = Math.abs(R.sum(A.w.filter(v => v < 0))), stocks = R.sum(Object.values(A.sect).map(v => v.stock));
     return [h("h2", {}, `${A.H.length} holdings that behave, by size, like ${num(A.names, 1)} equal ones`), h("div", {class: "tiles"}, tile(pct(longs), "long"), tile(pct(shorts), "short"), tile(pct(A.net), "net"), tile(pct(A.gross), "gross exposure"), tile(pct(A.cash), A.cash < 0 ? "borrowed" : "cash"), tile(num(A.names, 1), "equal-sized holdings it compares to")),
-      table(["Holding", L("What it is"), "Weight", "Value", "Volatility", `Beta to market`, "Share of risk", "Days held"], o.map(i => { const m = A.meta[i]; return [h("td", {}, m[4] === "stock" ? h("a", {href: "./#" + encodeURIComponent(m[0])}, m[0]) : m[0]), h("td", {class: "l small"}, `${m[1].length > 34 ? m[1].slice(0, 33) + "…" : m[1]}, ${m[2]}`), pct(A.w[i]), money(A.w[i]), pct(A.vols[i]), num(A.H[i].fit.b[0]), pct(A.share[i]), m[8].toLocaleString("en-US")]; })), h("p", {}, h("button", {class: "btn noprint", type: "button", onclick: save}, "Download as CSV")),
+      table(["Holding", L("What it is"), "Weight", "Value", "Volatility", `Beta to market`, "Share of risk", "Days held"], o.map(i => { const m = A.meta[i]; return [h("td", {}, m[4] === "stock" ? h("a", {href: "company.html#" + encodeURIComponent(m[0])}, m[0]) : m[0]), h("td", {class: "l small"}, `${m[1].length > 34 ? m[1].slice(0, 33) + "…" : m[1]}, ${m[2]}`), pct(A.w[i]), money(A.w[i]), pct(A.vols[i]), num(A.H[i].fit.b[0]), pct(A.share[i]), m[8].toLocaleString("en-US")]; })), h("p", {}, h("button", {class: "btn noprint", type: "button", onclick: save}, "Download as CSV")),
       h("h2", {}, sec.length > 1 ? `${sec[0][0]} is the largest group, at ${pct(sec[0][1].w, 0)}` : `Everything is in ${sec[0][0]}`), table(["Group", "Weight", "Share of risk", "Share of the US stock market", "Difference"], sec.map(([k, v]) => [k, pct(v.w), pct(v.risk), T[k] ? pct(T[k]) : "–", T[k] && stocks > .5 ? sgn(v.stock / stocks - T[k]) : "–"])),
       how("Equal-holdings is the inverse Herfindahl index. Funds aren't looked through.")]; },
   parts() { const o = order(A.share).slice(0, 20), k = order(A.share)[0], saved = 1 - A.vol.lw / A.alone;

@@ -10,7 +10,7 @@
 <style>.pf-pick{width:15px;height:15px;padding:0;margin-right:9px;vertical-align:-2px;border:1.5px solid var(--muted);border-radius:4px;background:none;cursor:pointer}</style>
 </head>
 <body><main>
-<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Lookup</a><a href="rankings.html" aria-current="page">Rankings</a><a href="risk.html">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections"></nav></div>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Research</a><a href="company.html">Lookup</a><a href="rankings.html" aria-current="page">Rankings</a><a href="risk.html">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections"></nav></div>
 <div id="page"><p class="muted">Loading every company’s scores…</p></div>
 </main><div id="tip" hidden></div>
 <script src="ui.js"></script><script src="performance.js"></script>
@@ -39,7 +39,7 @@ function draw() {
   tabs(at.lens);
   const pick = (label, k, opts) => { const e = h("select", {onchange: ev => go({[k]: ev.target.value})}, opts.map(([v, n]) => h("option", {value: v}, n))); e.value = at[k]; return h("label", {}, label, e); };
   const head = c => h("th", {"aria-sort": c === by ? (at.dir === "up" ? "ascending" : "descending") : null}, h("button", {type: "button", onclick: () => go({col: c.k, dir: c === by && at.dir === "down" ? "up" : "down"})}, c.n + (c === by ? (at.dir === "up" ? " ↑" : " ↓") : "")));
-  const open_ = r => "./#" + encodeURIComponent(r.t) + "/lens" + (at.lens === "all" ? "" : "/" + at.lens), best = rows[0];
+  const open_ = r => "company.html#" + encodeURIComponent(r.t) + "/lens" + (at.lens === "all" ? "" : "/" + at.lens), best = rows[0];
   document.title = `Rankings: ${what}` + " · " + APP;
   $("page").replaceChildren(h("h1", {}, best ? `${what}: ${best.t} ranks ${at.dir === "down" ? "first" : "last"} of ${rows.length.toLocaleString("en-US")}${by.k === "score" ? "" : " on " + by.n.toLowerCase()}` : "Nothing matches"),
     h("p", {class: "muted"}, at.lens === "all" ? "Six factor scores, 0 to 100, and their equal-weighted average." : `${what}: ${LENS[at.lens][1]}.`),

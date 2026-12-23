@@ -1,4 +1,4 @@
-"""Work out every figure on the Stock Lookup page (web/index.html), one JSON file per US-listed company.
+"""Work out every figure on the company page (web/company.html), one JSON file per US-listed company.
 
     python scripts/extract.py                             # first, after a new Sharadar fetch
     python scripts/build_stock_pages.py [--only AAPL,JPM]  # writes data/derived/stock-lookup/site/

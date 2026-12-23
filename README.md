@@ -1,8 +1,9 @@
 # Stock app
 
-Three pages for reading about US companies and portfolios:
+Pages for reading about US companies and portfolios:
 
-- **Lookup** (`web/index.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks and 8-K events.
+- **Research** (`web/index.html`), the home: the market at a glance, a screener over every company, your watchlist and notes, companies side by side, and the filings worth a look. Shared search code is in `web/find.js`, the home's tools in `web/research.js`.
+- **Lookup** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks and 8-K events.
 - **Rankings** (`web/rankings.html`): every company ranked by lens or by measure. Its Performance tab shows which factors, sectors and industries have been doing well.
 - **Portfolio risk** (`web/risk.html`): paste or drop in a portfolio (CSV, text or a broker's Excel export) and get a full risk breakdown. That covers volatility, VaR, factor exposures, holdings that move together, crash correlations, stress episodes, drawdown and liquidity. All the maths runs in the browser (`web/risk-math.js`), so a portfolio never reaches the server.
 

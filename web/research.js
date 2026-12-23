@@ -1,5 +1,5 @@
-// The Research home and its tools, for web/index.html: the market at a glance, a screener over every company, a watchlist with notes,
-// and the market's filings worth a look. Needs ui.js, and index.html's DATA, IX, LENS, to() and codes().
+// The Research home and its tools: the market at a glance, a screener over every company, a watchlist with notes, companies side by side,
+// and the market's filings worth a look. The home (index.html) shows them; company.html uses star(), note() and compareLink(). Needs ui.js and find.js.
 // Reads stock-data/ranks.json (every company's measures) and stock-data/performance.json (scripts/build_performance.py), which may be missing.
 "use strict";
 const RESEARCH = (() => {
@@ -136,7 +136,7 @@ const RESEARCH = (() => {
   const company = t => { if (!files.has(t)) files.set(t, fetch(DATA + encodeURIComponent(t) + ".json").then(r => { if (!r.ok) throw new Error(t); return r.json(); }).catch(e => { files.delete(t); throw e; })); return files.get(t); };
   const real = t => { const u = t.trim().toUpperCase(), a = IX.alias[u] || u; if (row(a)) return a; const hit = tickers(u)[0]; return hit && f(hit[0]) === f(u) ? IX.alias[hit[0]] || hit[0] : null; };      // BRK-B finds BRK.B
   const pick = list => [...new Set(list.filter(Boolean).map(real).filter(Boolean))].slice(0, TMAX);
-  const compareTo = (ts, y) => "#:compare?t=" + ts.map(encodeURIComponent).join(",") + (y && y !== "1y" ? "&y=" + y : "");
+  const compareTo = (ts, y) => HOME + "#:compare?t=" + ts.map(encodeURIComponent).join(",") + (y && y !== "1y" ? "&y=" + y : "");
   function compareLink(c) { const ts = [c.t, ...(c.peers || []).map(p => p.t)].filter(row).slice(0, 4); return h("a", {class: "icon", href: compareTo(ts), style: "padding:0 12px;display:inline-flex;align-items:center;text-decoration:none;color:inherit"}, "Compare"); }
   function compare(q) {
     const p = new URLSearchParams(q), out = h("div", {}); let T = pick((p.get("t") || "").split(",")), y = ["1y", "3y", "5y"].includes(p.get("y")) ? p.get("y") : "1y";

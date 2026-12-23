@@ -1,6 +1,7 @@
 # stock-app
 
-A website for reading about US companies and portfolios: **Lookup** (a research sheet per company), **Rankings** (every company
+A website for reading about US companies and portfolios: **Research** (the home, `web/index.html`: the market, a screener,
+a watchlist and companies side by side), **Lookup** (a research sheet per company, `web/company.html`), **Rankings** (every company
 by lens or measure), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
