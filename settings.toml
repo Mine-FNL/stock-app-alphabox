@@ -1,6 +1,6 @@
-# The website is on Cloudflare (cloudflare_project, below). The old server address, <server>/<base>/, only redirects there
-# (scripts/redirect.sh installs it). Change cloudflare_url here when the site gets its own domain, then run make redirect.
-server = "root@165.227.215.72"
+# The website is on Cloudflare (cloudflare_project, below). The app's earlier address, <server>/<base>/, only redirects there
+# (scripts/redirect.sh installs it; the server comes from REDIRECT_SERVER, user@host, kept out of git). Change cloudflare_url
+# here when the site gets its own domain, then run REDIRECT_SERVER=... make redirect.
 base = "/stocks"
 cloudflare_url = "https://stock-app.tmp-r-9-u-y0.workers.dev"
 

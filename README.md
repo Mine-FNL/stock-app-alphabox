@@ -72,7 +72,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |
 | `scripts/deploy_cloudflare.sh` | The pages and both data sets to Cloudflare (a Worker serving static files) as one deployment |
 | `scripts/redirect.sh` | Makes the old server address (`/stocks/` on the trading server) send each visitor to the same page on Cloudflare |
-| `settings.toml` | The bucket, the Cloudflare project and address, and the old server address that redirects there |
+| `settings.toml` | The bucket, the Cloudflare project and address, and the path (`base`) the old server redirects from |
 
 `data/` and `dist/` are git-ignored. Everything in `data/derived/` can be rebuilt from `data/raw/`. Set `STOCK_APP_DATA` to keep data somewhere else.
 
@@ -87,7 +87,7 @@ make cloudflare        # pages from git HEAD (commit first) + data/derived; chec
 
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
-**Redirect.** The app's earlier address now only redirects: each old link goes to the same page on Cloudflare. The server holds no copy of the app. If the Cloudflare address changes (a new domain, a renamed subdomain), set `cloudflare_url` in `settings.toml` and run `make redirect`. It uses a 302, not a 301, so browsers don't keep the old target forever.
+**Redirect.** The app's earlier address now only redirects: each old link goes to the same page on Cloudflare. The server holds no copy of the app. If the Cloudflare address changes (a new domain, a renamed subdomain), set `cloudflare_url` in `settings.toml` and run `REDIRECT_SERVER=user@host make redirect` (the trading server's ssh address, kept out of git). It uses a 302, not a 301, so browsers don't keep the old target forever.
 
 ## Refreshing
 

@@ -48,5 +48,5 @@ cloudflare:       ## pages and both data sets to Cloudflare, the website
 	scripts/deploy_cloudflare.sh
 	scripts/runs.sh add ok "deployed by hand"
 
-redirect:         ## make the old server address (<server>/stocks/) send visitors to the Cloudflare site
+redirect:         ## make the old server address (<server>/stocks/; needs REDIRECT_SERVER=user@host) send visitors to the Cloudflare site
 	scripts/redirect.sh

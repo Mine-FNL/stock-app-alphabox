@@ -1,4 +1,4 @@
-"""Print one value from settings.toml, for the shell scripts: python scripts/setting.py server"""
+"""Print one value from settings.toml, for the shell scripts: python scripts/setting.py bucket"""
 import pathlib
 import sys
 import tomllib

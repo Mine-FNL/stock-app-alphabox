@@ -1,13 +1,14 @@
 #!/bin/zsh
 # Make the old server address, https://<server's site>/<base>/..., send each visitor to the same page on the Cloudflare site
 # (cloudflare_url in settings.toml). A 302, not a 301: browsers keep a 301 forever, and the Cloudflare address may still change.
-#   scripts/redirect.sh
+#   REDIRECT_SERVER=user@host scripts/redirect.sh      (the trading server; its address is kept out of git)
 # Writes only /etc/caddy/apps/stocks.caddy on the server; Caddy checks the config before reloading, and the old file comes back
 # if it refuses. The server's Caddyfile must import /etc/caddy/apps/*.caddy (the trading server's does).
 set -euo pipefail
 ROOT="${0:A:h:h}"
 PY="$ROOT/.venv/bin/python"; [[ -x $PY ]] || PY=python3
-SERVER=$("$PY" "$ROOT/scripts/setting.py" server)
+SERVER=${REDIRECT_SERVER:-}
+[[ -n $SERVER ]] || { echo "set REDIRECT_SERVER to the trading server's ssh address (user@host)"; exit 1; }
 BASE=$("$PY" "$ROOT/scripts/setting.py" base)
 TO=$("$PY" "$ROOT/scripts/setting.py" cloudflare_url); TO=${TO%/}
 [[ $TO == https://* && $BASE == /?* ]] || { echo "settings.toml needs base like /stocks and an https cloudflare_url"; exit 1; }
