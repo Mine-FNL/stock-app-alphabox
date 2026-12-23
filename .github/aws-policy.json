@@ -14,6 +14,7 @@
             "raw/yahoo-risk-funds/*",
             "raw/french-factors/*",
             "raw/sec-nport/*",
+            "raw/sec-8k/*",
             "stock-app/status/*"
           ]
         }
@@ -31,6 +32,7 @@
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-risk-funds/*",
         "arn:aws:s3:::trading-data-264663828013/raw/french-factors/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-nport/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/sec-8k/*",
         "arn:aws:s3:::trading-data-264663828013/stock-app/status/*"
       ]
     }

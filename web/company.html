@@ -266,9 +266,10 @@ function filings() {
   if (!C.events.length) return [h("h2", {}, "Recent filings"), h("p", {class: "muted"}, "No filings on record.")];
   // EDGAR's list of the company's filings of that form, newest first from that day: the filing is at or near the top
   const FORM = {"8-K": ["8-K", "8-K"], "13G": ["Schedule 13G", ""], "13D": ["Schedule 13D", ""], NT: ["Late filing notice", "NT 10"], TO: ["Tender offer", "SC TO"]};
-  const link = (d, f) => C.sec ? h("a", {href: `${C.sec}&type=${encodeURIComponent(FORM[f][1])}&dateb=${d.replace(/-/g, "")}&owner=exclude&count=10`, target: "_blank", rel: "noreferrer"}, "SEC ↗") : "";
-  return [h("h2", {}, "Recent filings"), table(["Filed", h("span", {class: "l"}, "Form"), h("span", {class: "l"}, "What it reported"), ""], C.events.map(([d, w, bad, f = "8-K"]) => [day(d), h("td", {class: "l"}, (FORM[f] || [f])[0]), h("td", {class: "w l"}, (bad ? "⚠ " : "") + w.join(", ")), h("td", {}, link(d, FORM[f] ? f : "8-K"))])),
-    how("8-K: news the company must report within four days. Item 8.01 is the SEC's catch-all, so open the filing to see what it was. Schedule 13G and 13D: someone owns over 5%; 13D means they may push for change. ⚠ marks types that often carry bad news.")];
+  // the filing itself when the SEC's records matched it; otherwise its list of the company's filings of that form from that day
+  const link = (d, f, url) => url || C.sec ? h("a", {href: url || `${C.sec}&type=${encodeURIComponent(FORM[f][1])}&dateb=${d.replace(/-/g, "")}&owner=exclude&count=10`, target: "_blank", rel: "noreferrer"}, "SEC ↗") : "";
+  return [h("h2", {}, "Recent filings"), table(["Filed", h("span", {class: "l"}, "Form"), h("span", {class: "l"}, "What it reported"), ""], C.events.map(([d, w, bad, f = "8-K", url]) => [day(d), h("td", {class: "l"}, (FORM[f] || [f])[0]), h("td", {class: "w l"}, (bad ? "⚠ " : "") + w.join(", ")), h("td", {}, link(d, FORM[f] ? f : "8-K", url))])),
+    how("8-K: news the company must report within four days. Schedule 13G and 13D: someone owns over 5%; 13D means they may push for change. ⚠ marks types that often carry bad news.")];
 }
 function statements() {
   const rows = [["Revenue", "revenue"], ["Gross profit", "gp"], ["Research", "rnd"], ["Sales and admin costs", "sgna"], ["Operating profit", "opinc"], ["Net profit", "netinccmn"], ["Earnings a share, diluted", "epsdil"], ["Dividends a share", "dps"], ["Cash from operations", "ncfo"], ["Capital spending", "capex"], ["Free cash flow", "fcf"], ["Stock-based pay", "sbcomp"], ["Cash", "cashneq"], ["Debt", "debt"], ["Equity", "equity"], ["Diluted shares", "shareswadil"]];

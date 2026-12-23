@@ -1,0 +1,85 @@
+# Fill in a year of the SEC's 8-Ks: each one's items, and the words of those that name only Item 8.01 ("Other events"), so the site
+# can say what each "other event" was. The daily refresh (refresh.yml) then keeps it up to date; this is for the first fill, or after
+# a gap. About 50,000 requests to the SEC at 8 a second: two runs of 100 minutes or so. Each run stores what it fetched on S3
+# (raw/sec-8k/<UTC time>/) and the next skips it, so run it again until it says "0 new 8-Ks". Pages pick it up at the next refresh.
+# Needs SEC_CONTACT (an email address, sent to the SEC only), the AWS secrets, and raw/sec-8k/ in the AWS policy (.github/aws-policy.json).
+name: Fetch a year of 8-Ks
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back"
+        default: "365"
+      minutes:
+        description: "Stop after this many minutes and store what was fetched"
+        default: "150"
+
+concurrency:
+  group: sec-8k
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      # The company list comes from Sharadar's tickers table, and what's stored already from earlier 8-K fetches
+      - name: Restore the raw data from the last refresh
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Pull from S3 what's new since
+        run: scripts/sync_s3.sh pull
+
+      - name: Can this key reach raw/sec-8k/?
+        run: |
+          B=$(.venv/bin/python scripts/setting.py bucket); B=${B#s3://}
+          aws s3api list-objects-v2 --bucket "$B" --prefix raw/sec-8k/ --max-items 1 >/dev/null \
+            || echo "::warning::The AWS key can't list raw/sec-8k/: add it to the IAM user's policy (.github/aws-policy.json). The fetch is kept as this run's artifact."
+
+      - name: Fetch the 8-Ks
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: |
+          [ -n "$SEC_CONTACT" ] || { echo "SEC_CONTACT is not set"; exit 1; }
+          .venv/bin/python scripts/fetch.py 8k --days "${{ inputs.days }}" --minutes "${{ inputs.minutes }}"
+
+      # kept a week, so a fetch S3 refused isn't lost: download it into data/raw/sec-8k/ and run scripts/sync_s3.sh push
+      - name: Keep the fetch with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec-8k
+          path: data/raw/sec-8k/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Store it on S3
+        run: scripts/sync_s3.sh push

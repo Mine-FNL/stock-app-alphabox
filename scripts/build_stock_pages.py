@@ -24,6 +24,7 @@ import sys  # noqa: E402
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
+from stockapp import sec8k  # noqa: E402
 
 DATA = stockapp.DERIVED / "stock-lookup"
 TICKERS, EVENTS = DATA / "tickers.parquet", DATA / "events.parquet"
@@ -44,12 +45,13 @@ ALARM = {"13", "24", "26", "31", "36", "40", "41", "42"}
 
 def notable(all_: dict[str, dict], last: str, days: int = 45, floor: float = 3e8) -> list[list]:
     """The market's filings worth a look, newest first, for the Research home: types that often carry bad news, activist stakes (13D),
-    late-filing notices, tender offers and changes of control, at companies worth over `floor`. Each is [date, ticker, form, what]."""
+    late-filing notices, tender offers and changes of control, at companies worth over `floor`. Each is [date, ticker, form, what],
+    and the filing's link when the SEC's records have it."""
     since, out = f"{pd.Timestamp(last) - pd.Timedelta(days=days):%Y-%m-%d}", []
     for k, c in all_.items():
         if (c["cap"] or 0) < floor:
             continue
-        out += [[d, k, form, what] for d, what, bad, form in c["events"] if d >= since and (bad or form in ("13D", "NT", "TO") or CODES["51"] in what)]
+        out += [[d, k, form, what, *link] for d, what, bad, form, *link in c["events"] if d >= since and (bad or form in ("13D", "NT", "TO") or CODES["51"] in what)]
     return sorted(out, key=lambda r: (r[0], all_[r[1]]["cap"] or 0), reverse=True)[:80]
 
 
@@ -62,6 +64,30 @@ def filings(ev: pd.DataFrame) -> list[tuple]:
             mine = [c for c in cs if FORMS.get(c, "8-K") == form]
             out.append((d, form, [c for c in mine if c != "81"] or mine))
     return out
+
+
+def edgar(all_: dict[str, dict], recs: list[dict]) -> int:
+    """Join the SEC's 8-Ks (stockapp/sec8k.py) to each company's filings: an 8-K row gets the link to its own filing, and an
+    "other event" (8.01 alone) says what it was when the rules can tell. Sharadar dates an 8-K by the day it was filed, sometimes by
+    the day of the event: both are tried. Rows become [date, labels, flag, form, link]. Returns how many 8.01 rows got a type."""
+    by: dict[tuple, list[dict]] = {}
+    for r in {r["acc"]: r for r in recs}.values():
+        for d in dict.fromkeys((r.get("filed"), r.get("report"))):
+            if d:
+                by.setdefault((r["cik"], d), []).append(r)
+    other, typed = [CODES["81"]], 0
+    for c in all_.values():
+        cik = (re.search(r"CIK=0*(\d+)", c.get("sec") or "") or [None, None])[1]
+        for e in c["events"]:
+            same = by.get((cik, e[0]), []) if e[3] == "8-K" else []
+            if e[1] == other:          # the one that names only 8.01, when the company filed several that day
+                same = [r for r in same if r.get("items") and set(r["items"]) - {"9.01"} <= sec8k.OTHER] or same
+            if len(same) == 1 or (same and e[1] == other):
+                r = same[0]
+                e.append(f"{sec8k.ARCHIVE}edgar/data/{r['cik']}/{r['acc'].replace('-', '')}/{r['acc']}-index.htm")
+                if e[1] == other and (k := sec8k.kind(r.get("text"), r.get("exhibit"))):
+                    e[1], typed = [k], typed + 1
+    return typed
 
 
 # key: (lens, label, format, higher is better, for banks and insurers too)
@@ -505,6 +531,7 @@ def main() -> None:
     with ProcessPoolExecutor(2) as pool:        # today and a quarter ago, side by side
         (all_, now), (before, was) = pool.map(everyone, (0, BACK))
     then(all_, before)
+    typed = edgar(all_, sec8k.records())
     out = DATA / "site.new"
     shutil.rmtree(out, ignore_errors=True)
     (out / "g").mkdir(parents=True)
@@ -530,7 +557,7 @@ def main() -> None:
                                "list": sorted([[k, c["name"], c["industry"], c["cap"]] for k, c in all_.items()], key=lambda r: -(r[3] or 0))})
     shutil.rmtree(DATA / "site", ignore_errors=True)
     out.rename(DATA / "site")
-    print(f"{len(all_)} companies, {len(alias)} other share classes; prices to {now['day']}, filings to {now['filings']}")
+    print(f"{len(all_)} companies, {len(alias)} other share classes; prices to {now['day']}, filings to {now['filings']}; {typed:,} 8.01 filings typed")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@
 #                            daily too: the risk page's prices stop at the newest Yahoo SPY day
 #   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy; also the SEC's bond
 #                            data (fund holdings when a new quarter is out, and new term sheets) if SEC_CONTACT is set
+#   every run                the SEC's 8-Ks filed since the last one (make ingest-8k), if SEC_CONTACT is set; the year before
+#                            is filled by hand once: Actions > Fetch a year of 8-Ks (.github/workflows/sec-8k.yml)
 #   the 2nd of each month    the same plus a new Sharadar snapshot (paid; prices and filings for every company)
 #   by hand                  Actions > Refresh data > Run workflow, choosing a full Sharadar snapshot or the daily prices
 #
@@ -24,7 +26,7 @@
 #       the Sharadar key; only the runs that fetch Sharadar use it
 #   SEC_CONTACT
 #       an email address: the SEC refuses automated downloads without one. It is sent to www.sec.gov only. Without this secret the
-#       bond data isn't refreshed, and the rest of the run goes on. The AWS policy must also cover raw/sec-nport/
+#       bond data and 8-Ks aren't refreshed, and the rest of the run goes on. The AWS policy must also cover raw/sec-nport/ and raw/sec-8k/
 name: Refresh data
 
 on:
@@ -119,6 +121,14 @@ jobs:
         env:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         run: if [ -n "$SEC_CONTACT" ]; then make ingest-bonds; else echo "SEC_CONTACT is not set, so no bond data was fetched"; fi
+
+      # 8-Ks filed since the last run, with the words of the "other events" ones (a minute or two). The SEC being down only means
+      # the newest 8.01 filings say "Other event" until the next run
+      - name: Ingest the SEC's new 8-Ks, store them on S3
+        continue-on-error: true
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: if [ -n "$SEC_CONTACT" ]; then make ingest-8k DAYS=30 MINUTES=8; else echo "SEC_CONTACT is not set, so no 8-Ks were fetched"; fi
 
       - name: Save the raw data for the next run
         if: always()
