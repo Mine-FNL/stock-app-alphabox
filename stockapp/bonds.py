@@ -188,14 +188,19 @@ def conversion(ratios: list[float], px: float, stock: float | None) -> float | N
 
 # ---- the companies' own term sheets
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
-HEAD = re.compile(r"(US|U\.S\.|C|A)?\s?([$€£¥])\s?([\d,]+(?:\.\d+)?)(\s?(?:million|billion))?\s+(?:aggregate principal amount\s+)?(?:of\s+)?(?:(?:its|our|the)\s+)?(?:(\d{1,2}(?:\.\d+)?)\s?%|(?=(?:senior\s|unsecured\s){0,2}floating))"
+HEAD = re.compile(r"(?:(?<![A-Za-z.])(US|U\.S\.|CA|C|CAD|A|AU|AUD)(?=\s?\$))?\s?([$€£¥])\s?([\d,]+(?:\.\d+)?)(\s?(?:million|billion))?\s+(?:aggregate principal amount\s+)?(?:of\s+)?(?:(?:its|our|the)\s+)?(?:(\d{1,2}(?:\.\d+)?)\s?%|(?=(?:senior\s|unsecured\s){0,2}floating))"
                   r"([^$€£%;:]{0,110}?)\b(?:notes?|bonds?|debentures?|securities)\b\s*(?:,?\s*series\s+\w+\s*)?,?\s*(?:due|maturing)\s+(?:(?:" + MONTHS + r")\s+\d{1,2},\s+)?(20\d\d|21\d\d)", re.I)
 
 
 # the other layout: titles first ("4.100% Notes due 2031"), then "Aggregate Principal Amount: 2031 Notes: $3,000,000,000 ..."
 TITLE = re.compile(r"(?:(\d{1,2}(?:\.\d+)?)\s?%\s+|(floating rate)\s+|(?<=[:.)] ))([^$€£¥%;:.]{0,90}?)\b(?:notes?|bonds?|debentures?)\b\s*(?:,?\s*series\s+\w+\s*)?,?\s*(?:due|maturing)\s+(?:(?:" + MONTHS + r")\s+\d{1,2},\s+)?(20\d\d|21\d\d)", re.I)
 SIZE = re.compile(r"(?:principal\s+amount(?:\s+offered)?|\bsize|amount\s+offered)[^:$€£¥%.]{0,25}:?\s*(?=[^$€£¥.%]{0,60}[$€£¥])", re.I)
-AMOUNT = re.compile(r"\s*(?:[^$€£¥%:;.]{0,12}?(20\d\d|21\d\d)([^$€£¥%:;.]{0,45}):?\s*)?(US|U\.S\.|C|A)?\s?([$€£¥])\s?([\d,]+(?:\.\d+)?)(\s?(?:million|billion))?(?:\s*\(?(?:aggregate )?principal amount\)?)?", re.I)
+AMOUNT = re.compile(r"\s*(?:[^$€£¥%:;.]{0,12}?(20\d\d|21\d\d)([^$€£¥%:;.]{0,45}):?\s*)?(?:(?<![A-Za-z.])(US|U\.S\.|CA|C|CAD|A|AU|AUD)(?=\s?\$))?\s?([$€£¥])\s?([\d,]+(?:\.\d+)?)(\s?(?:million|billion))?(?:\s*\(?(?:aggregate )?principal amount\)?)?", re.I)
+
+
+# words just before a bond's name that say it isn't the one being sold: it is being repaid, sold in a separate sheet,
+# or one of "the Issuer's $650 million ..." already owed
+OTHER = re.compile(r"redeem|redemption of|repay|repurchase|refinanc|retire|tender offer|outstanding|concurrently|separate (?:offering|prospectus)|proceeds|[’'\x92]s\s*$", re.I)
 
 
 def size(n: str, unit) -> float:
@@ -203,7 +208,7 @@ def size(n: str, unit) -> float:
 
 
 def currency(prefix, symbol: str) -> str:
-    return {"C": "CAD", "A": "AUD"}.get((prefix or "").upper(), SYMBOL[symbol])
+    return {"C": "CAD", "A": "AUD"}.get((prefix or "").upper()[:1], SYMBOL[symbol])
 
 
 def listed_apart(s: str) -> list[tuple]:
@@ -243,7 +248,7 @@ def sheet(doc: str) -> list[dict]:
         return []
     s = plain(d[1])
     out = {}
-    found = [(currency(m[1], m[2]), size(m[3], m[4]), float(m[5]) if m[5] else None, m[7], m[6]) for m in HEAD.finditer(s)]
+    found = [(currency(m[1], m[2]), size(m[3], m[4]), float(m[5]) if m[5] else None, m[7], m[6]) for m in HEAD.finditer(s) if not OTHER.search(s[max(0, m.start() - 250):m.start()])]
     for cur, n, rate, year, title in found + listed_apart(s):
         if n < 1e7 or (cur, rate, year) in out:                                                # a price or a minimum, not a bond
             continue
@@ -293,4 +298,4 @@ def sheets(zips: list[pathlib.Path]) -> pd.DataFrame:
                     seen.add(n)
                     rows += [{**r, "cik": n.split("/")[2], "path": n} for r in sheet(f.read(n).decode("latin-1"))]
     d = pd.DataFrame(rows, columns=["cur", "sold", "coupon", "year", "due", "conv", "filed", "cik", "path"])
-    return d.sort_values("filed").drop_duplicates(["cik", "cur", "coupon", "year"], keep="last")
+    return d.assign(dated=d.due.notna()).sort_values(["dated", "filed"]).drop_duplicates(["cik", "cur", "coupon", "year"], keep="last").drop(columns="dated")

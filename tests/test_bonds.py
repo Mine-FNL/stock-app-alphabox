@@ -87,3 +87,14 @@ def test_the_page_names_bonds_and_adds_up_what_falls_due():
     names, due = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
     assert names == ["4.875% due 15 Feb 2027", "0% due 1 Mar 2027", "Floating rate due 2060"]
     assert due["x"][0] == "2026" and due["x"][-1] == "Later" and due["sold"][1] == 5 and due["held"][1] == 2 and due["sold"][-1] == 7
+
+
+def test_a_name_ending_in_c_is_not_a_canadian_dollar():
+    got = sheet("<p>Equinix, Inc. $850,000,000 5.000% Senior Notes due 2029</p><p>Haleon US Capital LLC $600,000,000 4.625% Notes due 2030</p><p>Amcor UK Finance plc €750,000,000 3.200% Notes due 2031</p><p>Shaw C$700,000,000 4.000% Notes due 2032</p>")
+    assert [b["cur"] for b in got] == ["USD", "USD", "EUR", "CAD"]
+
+
+def test_bonds_a_sheet_only_mentions_are_not_sales():
+    got = sheet("<p>$500,000,000 4.650% Notes due 2031</p><p>Maturity Date: March 20, 2031</p><p>Use of proceeds: to fund the redemption of its $750 million aggregate principal amount of 3.60% senior notes due 2027</p>"
+                "<p>Ranking: equal to the Issuer\u2019s $650 million aggregate principal amount of 2.875% Convertible Senior Notes due 2029</p>".replace("\u2019", "&rsquo;"))
+    assert [(b["coupon"], b["year"]) for b in got] == [(4.65, 2031)]
