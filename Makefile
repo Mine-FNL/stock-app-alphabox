@@ -55,8 +55,8 @@ cloudflare:       ## pages and both data sets to Cloudflare, the website
 	scripts/deploy_cloudflare.sh
 	scripts/runs.sh add ok "deployed by hand"
 
-staging:          ## the same to the staging Worker (<project>-staging, behind the Data password), to try pages before they go live
-	scripts/deploy_cloudflare.sh --staging
+staging:          ## the same to the staging Worker (<project>-staging), to try a version first; any commit: make staging REF=<commit>
+	scripts/deploy_cloudflare.sh --staging $(or $(REF),HEAD)
 
 redirect:         ## make the old server address (<server>/stocks/; needs REDIRECT_SERVER=user@host) send visitors to the Cloudflare site
 	scripts/redirect.sh

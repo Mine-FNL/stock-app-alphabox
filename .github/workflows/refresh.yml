@@ -145,11 +145,15 @@ jobs:
           make data
           echo "Memory and disk after the build:"; free -h; df -h .
 
-      # A run can take half an hour; pages committed meanwhile must not be rolled back by this deploy (it once re-opened the
-      # Data page by deploying the pages from before its password). The deploy reads pages and the Worker from HEAD.
+      # New data, same pages: redeploy the commit the site serves now (the last deploy stored it on S3), never main's newest, which
+      # goes live only by hand (owner, 2026-12-23; deploy.yml). Not this run's own commit either: pages put live meanwhile must not
+      # be rolled back (that once re-opened the Data page). With no commit stored yet, main. The deploy reads pages and Worker from HEAD.
       # (deploy.yml looks for this step by its name, to wait while a refresh deploys.)
-      - name: Use the newest pages and Worker on main
-        run: git fetch --depth=1 origin main && git checkout --detach FETCH_HEAD
+      - name: Use the pages and Worker the site serves now
+        run: |
+          live=$(aws s3 cp --only-show-errors --region "$(.venv/bin/python scripts/setting.py region)" "$(.venv/bin/python scripts/setting.py bucket)/stock-app/status/live-commit.txt" - 2>/dev/null || true)
+          if [ -n "$live" ] && git fetch -q --depth=1 origin "$live"; then echo "the live commit, $live"; else echo "no live commit stored: main"; git fetch -q --depth=1 origin main; fi
+          git checkout -q --detach FETCH_HEAD
 
       - name: Deploy to Cloudflare
         env:

@@ -4,8 +4,6 @@
 // (run_worker_first); every other request is served straight from the files. /api/ is the JSON API (cloudflare/api.js).
 // After the password is right once, a signed cookie remembers it for 30 days. The cookie is keyed with the password itself, so
 // changing DATA_PASSWORD signs everyone out.
-// Staging (the Worker <name>-staging, scripts/deploy_cloudflare.sh --staging, which sets STAGING and sends every request here):
-// every path asks for the same password, with its own DATA_PASSWORD secret, and search engines are told not to index it.
 import {api} from "./api.js";
 
 const PRIVATE = /^\/(data(\.html)?\/?|status\.json)$/, API = /^\/api(\/|$)/;
@@ -32,18 +30,17 @@ function passwordOk(request, secret) {
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname, staging = !!env.STAGING;
-    if (!staging && API.test(path)) return api(request, env);
-    if (!staging && !PRIVATE.test(path)) return env.ASSETS.fetch(request);
+    const path = new URL(request.url).pathname;
+    if (API.test(path)) return api(request, env);
+    if (!PRIVATE.test(path)) return env.ASSETS.fetch(request);
     const secret = env.DATA_PASSWORD;
     const remembered = !!secret && await cookieOk(request, secret);
     if (!remembered && !(secret && passwordOk(request, secret)))
-      return new Response("This page is private.", {status: 401, headers: {"WWW-Authenticate": `Basic realm="${staging ? "Stock app staging" : "Stock app data"}", charset="UTF-8"`,
-                                                                            "Cache-Control": "no-store", "Content-Type": "text/plain", ...(staging && {"X-Robots-Tag": "noindex"})}});
-    const page = staging && API.test(path) ? await api(request, env) : await env.ASSETS.fetch(request);
+      return new Response("This page is private.", {status: 401, headers: {"WWW-Authenticate": 'Basic realm="Stock app data", charset="UTF-8"',
+                                                                            "Cache-Control": "no-store", "Content-Type": "text/plain"}});
+    const page = await env.ASSETS.fetch(request);
     const out = new Response(page.body, page);
     out.headers.set("Cache-Control", "private, no-cache");
-    if (staging) out.headers.set("X-Robots-Tag", "noindex");
     if (!remembered) {
       const exp = Math.floor(Date.now() / 1000) + DAYS * 86400;
       out.headers.append("Set-Cookie", `${COOKIE}=${exp}.${await sign(secret, "data:" + exp)}; Max-Age=${DAYS * 86400}; Path=/; Secure; HttpOnly; SameSite=Strict`);

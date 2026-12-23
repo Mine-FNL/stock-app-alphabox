@@ -868,5 +868,3 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
   .watchlist td:first-child { width: 14% }
   details:not([open]) > *:not(summary) { display: none }
 }
-/* the trial copy's label beside the name (ui.js, on <project>-staging only) */
-.brand .staging{margin-left:.5em;padding:.1em .5em;border-radius:999px;background:#b45309;color:#fff;font-size:.7em;font-weight:600;letter-spacing:.03em;text-transform:uppercase;vertical-align:middle}

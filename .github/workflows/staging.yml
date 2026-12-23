@@ -1,13 +1,19 @@
-# A trial copy of the site: a push to the branch `staging` puts its pages on the Worker stock-app-staging, with the data the live site
-# serves now (scripts/live_data.py), so a change can be looked at before it goes to main. Every page there asks for the Data
-# password (its own DATA_PASSWORD secret on that Worker). Nothing here touches the live site or the list of what it serves.
-#   git push origin HEAD:staging          (or Actions > Deploy staging, picking any branch)
+# A trial copy of the site: a push to the branch `staging` puts that commit on the Worker stock-app-staging, with the data the live
+# site serves now (scripts/live_data.py), so a version can be looked at before it goes live. It works like the live site (only
+# the Data page asks for a password). Nothing here touches the live site or the list of what it serves.
+#   git push -f origin <commit>:staging           any commit made since staging existed
+#   Actions > Deploy staging > Run workflow       any commit at all: give its hash, a branch or a tag (empty: the branch picked)
 name: Deploy staging
 
 on:
   push:
     branches: [staging]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit, branch or tag to put on staging (empty: the branch picked above)"
+        required: false
+        default: ""
 
 concurrency:
   group: staging
@@ -21,7 +27,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # this run's own scripts, with the whole history so any commit can be staged
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The commit to stage
+        env:
+          WANT: ${{ inputs.ref }}
+        run: |
+          want=${WANT:-$GITHUB_SHA}
+          if sha=$(git rev-parse --verify --quiet "origin/$want^{commit}"); then :          # a branch
+          elif sha=$(git rev-parse --verify --quiet "$want^{commit}"); then :            # a hash or a tag
+          else git fetch -q origin "$want" && sha=$(git rev-parse FETCH_HEAD); fi
+          echo "REF=$sha" >> "$GITHUB_ENV"
+          git log -1 --format='staging %h %s' "$sha"
 
       - name: Tools (zsh runs the scripts)
         run: sudo apt-get update -q && sudo apt-get install -yq zsh
@@ -38,8 +58,12 @@ jobs:
       - name: Python environment
         run: make setup
 
+      # the staged commit's own tests, beside this run's scripts
       - name: Test
-        run: make test
+        run: |
+          git worktree add -q --detach ../staged "$REF"
+          ln -s "$PWD/.venv" ../staged/.venv
+          make -C ../staged test
 
       - name: AWS key
         uses: aws-actions/configure-aws-credentials@v4
@@ -55,4 +79,4 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: scripts/deploy_cloudflare.sh --staging
+        run: scripts/deploy_cloudflare.sh --staging "$REF"

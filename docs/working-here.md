@@ -62,21 +62,19 @@ once. This file is the playbook those sessions follow, written so any capable LL
    `origin/main` in a clean worktree) unless they agree.
 3. Before deploying from your machine, check that your `data/derived/` matches what's live (compare hashes of
    `stock-data/index.json`, `ranks.json`, `risk-data/index.json` and a few company files), so an older build never replaces
-   newer data. Check whether a refresh run is in progress (`gh run list --workflow refresh.yml`); it will deploy main's newest
-   pages itself when it finishes.
-   To show the owner a change first, put it on staging: `git push -f origin HEAD:staging` (or `make staging`), then give them
-   https://stock-app-staging.tmp-r-9-u-y0.workers.dev/ and push to main once they agree.
-4. Pages only: the push deploys them (`gh run list --workflow deploy.yml`), so skip step 3 and don't deploy by hand as well.
-   Data too: `make cloudflare` (pages from git HEAD plus `data/derived/`).
-5. Check the live site: every page answers 200; the changed files are byte-identical to yours; the change shows in a headless
-   screenshot; `/data` refuses without the password.
+   newer data. Check whether a refresh run is in progress (`gh run list --workflow refresh.yml`). Only on the owner's word.
+4. Put the change on staging: `git push -f origin HEAD:staging` (`gh run list --workflow staging.yml`), then give the owner
+   https://stock-app-staging.tmp-r-9-u-y0.workers.dev/. A push to main deploys nothing; the owner puts main live (Actions >
+   Deploy pages). The refresh keeps redeploying the commit that is live, not main.
+5. Check staging (and the live site after the owner deploys): every page answers 200; the changed files are byte-identical to
+   yours; the change shows in a headless screenshot; `/data` refuses without the password.
 6. Tell the owner what was checked, and anything that couldn't be.
 
 ### 6. The refresh job
 
 - Watch a run with `gh run watch <id>`, or in the background, and report when it deploys.
 - A dispatched run uses the commit it was dispatched at for everything before the deploy step; the deploy step switches to the
-  newest pages on main.
+  pages of the commit now live (`stock-app/status/live-commit.txt`).
 - Never re-set a Worker secret from a log or a message; pass it straight from the environment (`wrangler secret put`).
 
 ### 7. Housekeeping and privacy

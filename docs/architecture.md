@@ -53,13 +53,14 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   deploy warns past 18,000.
 - `make cloudflare` deploys the pages **from git HEAD** (commit first) with `data/derived/` as one version. Cloudflare uploads
   only changed files; each version is labelled with its commit and can be rolled back.
-- **A push to main deploys the pages** (`.github/workflows/deploy.yml`) with the data the site serves now: `scripts/live_data.py` downloads
-  it from the site and checks each file against the list the last deploy stored on S3, so it never brings back older data. It waits
-  while a refresh deploys. Data-building changes show at the next refresh.
-- **Staging**: the Worker `stock-app-staging`, from `deploy_cloudflare.sh --staging` (`make staging`, or a push to the branch
-  `staging`, `.github/workflows/staging.yml`, with the live data). It sets `STAGING`, so the Worker runs on every request and asks
-  for its own `DATA_PASSWORD` everywhere, adds `X-Robots-Tag: noindex`, and `ui.js` shows a Staging label. It skips
-  `live_data.py record`, so it never changes what a push to main deploys.
+- **Staging, then live by hand** (owner, 2026-12-23). `deploy_cloudflare.sh --staging [commit]` puts any commit on the Worker
+  `stock-app-staging`, built the same as the live one (its own `DATA_PASSWORD`). A push to the branch `staging` runs it with the
+  live data (`.github/workflows/staging.yml`, which takes any hash when run by hand; it tests the staged commit with its own tests).
+  Staging skips `live_data.py record` and the live-commit file, so it never touches what the live deploys use.
+- **Live deploys are by hand only**: Actions > Deploy pages (`.github/workflows/deploy.yml`, main's pages with the data the site
+  serves now: `scripts/live_data.py` downloads it from the site and checks each file against the list the last deploy stored on S3,
+  so it never brings back older data; it waits while a refresh deploys) or `make cloudflare`. A push to main deploys nothing. Each
+  live deploy stores its commit in `stock-app/status/live-commit.txt`; the refresh redeploys that commit's pages with its new data.
 - `cloudflare/worker.js` runs first on every request: Basic-auth password on `/data` and `status.json` (Worker secret
   `DATA_PASSWORD`, remembered by a signed 30-day cookie), and the API (`cloudflare/api.js`), which reads the same JSON through
   the assets binding and reuses the browser's risk maths (`risk-math.js`, `risk-run.js`, `brokers.js`).
@@ -70,7 +71,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 
 Mondays: Yahoo, French, and the SEC's bonds when the repository has a `SEC_CONTACT` secret. Tuesday to Saturday 10:00 UTC: Sharadar daily prices. The 2nd of the month: a full
 Sharadar snapshot. Also by hand. Each run: pull from S3 (only what the build reads, chosen by `scripts/pick_raw.py` with the
-builders' own rule), ingest, test, build, switch to the newest pages on main, deploy, record the result in the run log. A failed
+builders' own rule), ingest, test, build, switch to the pages of the commit now live, deploy, record the result in the run log. A failed
 run leaves the site as it was. About 17 minutes.
 
 Secrets live in GitHub Actions (AWS key of the IAM user `stock-app-refresh`, limited by `.github/aws-policy.json` to list, read

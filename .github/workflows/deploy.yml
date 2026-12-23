@@ -1,19 +1,11 @@
-# Put new pages live as soon as they are pushed to main. The data stays what the site serves now (scripts/live_data.py), so this takes
-# a few minutes and never puts older data back. A push that changes how the data is built (scripts/, stockapp/) shows in the data at
-# the next refresh (refresh.yml), or sooner by running that by hand: Actions > Refresh data.
+# Put main's pages live, by hand only (owner, 2026-12-23): try a version on staging first (staging.yml), then Actions > Deploy pages >
+# Run workflow. A push to main deploys nothing. The data stays what the site serves now (scripts/live_data.py), so this takes a few
+# minutes and never puts older data back. A change to how the data is built (scripts/, stockapp/) shows in the data at the next
+# refresh (refresh.yml), or sooner by running that by hand: Actions > Refresh data.
 # Tests run first, and a failed run leaves the site as it was. Needs the AWS and Cloudflare secrets refresh.yml lists.
 name: Deploy pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "web/**"
-      - "cloudflare/**"
-      - "settings.toml"
-      - "scripts/deploy_cloudflare.sh"
-      - "scripts/live_data.py"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 # One at a time; of several pushes waiting, only the newest runs, and it deploys the newest main. Not the refresh's group: a push
@@ -68,7 +60,7 @@ jobs:
         run: |
           deploying() {
             for id in $(gh run list -R "$GITHUB_REPOSITORY" --workflow refresh.yml --status in_progress --json databaseId -q '.[].databaseId'); do
-              gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs -q '.jobs[] | select(.status == "in_progress") | .steps[] | select(.name == "Use the newest pages and Worker on main" and (.status == "in_progress" or .status == "completed")) | .name'
+              gh run view "$id" -R "$GITHUB_REPOSITORY" --json jobs -q '.jobs[] | select(.status == "in_progress") | .steps[] | select(.name == "Use the pages and Worker the site serves now" and (.status == "in_progress" or .status == "completed")) | .name'
             done
           }
           for i in $(seq 40); do [ -z "$(deploying)" ] && exit 0; echo "a refresh is deploying"; sleep 15; done

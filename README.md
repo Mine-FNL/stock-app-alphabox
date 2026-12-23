@@ -88,9 +88,16 @@ npx wrangler login     # once, in a browser
 make cloudflare        # pages from git HEAD (commit first) + data/derived; checks the free plan's 20,000-file and 25 MiB limits
 ```
 
-**Pushing to main puts new pages live by itself** (`.github/workflows/deploy.yml`, a few minutes): it tests, then deploys the pages with the data the site already serves. New data still comes from a refresh or from `make data` and `make cloudflare`. Run it by hand at Actions > Deploy pages.
+**Staging first, then live by hand.** Staging is a copy of the site at https://stock-app-staging.tmp-r-9-u-y0.workers.dev/ (a second Worker, `stock-app-staging`), the same as the live site, Data page password included. Pushing any commit to the branch `staging` deploys it there with the data the live site serves, in a few minutes (`.github/workflows/staging.yml`):
 
-**Staging** is a trial copy of the site, at https://stock-app-staging.tmp-r-9-u-y0.workers.dev/ (a second Worker, `stock-app-staging`), for looking at a change before it goes to main. Every page there asks for the Data page's password, search engines are told to skip it, and a Staging label sits beside the name. Pushing to the branch `staging` deploys it with the data the live site serves (`.github/workflows/staging.yml`; or Actions > Deploy staging, picking any branch): `git push -f origin HEAD:staging`. From your machine, `make staging` deploys git HEAD with your `data/derived/`. Staging never changes the live site or the list of what it serves. Its password is its own Worker secret: `npx wrangler secret put DATA_PASSWORD --name stock-app-staging`.
+```sh
+git push -f origin HEAD:staging          # or <commit>:staging, <branch>:staging
+make staging REF=<commit>                # the same from your machine, with your data/derived/
+```
+
+A commit from before staging existed has no staging workflow of its own, so push-to-staging does nothing for it: use Actions > Deploy staging > Run workflow and give its hash. Staging never changes the live site. Its Data password is its own Worker secret: `npx wrangler secret put DATA_PASSWORD --name stock-app-staging`.
+
+**A push to main deploys nothing.** To put main live, run Actions > Deploy pages > Run workflow (`.github/workflows/deploy.yml`, a few minutes): it tests, then deploys main's pages with the data the site already serves. Or `make cloudflare` from your machine, with your own data. Each live deploy stores its commit on S3, and the data refresh redeploys that commit's pages with the new data, so main's newer pages never go live by themselves.
 
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
