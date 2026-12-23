@@ -1,6 +1,7 @@
 # Insider trading (Form 4) from the SEC: the quarterly data sets of every Form 4, and each Form 4 filed since the newest of them
-# (stockapp/form4.py). Each run keeps what it fetched with the run (a week). Storing on S3 (raw/sec-form4/) comes once the AWS
-# policy and scripts/sync_s3.sh cover it; until then this is for trying the fetch.
+# (stockapp/form4.py): for the first fill, or after a gap; each refresh then fetches what's new (make ingest-form4). Each run stores
+# what it fetched on S3 (raw/sec-form4/<UTC time>/) and keeps it with the run for a week; the next skips what's stored, so run it
+# again until it says "0 left". About 30,000 forms a quarter at 8 a second: an hour or so.
 # Needs SEC_CONTACT (an email address, sent to the SEC only) and the AWS secrets (for the company list).
 name: Fetch insider trading (Form 4)
 
@@ -9,7 +10,7 @@ on:
     inputs:
       minutes:
         description: "Stop fetching single forms after this many minutes"
-        default: "10"
+        default: "150"
 
 concurrency:
   group: sec-form4
@@ -58,7 +59,7 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         run: |
           [ -n "$SEC_CONTACT" ] || { echo "SEC_CONTACT is not set"; exit 1; }
-          .venv/bin/python -c "import sys; sys.path.insert(0, '.'); from stockapp import form4; print(form4.fetch(float(sys.argv[1])))" "${{ inputs.minutes }}"
+          .venv/bin/python scripts/fetch.py form4 --minutes "${{ inputs.minutes }}"
 
       - name: Keep the fetch with the run
         if: always()
@@ -68,3 +69,6 @@ jobs:
           path: data/raw/sec-form4/
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Store it on S3
+        run: scripts/sync_s3.sh push

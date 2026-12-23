@@ -76,6 +76,11 @@ const SECTIONS = {
     return {ticker: c.t, dollars_traded_a_day: L.adv, share_of_company_traded_a_day: L.turn, price_move_per_1m_traded: L.impact, this_month_vs_past_year: L.rel, share_of_days_without_trades: L.quiet,
       percentile_among_companies: {dollars_traded: L.pr.adv, share_traded: L.pr.turn, price_move_per_1m: L.pr.impact}, monthly_dollars_traded_a_day: L.months.end.map((month, i) => ({month, dollars: L.months.v[i]})),
       orders: [1e6, 1e7, 1e8].map(q => ({dollars: q, share_of_a_day: round(q / L.adv), days_at_20pct_of_volume: round(q / (.2 * L.adv)), likely_price_move: move(q)}))}; },
+  // insider trading from Form 4 (scripts/build_insiders.py): buying (P) and selling (S) in the market, the last two years
+  insiders: (ix, c) => { const I = c.ins; if (!I) return {ticker: c.t, insiders: null};
+    return {ticker: c.t, last_12_months: {dollars_bought: I.y.bought, dollars_sold: I.y.sold, buyers: I.y.buyers, sellers: I.y.sellers, share_of_selling_under_10b5_1_plan: I.y.planned},
+      last_cluster_buy: I.cluster, monthly: I.months.end.map((month, i) => ({month, dollars_bought: I.months.bought[i], dollars_sold: I.months.sold[i]})),
+      trades: I.rows.map(([date, who, role, code, shares, price, dollars, held_after, under_plan, url]) => ({date, who, role, trade: {P: "buy", S: "sell"}[code] || code, shares, price, dollars, held_after, under_plan, url}))}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
 };
@@ -164,7 +169,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, liquidity, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
