@@ -22,7 +22,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 
 ## The pages
 
-The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Markets · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
+The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · Macro · IPOs · Markets · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
 Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/` focuses it and `?` lists the codes.
 
 ### Market Overview (the home, `index.html`)
@@ -67,6 +67,7 @@ them:
 | Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500, short selling and dark pools (FINRA off-exchange share of trading, recent days and short sales within it), and liquidation levels: if the price falls or rises to a level, the call price for a 1.5×, 2×, 3× or 4× long or short from today's close at standard upkeep (25% long, 30% short), with how often the stock has fallen that far from a high (or risen that far from a low) |
 | Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
 | Options | OPT | `web/options.js`: the expiry calendar with triple/quadruple witching dates highlighted (third Friday of March, June, September and December, moved to Thursday on a holiday) and this stock's own witching-day volume and moves; option pricing with a payoff picture and the volatility smile; a **Layman / Professional** switch (Greeks, Black-Scholes inputs, full chain); **Model / Market quotes** source switch (model from GARCH + filtered historical simulation, or real quotes for the liquid names from `stock-data/options/`); leveraged liquidation levels and the selected position on a simulated path fan with major expiry dates marked; open interest and gamma by strike, max pain; and recent forced liquidations on OKX stock perpetuals with Hyperliquid open interest and funding |
+| Macro | MAC | How the price has moved with rates, credit, the dollar, oil, gold and inflation expectations beyond the market, beside its sector fund, and whether that link is stable (see Macro below) |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad; insider trading from Form 4; and share purchases and sales members of Congress disclosed, with amounts as ranges, disclosure dates and filing links |
 | Summary | DES | "What stands out": the case for (In its favour) and against (Worth a question), each with "Why →" to the figure; the 1-year return; key data; the lens scores; the price chart; your notes |
@@ -197,6 +198,21 @@ the page shows an empty state.
   key indicators table with every reading's latest value, prior value, change and date (including capacity utilization,
   personal consumption, trade balance and M2). Shows the latest data date, the fetch date, and notes when some readings are
   older than usual; a missing figure shows as a dash. With no stored snapshot the tab shows an empty state (`web/economy.js`).
+
+### Macro (`macro.html`)
+
+Read from the Portfolio risk data already served (daily total returns of the funds since 2007), so it adds no file; worked out in
+the browser by `web/macro.js`, with the regressions from `web/risk-math.js`. Macro ideas are measured by funds, not official figures:
+rates by Treasury bond funds, credit by high-yield bonds against Treasuries (HYG/IEF), the dollar (UUP), oil (USO), gold (GLD),
+inflation expectations (TIP against IEF).
+- **The dashboard:** a one-line read of the past month and week, each fund's move over a day to a year shaded by how unusual it is,
+  and a year's chart of rates, credit, currencies, commodities, world stocks and fear (VXX).
+- **What moves stocks:** the S&P 500, each sector fund and six style funds against all the macro ideas at once (weekly returns,
+  Newey-West errors), as the move in a typical month of each idea; over 3 years, 1 year or since 2007.
+- **In different conditions:** average monthly returns since 2007 in months when each idea had risen or fallen over 6 months.
+
+A company's **Macro** tab (`MAC`) does the same for its own weekly returns, beside its sector fund's, with how sure each figure is
+and a chart of each one over every past year. Past links, not a forecast.
 
 ### Portfolio risk (`risk.html`)
 
