@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Portfolio risk</title>
+<title>Portfolio risk · Stock App</title>
+<meta name="description" content="Measure a portfolio's volatility, value at risk, factor exposures and stress tests.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body><main>
@@ -250,13 +252,13 @@ function settings() {
     h("label", {}, "Account value, $", h("input", {class: "field", inputmode: "decimal", value: Math.round(P.value), onchange: e => { const v = +e.target.value.replace(/[$,\s]/g, ""); st.value = v > 0 ? v : ""; run(); }})), pick("Amounts are", "kind", [["", `As read (${{equal: "equal weights", weight: "weights", shares: "shares", value: "dollars"}[P.kind]})`], ["weight", "Weights"], ["shares", "Shares"], ["value", "Dollars"], ["equal", "Ignored: equal weights"]]), h("div", {class: "files"}, h("button", {class: "btn", type: "button", onclick: () => picker.click()}, "Import"), exporter(), h("button", {class: "btn", type: "button", onclick: () => landing()}, "Edit or paste")));
 }
 function landing(errors, text = st.text) {
-  document.title = "Portfolio risk"; $("tabs").hidden = true; tipOff(); const t = h("textarea", {spellcheck: "false", autocapitalize: "characters", "aria-label": "Your holdings", placeholder: "AAPL 100\nMSFT 50\nSPY 20\n\nor a list: AAPL, MSFT, SPY"}); t.value = text;
+  document.title = "Portfolio risk" + " · " + APP; $("tabs").hidden = true; tipOff(); const t = h("textarea", {spellcheck: "false", autocapitalize: "characters", "aria-label": "Your holdings", placeholder: "AAPL 100\nMSFT 50\nSPY 20\n\nor a list: AAPL, MSFT, SPY"}); t.value = text;
   $("page").replaceChildren(...[h("h1", {}, "Portfolio risk"), h("p", {}, "Paste holdings or import a CSV or Excel file. Shares, dollars or weights; negative for shorts."), errors && h("p", {class: "note", role: "alert"}, errors.join(" ")), t, h("div", {class: "set"}, h("button", {class: "btn main", type: "button", onclick: () => start(t.value)}, "Analyse"), h("button", {class: "btn", type: "button", onclick: () => picker.click()}, "Import a file"), h("button", {class: "btn", type: "button", onclick: () => fileOf([["Ticker", "Shares"], ["AAPL", 10], ["SPY", 5], ["CASH", 1000]], "portfolio-template.csv")}, "Download a template"), A && h("button", {class: "btn", type: "button", onclick: () => show()}, "Back to the results")), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, "Samples"), Object.entries(SAMPLES).map(([n, x]) => h("button", {class: "btn", type: "button", onclick: () => start(x)}, n))),
     h("p", {class: "muted small"}, "Your holdings stay in this browser.")].filter(Boolean));
 }
 function show() {
   if (!A) return; tipOff(); const tab = TABS.some(z => z[0] === location.hash.slice(1)) ? location.hash.slice(1) : "sum", T = $("tabs"); T.hidden = false; T.replaceChildren(...TABS.map(([k, n]) => h("a", {href: "#" + k, "aria-current": k === tab ? "page" : null}, n))); const on = T.querySelector("[aria-current]"); T.scrollLeft = on.offsetLeft - T.offsetLeft - 60;
-  document.title = `Portfolio risk: ${TABS.find(z => z[0] === tab)[1]}`; $("page").replaceChildren(...[settings(), ...S[tab]()].flat(3).filter(Boolean));
+  document.title = `Portfolio risk: ${TABS.find(z => z[0] === tab)[1]}` + " · " + APP; $("page").replaceChildren(...[settings(), ...S[tab]()].flat(3).filter(Boolean));
 }
 fetch(DATA + "index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
   IX = x; X = Object.fromEntries(x.assets.map(a => [a[0], a])); byKey = new Map([...x.assets].reverse().map(a => [squash(a[0]), a])); d = {rf: ints(x.rf), F: R.FACTORS.map(k => ints(x.factors[k])), stop: x.stop};

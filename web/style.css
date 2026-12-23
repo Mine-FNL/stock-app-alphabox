@@ -1,7 +1,10 @@
 /* Shared by the pages of the stock app: stock.html, rankings.html and risk.html */
 :root{--dim:#b9b7af;--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6a65;--line:#e3e1da;--card:#fff;--link:#2457a6;--s1:#257de0;--s2:#f47230;--s3:#00b894;--good:#1a7f37;--bad:#b3261e;--track:#cce3fd}
 @media (prefers-color-scheme:dark){:root{--dim:#5d5b55;--bg:#161615;--fg:#ecebe6;--muted:#a3a198;--line:#33322e;--card:#1f1f1d;--link:#7aa7ec;--s1:#338ced;--s2:#e76624;--s3:#00a888;--good:#5cc27a;--bad:#f0857c;--track:#1b3554;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif;font-feature-settings:"cv11","ss03";letter-spacing:-.006em;-webkit-font-smoothing:antialiased}
+h1,h2,h3{letter-spacing:-.018em;font-weight:650}
+
 main{max-width:1180px;margin:0 auto;padding:0 16px 64px}a{color:var(--link)}
 h1{font-size:26px;line-height:1.2;margin:20px 0 2px;text-wrap:balance}h2{font-size:19px;line-height:1.3;margin:44px 0 4px;text-wrap:balance}h3{font-size:15px;margin:0 0 2px}
 p{margin:4px 0 10px;max-width:72ch}.muted{color:var(--muted)}.small{font-size:13px}
@@ -56,3 +59,9 @@ body.drop::after{content:"Drop your portfolio file";position:fixed;inset:10px;z-
 .menu>div{position:absolute;z-index:6;right:0;top:calc(100% + 5px);width:290px;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px #0003}.menu>div button{display:block;width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;cursor:pointer}.menu>div button:hover{background:var(--bg)}.menu b{display:block;font-size:14px}.menu span{font-size:13px;color:var(--muted)}.menu p{margin:4px 10px 6px}
 @media (max-width:560px){.menu>div{right:auto;left:-70px}}
 .fit td:first-child{white-space:normal}
+
+/* brand, data stamp and footer, added to every page by ui.js */
+.app .brand{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 0;margin-right:6px;color:var(--fg);font-weight:700;font-size:15px;letter-spacing:-.02em;border-radius:0}.app .brand:hover{background:none}.app .brand img{width:22px;height:22px;display:block}
+.app .asof{flex:none;margin-left:auto;align-self:center;font-size:12.5px;color:var(--muted);white-space:nowrap;padding-left:12px;font-variant-numeric:tabular-nums}
+footer.site{max-width:1180px;margin:0 auto;padding:18px 16px 40px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted)}footer.site b{color:var(--fg);font-weight:650}
+@media print{footer.site,.app .asof{display:none}}

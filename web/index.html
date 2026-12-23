@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Stock lookup</title>
+<title>Stock lookup · Stock App</title>
+<meta name="description" content="Look up any US-listed company: valuation, accounts, factor scores and peers.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body><main>
@@ -312,11 +314,11 @@ function bar() {
   const y = C.returns["1y"]; $("who").replaceChildren(h("b", {}, C.t), ` $${num(C.close)} `, y && h("span", {class: "nm " + tone(y[0])}, sgn(y[0], 0)), y && h("span", {class: "nm muted small"}, " 1 yr"), h("span", {class: "nm muted small"}, "  " + C.name));
   const T = $("tabs"); T.hidden = false; T.replaceChildren(...TABS.map(([id, code, name]) => h("a", {href: to(id), "aria-current": id === AT.tab ? "page" : null}, name, h("span", {class: "code"}, code)))); const on = T.querySelector("[aria-current]"); if (on) T.scrollLeft = on.offsetLeft - T.offsetLeft - 60;
 }
-function show(stay) { tipOff(); bar(); document.title = `${C.t}: ${TABS.find(z => z[0] === AT.tab)[2]}`; $("page").replaceChildren(...[AT.from && h("p", {class: "note"}, `${AT.from} is another class of the same company's shares. This is ${C.t}, which carries its accounts; the price shown is ${C.t}'s.`), ...SCREENS[AT.tab]()].filter(Boolean)); if (!stay) scrollTo(0, 0); }
+function show(stay) { tipOff(); bar(); document.title = `${C.t}: ${TABS.find(z => z[0] === AT.tab)[2]}` + " · " + APP; $("page").replaceChildren(...[AT.from && h("p", {class: "note"}, `${AT.from} is another class of the same company's shares. This is ${C.t}, which carries its accounts; the price shown is ${C.t}'s.`), ...SCREENS[AT.tab]()].filter(Boolean)); if (!stay) scrollTo(0, 0); }
 async function open_(raw, tab = "des", sub = "") {
   const t = raw.toUpperCase(), real = IX.alias[t] || t, mine = ++seq, P = $("page"); tipOff();
   if (!TABS.some(z => z[0] === tab)) { tab = "des"; sub = ""; }
-  if (!row(real)) { C = null; $("who").replaceChildren(); $("tabs").hidden = true; document.title = "Stock lookup"; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "This page covers US-listed companies with accounts on file. Funds such as SPY, preferred shares and companies that have left the market aren't here.")); return; }
+  if (!row(real)) { C = null; $("who").replaceChildren(); $("tabs").hidden = true; document.title = "Stock lookup" + " · " + APP; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "This page covers US-listed companies with accounts on file. Funds such as SPY, preferred shares and companies that have left the market aren't here.")); return; }
   if (!C || C.t !== real) {
     P.style.opacity = .5;
     try { const r = await fetch(DATA + encodeURIComponent(real) + ".json"); if (!r.ok) throw new Error(r.status); const c = await r.json(); if (mine !== seq) return; C = c; }
@@ -326,7 +328,7 @@ async function open_(raw, tab = "des", sub = "") {
   AT = {tab, sub, from: real !== t ? t : null}; show();
 }
 function landing() {
-  C = null; seq++; document.title = "Stock lookup"; $("who").replaceChildren(); $("tabs").hidden = true; const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"];
+  C = null; seq++; document.title = "Stock lookup" + " · " + APP; $("who").replaceChildren(); $("tabs").hidden = true; const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"];
   $("page").replaceChildren(h("h1", {}, "Stock lookup"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), h("p", {}, "No ticker in mind? ", h("a", {href: "rankings.html"}, "See every company ranked"), " by value, quality, growth, momentum, stability or payout, or ", h("a", {href: "risk.html"}, "check a whole portfolio's risk"), "."), h("h2", {}, "The screens"), codes());
 }
 const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", gp: "Returns and risk against the S&P 500", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};

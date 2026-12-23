@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Rankings</title>
+<title>Rankings · Stock App</title>
+<meta name="description" content="Rank US-listed companies by value, quality, momentum and more.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body><main>
@@ -35,7 +37,7 @@ function draw() {
   const pick = (label, k, opts) => { const e = h("select", {onchange: ev => go({[k]: ev.target.value})}, opts.map(([v, n]) => h("option", {value: v}, n))); e.value = at[k]; return h("label", {}, label, e); };
   const head = c => h("th", {"aria-sort": c === by ? (at.dir === "up" ? "ascending" : "descending") : null}, h("button", {type: "button", onclick: () => go({col: c.k, dir: c === by && at.dir === "down" ? "up" : "down"})}, c.n + (c === by ? (at.dir === "up" ? " ↑" : " ↓") : "")));
   const open_ = r => "./#" + encodeURIComponent(r.t) + "/lens" + (at.lens === "all" ? "" : "/" + at.lens), best = rows[0];
-  document.title = `Rankings: ${what}`;
+  document.title = `Rankings: ${what}` + " · " + APP;
   $("page").replaceChildren(h("h1", {}, best ? `${what}: ${best.t} ranks ${at.dir === "down" ? "first" : "last"} of ${rows.length.toLocaleString("en-US")}${by.k === "score" ? "" : " on " + by.n.toLowerCase()}` : "Nothing matches"),
     h("p", {class: "muted"}, at.lens === "all" ? "Six scores from 0 to 100 for every company, and their plain average. A company needs at least five of the six to have an average." : `${what} is ${LENS[at.lens][1]}. The score averages where a company stands on each measure beside it.`),
     h("div", {class: "set"}, pick("Scored against", "vs", [["all", "The whole market"], ["peer", "Its own industry or sector"]]), pick("Sector", "sector", [["", "Every sector"], ...D.sectors.map(x => [x, x])]), pick("Size", "size", Object.entries(TOP).sort((a, b) => a[0] - b[0])), h("button", {class: "btn", type: "button", onclick: () => save(C, rows)}, "Download as CSV")),
