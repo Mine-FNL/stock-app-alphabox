@@ -126,10 +126,12 @@ def pointer(text: str) -> bool:
     return len(text) < 700 or (len(text) < 1600 and bool(re.search(r"exhibit\s*99", text, re.I)))
 
 
-def exhibit_name(index: dict) -> str | None:
-    """The press release among a filing's files (EDGAR's index.json): the first one named like ex99 or ex-99.1."""
-    names = [i["name"] for i in index.get("directory", {}).get("item", [])]
-    return next((n for n in sorted(names) if re.search(r"ex[-_]?99", n, re.I) and n.lower().endswith((".htm", ".html", ".txt"))), None)
+def exhibit_name(index: dict, main: str | None = None) -> str | None:
+    """The press release among a filing's files (EDGAR's index.json): the first one named like ex99 or ex-99.1; failing that,
+    the filing's one other web page."""
+    pages = [n for n in sorted(i["name"] for i in index.get("directory", {}).get("item", []))
+             if n.lower().endswith((".htm", ".html")) and n != main and "index" not in n.lower()]
+    return next((n for n in pages if re.search(r"ex[-_]?99", n, re.I)), pages[0] if len(pages) == 1 else None)
 
 
 def history(get, cik: str, want: set[str]) -> dict[str, dict]:
@@ -162,7 +164,7 @@ def one_company(get, cik: str, filings: list[tuple[str, str]]) -> tuple[list[dic
                 raw = get(folder + r["doc"])
                 docs.append((f"{cik}/{acc}/{r['doc']}", raw))
                 r["text"] = item801(plain(raw))
-                if pointer(r["text"]) and (name := exhibit_name(json.loads(get(folder + "index.json")))):
+                if pointer(r["text"]) and (name := exhibit_name(json.loads(get(folder + "index.json")), r["doc"])):
                     ex = get(folder + name)
                     docs.append((f"{cik}/{acc}/{name}", ex))
                     r["exhibit"] = plain(ex)[:3000]
@@ -230,33 +232,49 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> 
         return stockapp.ingest(tmp / "filings.jsonl.gz", DATASET, captured).parent
 
 
-# What an 8.01 filing was about: the first rule whose pattern is found in its words (then in its press release) wins, so the order matters.
+# What an 8.01 filing was about: the rule matched earliest in its words (then in its press release); a tie goes to the one listed first.
 # Each label finishes "Other event: ..." on the site. Built and checked against a year of real filings (tests/test_sec8k.py).
 KINDS = [
-    ("Dividend declared", r"declared? (a |an |its )?(regular |quarterly |special |monthly |semi-annual |annual |cash |interim |final )*(cash )?(dividend|distribution)|dividend (was |has been )?declared|(board|directors) (has )?approved (a |the )?(quarterly |special )?(cash )?dividend"),
-    ("Share buyback", r"(share|stock) (re)?purchase (program|plan|authori[sz]ation)|repurchase (up to|of up to) |accelerated share repurchase|authori[sz]ed (the )?(re)?purchase of up to|buyback"),
+    ("Dividend declared", r"declared? (a |an |its )?(regular |quarterly |special |monthly |semi-annual |annual |cash |interim |final |supplemental )*(cash )?(dividend|distribution)|dividend (was |has been )?declared|declaration of (a |an |the |its )?.{0,60}?(dividend|distribution)|(board|directors) (has )?approved (a |the )?(quarterly |special )?(cash )?dividend|declared a \$[\d.]+ per (common )?share|dividend rate"),
+    ("Share buyback", r"(share|stock) (re)?purchase (program|plan|authori[sz]ation)|repurchase (up to|of up to) |accelerated share repurchase|authori[sz]ed (the )?(re)?purchase of up to|buyback|dutch auction|tender offer to (purchase|buy) .{0,80}?(shares|common stock)"),
     ("Notes offering", r"(priced|pricing of|closed|completed|launch(ed)?|commenced|announc\w+) (an?|its|the)?\s*(underwritten |registered |public |private |offering of )*(offering of )?\$?[\d.,]+ (million|billion)?\s*(aggregate principal amount|in aggregate principal)|senior (unsecured |secured )?notes due|notes offering|debentures due|underwriting agreement.{0,200}?notes|indenture.{0,120}?notes"),
-    ("Notes redemption", r"(redeem|redemption of|redemption notice|notice of (full |partial )?redemption).{0,120}?(notes|debentures|bonds)|tender offer.{0,80}?(notes|debentures)"),
+    ("Debt or preferred redeemed or bought back", r"(redeem|redemption of|redemption notice|notice of (full |partial )?redemption).{0,160}?(notes|debentures|bonds|preferred)|tender offers?.{0,240}?(notes|debentures)|(repurchase|exchange|retire)s? .{0,80}?(aggregate principal|convertible (senior )?notes|notes due)"),
     ("Share offering", r"at[- ]the[- ]market|equity distribution agreement|(open market )?sales agreement|(priced|pricing of|closed|launch(ed)?|proposed).{0,60}?(public|underwritten|registered direct)? ?offering of [\d,]+ shares|offering of (its )?(common stock|ordinary shares|american depositary)|registered direct offering|underwritten public offering|private placement"),
     ("Offering paperwork", r"opinion of .{0,80}?(counsel|llp|l\.l\.p)|legal opinion|exhibit 5\.1|(filed|filing).{0,80}?(in connection with|incorporat\w+ by reference).{0,80}?registration statement|prospectus supplement"),
-    ("Merger update", r"merger agreement|agreement and plan of merger|proposed (merger|acquisition|transaction|business combination)|business combination|hart-scott-rodino|hsr act|waiting period|special meeting|definitive proxy|merger sub"),
-    ("Lawsuit or settlement", r"lawsuit|litigation|complaint|class action|settle(ment|d)|court|jury|verdict|arbitration|subpoena|derivative action|plaintiff"),
-    ("FDA or trial news", r"\bfda\b|food and drug administration|clinical (trial|study|hold)|phase [123i]|topline|top-line|\bpdufa\b|\bnda\b|\bbla\b|marketing authori[sz]ation|\bema\b|breakthrough therapy|fast track"),
-    ("Crypto holdings", r"bitcoin|\bbtc\b|ether(eum)?\b|digital assets?|crypto"),
-    ("Investor presentation", r"investor (day|presentation|conference|meeting)|presentation (materials|slides)|will (present|participate) at|slide (deck|presentation)|fireside"),
+    ("SPAC deadline or trust", r"trust account|extend the (date|period|deadline).{0,120}?business combination|business combination (period|deadline)|blank check"),
+    ("Merger update", r"merger agreement|asset purchase agreement|unsolicited|non-binding (proposal|offer|indication)|agreement and plan of merger|proposed (merger|acquisition|transaction|business combination)|business combination|hart-scott-rodino|hsr act|waiting period|special meeting|definitive proxy|merger sub|(has|have) (completed the |closed the )?acqui(red|sition of)|completed (the|its) acquisition"),
+    ("Exchange listing notice", r"\bnasdaq\b.{0,200}?(letter|notif|hearing|panel|deficien|delist)|(letter|notice) from (the )?(nasdaq|nyse|new york stock exchange)|listing (rule|standard|requirement)|minimum bid price|delist\w*"),
+    ("Lawsuit or settlement", r"lawsuit|purported (stock|share)holder|named (as )?defendants?|deferred prosecution|department of justice|\bdoj\b|litigation|complaint|class action|settle(ment|d)\b|\bcourt\b|\bjury\b|verdict|arbitration|subpoena|derivative action|plaintiff"),
+    ("FDA or trial news", r"\bfda\b|food and drug administration|clinical (trial|study|hold|data)|pre-?clinical|phase [123i]|topline|top-line|\bpdufa\b|\bnda\b|\bbla\b|marketing authori[sz]ation|\bema\b|breakthrough therapy|fast track"),
+    ("Crypto holdings", r"bitcoin|\bbtc\b|\bether(eum)?\b|\bsol\b|solana|digital asset (treasury|holdings|strategy)|crypto"),
+    ("Stock split", r"(reverse|forward) (stock |share )?split|\b[\w]+-for-[\w]+ (stock |share )?split|stock split (will|to) (be )?(effect|implement)"),
+    ("Leadership change", r"(appoint|nam|elect)(ed|s) .{0,80}?(president|chief|ceo|cfo|chair|director|officer)|passing of|passed away|resign(ed|ation)|\bretire(s|d|ment)? (as|from)\b|will step down|succession"),
+    ("Earnings date", r"(conference call|webcast).{0,120}?(results|earnings)|(results|earnings).{0,120}?(conference call|webcast)|will (report|release|announce) .{0,60}?(results|earnings)"),
+    ("Investor presentation", r"investor (day|presentation|conference|meeting)|corporate presentation|presentation (materials|slides)|will (present|participate) at|slide (deck|presentation)|fireside"),
+    ("Contract or partnership", r"awarded|task order|\bcontract\b|memorandum of understanding|partnership|collaboration|strategic alliance|joint venture|license agreement|supply agreement|distribution agreement"),
+    ("Regulator or rate case", r"rate (case|increase|review|request)|(public (utility|utilities|service)|corporation|utilities) commission|\bferc\b|regulatory approval"),
     ("Annual meeting", r"annual (general )?meeting of (stock|share)holders|annual meeting|record date"),
-    ("Cybersecurity", r"cyber|ransomware|unauthori[sz]ed access|security incident"),
+    ("Charter or domicile", r"reincorporat\w+|certificate of conversion|redomesticat\w+|redomicil\w+|change (its|the company's) (name|state of incorporation)|name change"),
+    ("Cybersecurity", r"cyber|ransomware|unauthori[sz]ed access|(information )?security (incident|event)|data breach"),
     ("Credit rating", r"moody'?s|standard & poor'?s|s&p global ratings|fitch|credit rating"),
-    ("Business update", r"(operating|operational|business|production|sales|traffic|delivery|deliveries) (update|results|statistics)|preliminary (unaudited )?(results|revenue)|guidance|monthly (sales|operating)|net asset value|\bnav\b|distribution rate"),
+    ("Business update", r"(operating|operational|business|production|sales|traffic|delivery|deliveries|corporate) (update|results|statistics)|preliminary (unaudited )?(results|revenue)|guidance|monthly (sales|operating)|net asset value|\bnav\b|distribution rate|technical report|feasibility study|resource estimate|drill(ing)? results|capacity auction|auction results"),
 ]
 KIND_RE = [(k, re.compile(p, re.I)) for k, p in KINDS]
+# the standard warning about forward-looking statements, which names the Private Securities Litigation Reform Act: left out
+WARNING = re.compile(r"cautionary (note|statement)|forward-looking statements?", re.I)
+PSLRA = re.compile(r"private securities litigation reform act", re.I)
 
 
 def kind(text: str | None, exhibit: str | None = None) -> str | None:
+    """The rule whose words come first: these filings say what happened in their opening sentence, and mention the rest
+    (the listing rule behind a reverse split, the lawsuit behind a settlement payment) later. A tie goes to the earlier rule."""
     for words in (text, exhibit):
         if words:
             w = re.sub(r"\s+", " ", words)
-            for k, rx in KIND_RE:
-                if rx.search(w):
-                    return k
+            if cut := WARNING.search(w, 200):         # past the opening, where the news is
+                w = w[:cut.start()]
+            w = PSLRA.sub("", w)
+            hits = [(m.start(), i, k) for i, (k, rx) in enumerate(KIND_RE) if (m := rx.search(w))]
+            if hits:
+                return min(hits)[2]
     return None

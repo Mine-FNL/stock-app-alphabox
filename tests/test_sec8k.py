@@ -37,14 +37,26 @@ def test_pointer_and_exhibit():
     assert not sec8k.pointer("x" * 2000)
     idx = {"directory": {"item": [{"name": "acme-20261202.htm"}, {"name": "ex99-1.htm"}, {"name": "ex99-1.jpg"}, {"name": "0001-index.json"}]}}
     assert sec8k.exhibit_name(idx) == "ex99-1.htm"
-    assert sec8k.exhibit_name({"directory": {"item": [{"name": "a.htm"}]}}) is None
+    assert sec8k.exhibit_name({"directory": {"item": [{"name": "a.htm"}]}}, "a.htm") is None
+    assert sec8k.exhibit_name({"directory": {"item": [{"name": "a.htm"}, {"name": "pressrelease.htm"}, {"name": "logo.jpg"}]}}, "a.htm") == "pressrelease.htm"
+    assert sec8k.exhibit_name({"directory": {"item": [{"name": "a.htm"}, {"name": "b.htm"}, {"name": "c.htm"}]}}, "a.htm") is None
 
 
 @pytest.mark.parametrize("text, want", [
     ("the Board declared a quarterly cash dividend of $0.25 per share", "Dividend declared"),
     ("announced that its board authorized a share repurchase program of up to $1 billion", "Share buyback"),
     ("the Company completed its offering of $750 million aggregate principal amount of 4.5% Senior Notes due 2031", "Notes offering"),
-    ("delivered a notice of redemption for all of its outstanding 6.0% notes", "Notes redemption"),
+    ("delivered a notice of redemption for all of its outstanding 6.0% notes", "Debt or preferred redeemed or bought back"),
+    ("issued a press release announcing the declaration of a fourth quarter supplemental dividend of $0.02 per share", "Dividend declared"),
+    ("received a letter from Nasdaq notifying the Company that it does not meet the minimum bid price requirement", "Exchange listing notice"),
+    ("announced that it has appointed Casey Wells as President, North America", "Leadership change"),
+    ("its subsidiary was awarded a $10.6 million U.S. Navy task order", "Contract or partnership"),
+    ("will implement a 1-for-20 reverse stock split of its Class A common stock", "Stock split"),
+    ("its intention to commence a modified Dutch auction tender offer to purchase shares", "Share buyback"),
+    ("City of Warwick Retirement System, a purported stockholder, filed a complaint", "Lawsuit or settlement"),
+    ("entered into privately negotiated agreements to repurchase $10 million aggregate principal amount of its 1.50% Convertible Senior Notes", "Debt or preferred redeemed or bought back"),
+    ("confirmed receipt of an unsolicited, non-binding proposal, whether or not it proceeds", "Merger update"),
+    ("the conference call to review the Company's first quarter financial results will be held", "Earnings date"),
     ("entered into an equity distribution agreement for an at-the-market offering", "Share offering"),
     ("is filing the opinion of Latham & Watkins LLP as Exhibit 5.1 to the Registration Statement", "Offering paperwork"),
     ("the waiting period under the Hart-Scott-Rodino Act expired for the proposed merger", "Merger update"),
