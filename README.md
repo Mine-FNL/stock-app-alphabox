@@ -87,7 +87,7 @@ make cloudflare        # pages from git HEAD (commit first) + data/derived; chec
 
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
-**The old address.** https://165-227-215-72.sslip.io/stocks/ (on the trading project's server) now only redirects: each old link goes to the same page on Cloudflare. The server holds no copy of the app. If the Cloudflare address changes (a new domain, a renamed subdomain), set `cloudflare_url` in `settings.toml` and run `make redirect`. It uses a 302, not a 301, so browsers don't keep the old target forever.
+**Redirect.** The app's earlier address now only redirects: each old link goes to the same page on Cloudflare. The server holds no copy of the app. If the Cloudflare address changes (a new domain, a renamed subdomain), set `cloudflare_url` in `settings.toml` and run `make redirect`. It uses a 302, not a 301, so browsers don't keep the old target forever.
 
 ## Refreshing
 
