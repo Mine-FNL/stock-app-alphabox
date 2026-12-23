@@ -1,0 +1,63 @@
+# stock-app
+
+A website for reading about US companies and portfolios: **Lookup** (a research sheet per company), **Rankings** (every company
+by lens or measure), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
+server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
+out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
+trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
+what an agent must know before changing anything.
+
+## Where it runs
+
+- **Cloudflare only.** It is a Worker named `stock-app` (`settings.toml` `cloudflare_project`) that serves `web/` and the built
+  data as static files, at https://stock-app.tmp-r-9-u-y0.workers.dev. `cloudflare/worker.js` is its only code: it asks for a
+  password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`).
+  `make cloudflare` deploys the pages from git HEAD (commit first) together with `data/derived/`, as one version.
+- **The old address** https://165-227-215-72.sslip.io/stocks/ on the trading server only redirects here (302, made by
+  `make redirect`). The server holds no copy. When the Cloudflare address changes, set `cloudflare_url` in `settings.toml` and
+  run `make redirect`. The trading repo's home page links to the site and to its Data page (`pages/site/site.toml` there).
+- **The refresh job** is `.github/workflows/refresh.yml`, on GitHub Actions:
+  - Mondays: Yahoo and French.
+  - Tuesday to Saturday: Sharadar's daily prices.
+  - The 2nd of each month: a full Sharadar snapshot.
+  - By hand: Actions > Refresh data.
+  Each run pulls from S3, ingests, tests, builds, deploys, and records its result in the run log (`scripts/runs.sh`). A failed
+  run leaves the site as it was. A run takes about 17 minutes, 11 of them the build. The runner has 7.7 GB of memory, so keep
+  the build under that.
+
+## Data
+
+- **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`. Each fetch is a new `<UTC time>/` folder, written once.
+  Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
+- **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily` and `make ingest-free` fetch into
+  `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
+- **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
+  (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
+  change `pick_raw.py` in the same commit, or the runner won't download the new files. `pull --all` downloads everything;
+  `pull --prune` is only for the runner.
+- **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
+  and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
+- **A figure that can't be worked out is null and shows as a dash, never as zero.**
+
+## Secrets and keys
+
+- **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+  `NASDAQ_DATA_LINK_API_KEY`.
+- **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
+  three raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
+  file and the user's inline policy the same.
+- **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
+  `wrangler secret put`.
+
+## Working here
+
+- **Pull every related repo before working, and again before a change that spans repos:** `/Users/brank/trading/scripts/pull_repos.sh`.
+  It only fast-forwards, and it reports any repo it couldn't update.
+- **Other sessions often edit this repo at the same time.** Stage only your own paths (`git add <paths>`, never `-A` or `.`).
+  Leave other people's edits alone, and say so if one looks wrong.
+- **End commit messages with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Run `make test` before committing.
+  It needs Node: the risk maths runs in node against numpy and scipy, and broker imports run against `tests/brokers/`.
+- **A change to the pages or data isn't done until it is deployed** (`make cloudflare`) and checked on the live site.
+- **Write for the owner:** plain words and no unexplained shorthand. Every chart says what it asks, how to read it, and what it
+  shows now.
