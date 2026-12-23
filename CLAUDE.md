@@ -14,6 +14,10 @@ what an agent must know before changing anything.
   data as static files, at https://stock-app.tmp-r-9-u-y0.workers.dev. `cloudflare/worker.js` is its only code: it asks for a
   password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`).
   `make cloudflare` deploys the pages from git HEAD (commit first) together with `data/derived/`, as one version.
+- **A push to main deploys the pages by itself** (`.github/workflows/deploy.yml`), when it touches `web/`, `cloudflare/` or the
+  deploy: tests, then the new pages with the data the site already serves, which `scripts/live_data.py` downloads from the site and
+  checks against the list each deploy stores on S3 (`stock-app/status/site-files.txt.gz`). A push that only changes how data is built
+  (`scripts/`, `stockapp/`) shows at the next refresh, so pages that need new data must come with a refresh or `make cloudflare`.
 - **The app's earlier address** on the trading server only redirects here (302, made by `make redirect`, which reaches
   the server given in the environment variable `REDIRECT_SERVER`, user@host, kept out of git). The server holds no copy.
   When the Cloudflare address changes, set `cloudflare_url` in `settings.toml` and run `REDIRECT_SERVER=... make redirect`.
@@ -65,6 +69,7 @@ what an agent must know before changing anything.
   Leave other people's edits alone, and say so if one looks wrong.
 - **End commit messages with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Run `make test` before committing.
   It needs Node: the risk maths runs in node against numpy and scipy, and broker imports run against `tests/brokers/`.
-- **A change to the pages or data isn't done until it is deployed** (`make cloudflare`) and checked on the live site.
+- **A change to the pages or data isn't done until it is deployed** (pages: the push does it; data: `make cloudflare` or a refresh)
+  and checked on the live site.
 - **Write for the owner:** plain words and no unexplained shorthand. Each chart gets one short line saying what it asks and
   how to read it, and no more (owner, 2026-12-23). The site stays public, apart from the Data page.

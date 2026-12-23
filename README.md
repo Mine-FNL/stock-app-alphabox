@@ -87,6 +87,8 @@ npx wrangler login     # once, in a browser
 make cloudflare        # pages from git HEAD (commit first) + data/derived; checks the free plan's 20,000-file and 25 MiB limits
 ```
 
+**Pushing to main puts new pages live by itself** (`.github/workflows/deploy.yml`, a few minutes): it tests, then deploys the pages with the data the site already serves. New data still comes from a refresh or from `make data` and `make cloudflare`. Run it by hand at Actions > Deploy pages.
+
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
 **Redirect.** The app's earlier address now only redirects: each old link goes to the same page on Cloudflare. The server holds no copy of the app. If the Cloudflare address changes (a new domain, a renamed subdomain), set `cloudflare_url` in `settings.toml` and run `REDIRECT_SERVER=user@host make redirect` (the trading server's ssh address, kept out of git). It uses a 302, not a 301, so browsers don't keep the old target forever.

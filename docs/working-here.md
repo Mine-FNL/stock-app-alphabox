@@ -64,7 +64,8 @@ once. This file is the playbook those sessions follow, written so any capable LL
    `stock-data/index.json`, `ranks.json`, `risk-data/index.json` and a few company files), so an older build never replaces
    newer data. Check whether a refresh run is in progress (`gh run list --workflow refresh.yml`); it will deploy main's newest
    pages itself when it finishes.
-4. `make cloudflare` (pages from git HEAD plus `data/derived/`).
+4. Pages only: the push deploys them (`gh run list --workflow deploy.yml`), so skip step 3 and don't deploy by hand as well.
+   Data too: `make cloudflare` (pages from git HEAD plus `data/derived/`).
 5. Check the live site: every page answers 200; the changed files are byte-identical to yours; the change shows in a headless
    screenshot; `/data` refuses without the password.
 6. Tell the owner what was checked, and anything that couldn't be.

@@ -53,6 +53,9 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   deploy warns past 18,000.
 - `make cloudflare` deploys the pages **from git HEAD** (commit first) with `data/derived/` as one version. Cloudflare uploads
   only changed files; each version is labelled with its commit and can be rolled back.
+- **A push to main deploys the pages** (`.github/workflows/deploy.yml`) with the data the site serves now: `scripts/live_data.py` downloads
+  it from the site and checks each file against the list the last deploy stored on S3, so it never brings back older data. It waits
+  while a refresh deploys. Data-building changes show at the next refresh.
 - `cloudflare/worker.js` runs first on every request: Basic-auth password on `/data` and `status.json` (Worker secret
   `DATA_PASSWORD`, remembered by a signed 30-day cookie), and the API (`cloudflare/api.js`), which reads the same JSON through
   the assets binding and reuses the browser's risk maths (`risk-math.js`, `risk-run.js`, `brokers.js`).
