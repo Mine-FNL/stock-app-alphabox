@@ -1,0 +1,8 @@
+# Where the app is served. scripts/deploy.sh reads this; change it here only.
+# server: the ssh target (root, or a user that can sudo without a password).
+# host:   the site's name for HTTPS. Only used on a fresh server, where server/setup.sh writes the Caddyfile;
+#         a name like 1-2-3-4.sslip.io works without buying a domain.
+server = "root@165.227.215.72"
+host = "165-227-215-72.sslip.io"
+# The app sits under this path: https://<host>/stocks/
+base = "/stocks"
