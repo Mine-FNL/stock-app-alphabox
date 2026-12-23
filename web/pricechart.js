@@ -25,6 +25,10 @@ const PriceChart = (() => {
     return out;
   }
   const average = (rows, n) => rows.map((r, i) => i + 1 < n ? null : {time: r.time, value: rows.slice(i + 1 - n, i + 1).reduce((a, z) => a + z.close, 0) / n}).filter(Boolean);
+  // the date axis: years as 2026, months as Mar, and a day as Mar 17 (the library's own label for a day is the bare number). A day
+  // in a month's first week is labelled with the month: the library sometimes marks such a day where the month's own tick is hidden.
+  const ymd = t => typeof t === "string" ? t.split("-").map(Number) : typeof t === "number" ? (d => [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()])(new Date(t * 1000)) : [t.year, t.month, t.day];
+  const tick = (t, kind) => { const [y, m, d] = ymd(t); return kind === 0 ? String(y) : kind === 1 || (kind === 2 && d <= 7) ? MON[m - 1] : `${MON[m - 1]} ${d}`; };
   const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const look = () => ({layout: {background: {type: "solid", color: "transparent"}, textColor: css("--muted"), fontFamily: "Inter, system-ui, sans-serif", fontSize: 12, attributionLogo: true,
                                 panes: {separatorColor: css("--line"), separatorHoverColor: css("--line")}},
@@ -43,6 +47,7 @@ const PriceChart = (() => {
     Promise.all([fetchBars(t), load()]).then(([daily, L]) => {
       area.replaceChildren(legend);
       const chart = L.createChart(area, {...look(), autoSize: true, crosshair: {mode: L.CrosshairMode.Normal}});
+      chart.applyOptions({timeScale: {tickMarkFormatter: tick}, localization: {timeFormatter: t => { const [y, m, d] = ymd(t); return `${d} ${MON[m - 1]} ${y}`; }}});
       live = chart;
       const up = css("--good"), down = css("--bad");
       const candles = chart.addSeries(L.CandlestickSeries, {upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false,
