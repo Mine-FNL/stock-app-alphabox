@@ -137,6 +137,11 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         run: if [ -n "$SEC_CONTACT" ]; then make ingest-form4 MINUTES=8; else echo "SEC_CONTACT is not set, so no Form 4s were fetched"; fi
 
+      # FINRA's short volume since the last run, and a new short interest report when one is out (a minute; free, no key)
+      - name: Ingest short selling (FINRA), store it on S3
+        continue-on-error: true
+        run: make ingest-short
+
       - name: Save the raw data for the next run
         if: always()
         uses: actions/cache/save@v4

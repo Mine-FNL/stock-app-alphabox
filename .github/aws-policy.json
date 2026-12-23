@@ -17,6 +17,7 @@
             "raw/sec-nport/*",
             "raw/sec-8k/*",
             "raw/sec-form4/*",
+            "raw/finra-short/*",
             "stock-app/status/*"
           ]
         }
@@ -37,6 +38,7 @@
         "arn:aws:s3:::trading-data-264663828013/raw/sec-nport/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-8k/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-form4/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/finra-short/*",
         "arn:aws:s3:::trading-data-264663828013/stock-app/status/*"
       ]
     }

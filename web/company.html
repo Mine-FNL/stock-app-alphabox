@@ -246,6 +246,24 @@ function liquidity() {
     how("Days: how long an order takes if it is never more than a fifth of each day's trading. Likely price move: how far the price tends to go against an order of that size, by the usual rule of thumb (a day's typical move times the square root of the order's share of a day's trading). The gap between the buying and selling price comes on top; daily prices can't show it.",
       "Price move for each $1M: the average daily change divided by the dollars traded that day, over 3 months. The ranks are among the companies on this site. The chart shows the middle day of each month, so one busy day doesn't lift it.")];
 }
+// short selling, from FINRA (scripts/build_short.py): short interest twice a month, short volume each day
+function shorts() {
+  if (!("short" in C)) return []; const Q = C.short;
+  if (!Q) return [h("h2", {}, "Short selling"), h("p", {class: "muted"}, "FINRA has no recent short figures for this stock.")];
+  const V = Q.vol, H = Q.hist, mon = x => MON[+x.slice(5, 7) - 1] + " " + x.slice(2, 4), out = [];
+  out.push(h("h2", {}, Q.date ? (has(Q.pct) ? `Short selling: ${pct(Q.pct, Q.pct < .01 ? 2 : 1)} of the shares sold short${has(Q.pr) ? `, more than at ${Q.pr}% of companies` : ""}` : `Short selling: ${big(Q.shares)} shares sold short`) : "Short selling"));
+  if (Q.date) out.push(h("div", {class: "tiles"}, tile(big(Q.shares), `shares sold short on ${day(Q.date)}`), tile(has(Q.pct) ? pct(Q.pct, Q.pct < .01 ? 2 : 1) : "–", "of all the shares"),
+    tile(has(Q.cover) ? num(Q.cover, 1) : "–", "days of normal trading to buy them all back"), tile(has(Q.chg) ? sgn(Q.chg, 0) : "–", "change since the report two weeks before")));
+  const charts = [];
+  if (H && H.d.length > 1) charts.push(box("Shares sold short, twice a month", `${big(H.v[H.v.length - 1])} now, ${big(H.v[0])} on ${day(H.d[0])}`,
+    chart({x: H.d, series: [{name: "Shares short", v: H.v, col: S1}], zero: true, fmt: big, lab: mon, full: day, name: "Shares sold short at each report"})));
+  if (V) charts.push(box("Short sales as a share of trading, each month", `${pct(V.r20, 0)} over the last 20 days, ${pct(V.med, 0)} on a typical day this past year`,
+    chart({x: V.months.end, series: [{name: "Short share", v: V.months.r, col: S2}], zero: true, fmt: v => pct(v, 0), lab: x => MON[+x.slice(5) - 1], full: x => day(x), name: "Short sales as a share of trading each month"})));
+  if (charts.length) out.push(h("div", {class: "two"}, ...charts));
+  out.push(how("Short interest: shares borrowed and sold that haven't been bought back yet, as brokers report them to FINRA for the middle and end of each month. It comes out about a week later. Days to buy back: the shares short divided by the average shares traded a day.",
+    "Short share of trading: shares sold short divided by all shares traded, on the trading venues that report to FINRA. Market makers sell short all day to fill buy orders, so it sits near half for most stocks. Read it against its own past, not as a bet against the company."));
+  return out;
+}
 function nearest() {
   if (!C.peers.length) return []; const k = C.financial ? [["pb", "Price to book", v => mult(v)], ["roe", "Return on equity", v => pct(v, 0)]] : [["evebitda", "EV / EBITDA", v => mult(v)], ["opm", "Operating margin", v => pct(v, 0)], ["roic", "Return on capital", v => pct(v, 0)]];
   const row = (p, me) => h("tr", {class: me ? "me" : ""}, h("td", {}, me ? p.t : h("a", {href: to(AT.tab === "all" ? "des" : AT.tab, "", p.t), title: p.name}, p.t)), h("td", {class: "l co"}, short(p.name)), h("td", {}, usd(p.cap)), h("td", {}, pe(p.pe, p.ey)), k.map(([z, , f]) => h("td", {}, f(p[z]))), h("td", {}, sgn(p.rev_g, 0)), h("td", {}, sgn(p.y1, 0)));
@@ -322,9 +340,9 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...liquidity()], rv: peers, cf: () => [...filings(), ...insiders()], all: full};
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...liquidity(), ...shorts()], rv: peers, cf: () => [...filings(), ...insiders()], all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Trading", liquidity], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Trading", liquidity], ["Short selling", shorts], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),
