@@ -1,0 +1,191 @@
+// The JSON API at /api/v1/: the same data and sums as the pages, for programs (an MCP server, a notebook, a spreadsheet).
+// Read-only except POST /portfolio/risk, which works out a portfolio and keeps nothing. The data files are the site's own
+// (stock-data/, risk-data/), read through the ASSETS binding and parsed once per Worker instance.
+import RISK from "../web/risk-math.js";
+import RUN from "../web/risk-run.js";
+import BROKERS from "../web/brokers.js";
+
+const V = "v1", BASE = `/api/${V}`;
+const LENSES = {value: "How cheap it is for what it earns and owns", quality: "How much it earns on what it uses, and whether profit is cash", growth: "How fast sales and margins are rising", momentum: "How the share price has done lately", stability: "How steady the price is, and how little debt it carries", payout: "What it hands back to shareholders"};
+const FACTOR = {MKT: "US stock market", SMB: "Small minus large", HML: "Value", RMW: "Profitability", CMA: "Investment", MOM: "Momentum", RATES: "Treasury bonds", CREDIT: "Credit"};
+// the pages' short keys, named
+const FIG = {pe: "price_to_earnings", evebitda: "ev_to_ebitda", evsales: "ev_to_sales", ps: "price_to_sales", pb: "price_to_book", pfcf: "price_to_free_cash_flow", pffo: "price_to_ffo",
+  netdebt: "net_debt", cash: "cash", debt: "debt", debt_soon: "debt_due_within_a_year", equity: "equity", nd_ebitda: "net_debt_to_ebitda", cover: "interest_cover", current: "current_ratio", eq_assets: "equity_to_assets", goodwill: "goodwill_to_assets",
+  revenue: "revenue_ttm", ebitda: "ebitda_ttm", netinc: "net_income_ttm", opinc: "operating_income_ttm", fcf: "free_cash_flow_ttm", tax: "tax_rate", gm: "gross_margin", nm: "net_margin", fcfm: "free_cash_flow_margin", conv: "cash_conversion",
+  sbc: "stock_comp_to_revenue", rnd: "rnd_to_revenue", capexs: "capex_to_revenue", payout: "payout_ratio", recv_g: "receivables_growth_1y", inv_g: "inventory_growth_1y", inv_s: "inventory_to_revenue", shares_g: "share_count_change_1y", shares_g3: "share_count_change_3y_yearly",
+  eps_g: "eps_growth_1y", fcf_c3: "free_cash_flow_growth_3y_yearly", shares: "shares_outstanding", ent: "enterprise_value", local: "market_cap_local_currency"};
+const ROW = {end: "period_end", label: "label", revenue: "revenue", gp: "gross_profit", opinc: "operating_income", netinccmn: "net_income", epsdil: "eps_diluted", ncfo: "operating_cash_flow", capex: "capital_expenditure", fcf: "free_cash_flow",
+  sbcomp: "stock_based_compensation", rnd: "research_and_development", sgna: "selling_general_admin", cashneq: "cash", debt: "debt", equity: "equity", shareswadil: "diluted_shares", dps: "dividends_per_share"};
+
+// --- answers ---
+const HEAD = {"Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type"};
+const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body, (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : typeof v === "number" && !Number.isFinite(v) ? null : v), {status, headers: {...HEAD, "Cache-Control": status === 200 ? "public, max-age=300" : "no-store", ...extra}});
+const fail = (status, code, message, more = {}) => json({error: {code, message, ...more}}, status);
+class Fail extends Error { constructor(status, code, message, more) { super(message); this.status = status; this.code = code; this.more = more; } }
+const toNum = v => v == null || v === "" ? null : Number.isFinite(+v) ? +v : NaN;
+const round = (v, d = 6) => typeof v === "number" && Number.isFinite(v) ? +v.toFixed(d) : v ?? null;
+
+// --- the data, once per instance ---
+const memo = new Map();
+async function file(env, origin, path) {
+  if (!memo.has(path)) memo.set(path, env.ASSETS.fetch(new URL("/" + path, origin)).then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error(`${path}: ${r.status}`); return r.json(); }).catch(e => { memo.delete(path); throw e; }));
+  return memo.get(path);
+}
+const stockIndex = (env, o) => file(env, o, "stock-data/index.json");
+async function riskCtx(env, o) {
+  if (!memo.has("ctx")) memo.set("ctx", file(env, o, "risk-data/index.json").then(ix => RUN.prepare(ix, RISK)).catch(e => { memo.delete("ctx"); throw e; }));
+  return memo.get("ctx");
+}
+async function stock(env, o, raw) {
+  const ix = await stockIndex(env, o), t = String(raw || "").toUpperCase(), real = ix.alias[t] || t;
+  if (!/^[A-Z0-9.\-]{1,12}$/.test(real) || !ix.list.some(r => r[0] === real)) throw new Fail(404, "unknown_ticker", `No company data for ${t}. Search with ${BASE}/search?q=…`);
+  if (memo.size > 400) for (const k of [...memo.keys()].filter(k => k.startsWith("stock-data/") && !k.endsWith("index.json") && !k.endsWith("ranks.json")).slice(0, 200)) memo.delete(k);
+  return {ix, c: await file(env, o, `stock-data/${encodeURIComponent(real)}.json`)};
+}
+
+// --- shaping ---
+const named = (obj, names) => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [names[k] || k, round(v)]));
+const rows = (cols, names = ROW) => { const keys = Object.keys(cols || {}); if (!keys.length) return []; return cols[keys[0]].map((_, i) => Object.fromEntries(keys.map(k => [names[k] || k, round(cols[k][i])]))); };
+const one = (r, names = ROW) => r ? named(r, names) : null;
+function metricsOf(ix, c) {
+  return Object.fromEntries(Object.entries(ix.metrics).filter(([k]) => c.m[k] != null).map(([k, [lens, name, format, higher]]) => [k, {name, lens, value: round(c.m[k]), format, higher_is_better: higher,
+    peer_percentile: c.rank[k]?.[0] ?? null, market_percentile: c.rank[k]?.[1] ?? null, peer_median: round(c.rank[k]?.[2])}]));
+}
+function summary(ix, c) {
+  return {ticker: c.t, name: c.name, sector: c.sector, industry: c.industry, exchange: c.exchange, location: c.location, kind: c.kind, financial: c.financial, currency: c.currency, website: c.site, sec_filings_url: c.sec,
+    price: {close: c.close, date: c.price_date, high_52w: c.high, low_52w: c.low}, market_cap_usd: c.cap, dollar_volume_typical: c.dollar_volume,
+    accounts: {period_end: c.period, filed: c.filed, stale: c.stale},
+    peer_group: c.group && {name: c.group.name, level: c.group.level, companies: c.group.n},
+    lenses: Object.fromEntries(Object.entries(c.lens || {}).map(([k, [peer, market]]) => [k, {peer_percentile: peer, market_percentile: market, three_months_ago: c.then?.lens?.[k] ?? null}])),
+    figures: named(c.x, FIG), metrics: metricsOf(ix, c),
+    returns: Object.fromEntries(Object.entries(c.returns || {}).map(([k, [s, b]]) => [k, {total_return: round(s), sp500_total_return: round(b)}])),
+    findings: {positives: (c.read?.good || []).map(r => r[0]), negatives: (c.read?.bad || []).map(r => r[0])},
+    data_as_of: {prices: ix.prices, filings: ix.filings}};
+}
+const SECTIONS = {
+  summary: (ix, c) => summary(ix, c),
+  financials: (ix, c) => ({ticker: c.t, currency: c.currency, latest_quarter: one(c.q), prior_quarter: one(c.qp), year_ago_quarter: one(c.qy), quarters: rows(c.quarters), years: rows(c.years)}),
+  valuation: (ix, c) => ({ticker: c.t, current: named(Object.fromEntries(["pe", "evebitda", "evsales", "ps", "pb", "pfcf", "pffo"].map(k => [k, c.x[k]])), FIG), monthly_history: rows(c.hist, {end: "month", pe: "price_to_earnings", ps: "price_to_sales", pb: "price_to_book", evebitda: "ev_to_ebitda"})}),
+  prices: (ix, c, q) => { const n = Math.max(1, Math.min(c.px.end.length, toNum(q.get("days")) || 252)); return {ticker: c.t, note: "Total-return index (dividends reinvested, splits adjusted), daily closes.", prices: c.px.end.slice(-n).map((d, i) => ({date: d, total_return_index: round(c.px.v[c.px.v.length - n + i])}))}; },
+  peers: (ix, c) => ({ticker: c.t, peer_group: c.group?.name ?? null, peers: (c.peers || []).map(p => ({ticker: p.t, name: p.name, market_cap_usd: p.cap, price_to_earnings: round(p.pe), ev_to_ebitda: round(p.evebitda), ev_to_sales: round(p.evsales), price_to_book: round(p.pb), revenue_growth_1y: round(p.rev_g), return_1y: round(p.y1), operating_margin: round(p.opm), return_on_capital: round(p.roic), return_on_equity: round(p.roe)}))}),
+  filings: (ix, c) => ({ticker: c.t, sec_filings_url: c.sec, filings: (c.events || []).map(([date, items, flag]) => ({date, form: "8-K", items, often_negative: !!flag}))}),
+  quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
+  raw: (ix, c) => c,
+};
+
+// --- rankings ---
+async function rankings(env, o, q) {
+  const [ix, R_] = await Promise.all([stockIndex(env, o), file(env, o, "stock-data/ranks.json")]);
+  if (!memo.has("rankRows")) memo.set("rankRows", R_.rows.map(r => Object.fromEntries(R_.cols.map((c, i) => [c, r[i]]))));
+  const all = memo.get("rankRows"), lens = q.get("lens") || "all", vs = q.get("vs") === "peer" ? "peer" : "all", sector = q.get("sector") || "", minCap = toNum(q.get("min_market_cap")) ?? 2e9, order = q.get("order") === "asc" ? 1 : -1;
+  if (lens !== "all" && !LENSES[lens]) throw new Fail(400, "bad_lens", `lens must be all or one of ${Object.keys(LENSES).join(", ")}`);
+  const score = (r, z = lens) => { if (z !== "all") return r[`${z}_${vs}`]; const v = Object.keys(LENSES).map(k => r[`${k}_${vs}`]).filter(x => x != null); return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const sort = q.get("sort") || "score", key = sort === "score" ? r => score(r) : sort === "market_cap" ? r => r.cap : sort === "return_1y" ? r => r.y1 : LENSES[sort] ? r => score(r, sort) : ix.metrics[sort] ? r => r[sort] : null;
+  if (!key) throw new Fail(400, "bad_sort", `sort must be score, market_cap, return_1y, a lens, or a metric key from ${BASE}/meta`);
+  const pool = all.filter(r => r.cap >= minCap && (!sector || r.sector === sector) && key(r) != null).sort((a, b) => order * (key(a) - key(b)) || b.cap - a.cap);
+  const limit = Math.max(1, Math.min(500, toNum(q.get("limit")) || 50)), offset = Math.max(0, toNum(q.get("offset")) || 0);
+  return {lens, scored_against: vs === "peer" ? "own industry or sector" : "whole market", sector: sector || null, min_market_cap: minCap, sort, order: order === 1 ? "asc" : "desc", total: pool.length, offset, limit,
+    sectors: [...new Set(all.map(r => r.sector).filter(Boolean))].sort(),
+    results: pool.slice(offset, offset + limit).map((r, i) => ({rank: offset + i + 1, ticker: r.t, name: r.name, sector: r.sector, industry: r.industry, market_cap_usd: r.cap, return_1y: round(r.y1),
+      score: round(score(r), 2), lenses: Object.fromEntries(Object.keys(LENSES).map(k => [k, r[`${k}_${vs}`] ?? null])), metrics: lens !== "all" ? Object.fromEntries(Object.keys(ix.metrics).filter(k => ix.metrics[k][0] === lens).map(k => [k, round(r[k])])) : undefined}))};
+}
+
+// --- portfolio risk ---
+function holdingsText(b) {
+  if (typeof b.holdings === "string") return b.holdings;
+  if (!Array.isArray(b.holdings) || !b.holdings.length) throw new Fail(400, "no_holdings", "Send holdings: a string (CSV, a broker export, or 'AAPL 100' lines) or a list of {ticker, shares|weight|value}.");
+  const kinds = ["value", "weight", "shares"].filter(k => b.holdings.some(h => h[k] != null));
+  if (kinds.length > 1) throw new Fail(400, "mixed_amounts", "Give every holding the same kind of amount: all shares, all weights, or all values.");
+  const k = kinds[0]; return k ? `Ticker,${k === "value" ? "Value" : k === "weight" ? "Weight" : "Shares"}\n` + b.holdings.map(h => `${String(h.ticker || "").trim()},${h[k]}`).join("\n") : b.holdings.map(h => h.ticker).join(",");
+}
+async function risk(env, o, b) {
+  const ctx = await riskCtx(env, o), R = RISK;
+  let text = holdingsText(b), notes = [];
+  const br = BROKERS.read(text); if (br?.error) throw new Fail(422, "not_positions", br.error, {broker: br.broker}); if (br) { text = br.text; notes.push(`Read as an export from ${br.broker}.`, ...br.notes); }
+  const kind = ["weight", "shares", "value", "equal"].includes(b.amounts) ? b.amounts : "";
+  const look = [252, 504, 756, 1260, 2520].includes(+b.window_days) ? +b.window_days : 756, conf = +b.confidence === .95 ? .95 : .99, bench = String(b.benchmark || "SPY").toUpperCase(), cut = Math.min(.9, Math.max(.2, toNum(b.group_threshold) ?? .5));
+  if (!ctx.X[bench]) throw new Fail(400, "bad_benchmark", `${bench} isn't in the data.`);
+  const hl = RUN.holdings(ctx, text, kind); if (hl.error) throw new Fail(422, "bad_holdings", hl.error, {unknown: hl.unknown || []});
+  const load = t => file(env, o, `risk-data/${encodeURIComponent(t)}.json`).then(f => { if (!f) throw new Fail(500, "missing_prices", `No price file for ${t}.`); return RUN.decode(ctx, f); });
+  const [r, bs] = await Promise.all([Promise.all(hl.w.t.map(load)), load(bench)]);
+  const m = RUN.measure(ctx, hl, r, look); if (m.error) throw new Fail(422, "too_short", m.error);
+  const A = m.A, value = toNum(b.account_value) || hl.w.value || 1e6, P = {value, bench: bs};
+  RUN.work(ctx, A, P, {conf, cut});
+  const ix = ctx.IX, date = i => { const x = ix.dates[i]; return x && `${x.slice(0, 4)}-${x.slice(4, 6)}-${x.slice(6)}`; }, K = R.FACTORS;
+  const atRisk = c => Object.fromEntries(Object.entries(A.risk[c]).map(([k, v]) => [k === "hist" ? "historical" : k === "bent" ? "cornish_fisher" : k === "now" ? "filtered_historical" : k, {var: round(v.var), es: round(v.es), ...(v.bad ? {unreliable: true} : {})}]));
+  const rec = x => x && {cagr: round(x.cagr), volatility: round(x.vol), sharpe: round(x.sharpe), sharpe_standard_error: round(x.sharpe_se), sortino: round(x.sortino), skew: round(x.skew), excess_kurtosis: round(x.kurt), max_drawdown: round(x.path?.worst), days: x.n};
+  const shock = s => { const z = R.shock(A.Fc, A.beta, Object.fromEntries(Object.entries(s).map(([k, v]) => [K.indexOf(k), v])), true); return round(z.total); };
+  if (hl.unknown.length) notes.push(`Not in the data, left out: ${hl.unknown.join(", ")}.`);
+  if (A.left.length) notes.push(`Too new to measure (under 126 days), left out: ${A.left.join(", ")}.`);
+  notes.push(...hl.got.notes.map(n => n.replace(/ If they are dollars or weights, change it below\./, " Send amounts: \"value\" or \"weight\" if they are dollars or weights.")));
+  if (A.filled > .005) notes.push(`${round(A.filled * 100, 1)}% of the window had no price for some holdings; those days are simulated from factor exposures.`);
+  return {
+    as_of: date(ix.dates.length - 1), window: {days: look, from: date(A.a), to: date(ix.dates.length - 1)}, benchmark: bench, confidence: conf, account_value: value, account_value_assumed: !toNum(b.account_value) && !hl.w.value, notes,
+    portfolio: {positions: A.H.length, gross_exposure: round(A.gross), net_exposure: round(A.net), cash: round(A.cash), effective_positions: round(A.names, 2),
+      volatility: {selected: round(A.vol.lw), sample: round(A.vol.plain), recent_ewma: round(A.vol.now), factor_model: round(A.vol.factor), undiversified: round(A.alone)},
+      diversification_ratio: round(A.ratio), average_correlation: A.H.length > 1 ? round(A.lw.corr) : null,
+      value_at_risk: {"0.95": atRisk(.95), "0.975": atRisk(.975), "0.99": atRisk(.99)},
+      vs_benchmark: {beta: round(A.b.beta), correlation: round(A.b.corr), tracking_error: round(A.b.te), active_return: round(A.b.active), benchmark_volatility: round(A.b.vol)},
+      factors: {exposures: Object.fromEntries(K.map((k, i) => [k, {name: FACTOR[k], beta: round(A.reg.b[i]), t_stat: round(A.reg.t?.[i], 3), variance_share: round(A.parts[i])}])), unexplained_variance_share: round(A.own), r_squared: round(A.reg.r2)},
+      var_backtest: A.test ? {days: A.test.days, expected_breaks: round(A.test.expect, 2), basel_zone_last_250_days: A.test.m?.now?.zone ?? null, breaks_last_250_days: A.test.m?.now?.year ?? null} : null,
+      historical: {portfolio: rec(A.rec), benchmark: rec(A.recB)},
+      crash_correlation: A.crash ? {usual: round(A.crash.usual), worst_months: round(A.crash.worst)} : null},
+    positions: A.H.map((x, i) => ({ticker: x.t, name: A.meta[i][1], group: A.meta[i][2], type: A.meta[i][4], weight: round(x.w), value: round(x.w * value, 2), volatility: round(A.vols[i]), risk_share: round(A.share[i]), marginal_risk: round(A.marginal[i]),
+      tail_loss_share: round(A.tail[i]), days_to_sell_20pct_volume: round(A.days[i], 3), factor_betas: Object.fromEntries(K.map((k, j) => [k, round(x.fit.b[j])])), factor_r_squared: round(x.fit.r2)})),
+    sectors: Object.fromEntries(Object.entries(A.sect).map(([k, v]) => [k, {weight: round(v.w), risk_share: round(v.risk)}])),
+    groups: A.groups.map(g => ({holdings: g.at.map(i => A.H[i].t), kind: g.kind, weight: round(g.w), risk_share: round(g.risk), average_correlation: round(g.usual), crash_correlation: round(g.rough)})),
+    correlation: {tickers: A.H.map(x => x.t), matrix: A.corr.map(r => Array.from(r, v => round(v, 4)))},
+    stress_tests: {historical: A.past.map(p => ({scenario: p.n, from: date(p.i), to: date(p.j), portfolio_return: round(p.total), benchmark_return: round(p.b), estimated_share: round(p.proxied)})),
+      factor_shocks: RUN.SHOCKS.map(([n, s]) => ({scenario: n, portfolio_return: shock(s)}))},
+  };
+}
+
+// --- search and meta ---
+async function search(env, o, q) {
+  const ix = await stockIndex(env, o), s = (q.get("q") || "").trim().toUpperCase(), limit = Math.max(1, Math.min(50, toNum(q.get("limit")) || 10));
+  if (!s) throw new Fail(400, "no_query", "Give q, a ticker or part of a company name.");
+  const alias = ix.alias[s], exact = ix.list.filter(r => r[0] === s || r[0] === alias), starts = ix.list.filter(r => r[0].startsWith(s) && !exact.includes(r)), names = ix.list.filter(r => !exact.includes(r) && !starts.includes(r) && r[1].toUpperCase().includes(s));
+  return {query: s, results: [...exact, ...starts, ...names].slice(0, limit).map(([ticker, name, industry, cap]) => ({ticker, name, industry, market_cap_usd: cap}))};
+}
+async function meta(env, o) {
+  const ix = await stockIndex(env, o), ctx = await riskCtx(env, o);
+  return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to}, companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
+    lenses: LENSES, metrics: Object.fromEntries(Object.entries(ix.metrics).map(([k, [lens, name, format, higher]]) => [k, {name, lens, format, higher_is_better: higher}])), banks_only_metrics: ix.banks_only,
+    stock_sections: Object.keys(SECTIONS), factors: FACTOR, benchmarks: ["SPY", "VTI", "QQQ", "IWM", "ACWI", "AGG"], brokers: BROKERS.GUIDES.map(([id, name]) => ({id, name}))};
+}
+const ENDPOINTS = [
+  ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
+  ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
+  ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, quality, raw"],
+  ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
+  ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
+];
+
+export async function api(request, env) {
+  const url = new URL(request.url), path = url.pathname.replace(/\/+$/, ""), o = url.origin;
+  if (request.method === "OPTIONS") return new Response(null, {status: 204, headers: HEAD});
+  try {
+    if (path === "/api" || path === BASE) return json({name: "Ballast API", version: V, endpoints: ENDPOINTS.map(([method, path, what]) => ({method, path, what}))});
+    if (!path.startsWith(BASE + "/")) throw new Fail(404, "not_found", `Unknown path. See /api for the endpoints.`);
+    const p = path.slice(BASE.length + 1).split("/").map(decodeURIComponent);
+    if (p[0] === "portfolio" && p[1] === "risk" && p.length === 2) {
+      if (request.method !== "POST") throw new Fail(405, "method", "POST a JSON body to this endpoint.");
+      const text = await request.text(); if (text.length > 2e6) throw new Fail(413, "too_large", "Body over 2 MB.");
+      let body; try { body = JSON.parse(text); } catch { throw new Fail(400, "bad_json", "The body isn't valid JSON."); }
+      return json(await risk(env, o, body || {}), 200, {"Cache-Control": "no-store"});
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") throw new Fail(405, "method", "Only GET here.");
+    if (p[0] === "meta" && p.length === 1) return json(await meta(env, o));
+    if (p[0] === "search" && p.length === 1) return json(await search(env, o, url.searchParams));
+    if (p[0] === "rankings" && p.length === 1) return json(await rankings(env, o, url.searchParams));
+    if (p[0] === "stocks" && (p.length === 2 || p.length === 3)) {
+      const sec = p[2] || "summary"; if (!SECTIONS[sec]) throw new Fail(404, "unknown_section", `Sections: ${Object.keys(SECTIONS).join(", ")}`);
+      const {ix, c} = await stock(env, o, p[1]); return json(SECTIONS[sec](ix, c, url.searchParams));
+    }
+    throw new Fail(404, "not_found", "Unknown path. See /api for the endpoints.");
+  } catch (e) {
+    if (e instanceof Fail) return fail(e.status, e.code, e.message, e.more);
+    console.error(e); return fail(500, "internal", "Something went wrong working this out.");
+  }
+}

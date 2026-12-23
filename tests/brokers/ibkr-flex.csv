@@ -1,0 +1,4 @@
+"ClientAccountID","AccountAlias","CurrencyPrimary","AssetClass","Symbol","Description","Quantity","MarkPrice","PositionValue","CostBasisPrice","FifoPnlUnrealized"
+"U1234567","","USD","STK","AAPL","APPLE INC","100","338.65","33865","150","18865"
+"U1234567","","USD","STK","SPY","SPDR S&P 500 ETF TRUST","30","690","20700","400","8700"
+"U1234567","","USD","OPT","AAPL  270117C00400000","AAPL 17JAN27 400 C","1","2","200","5","-300"

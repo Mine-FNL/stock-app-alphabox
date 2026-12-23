@@ -1,0 +1,12 @@
+Account Summary
+Account,Net Account Value,Total Gain $,Total Gain %,Day's Gain Unrealized $,Day's Gain Unrealized %,Available For Withdrawal,Cash Purchasing Power
+Individual -1234,60000.00,27565.00,102.09,504.50,0.84,5435.00,5435.00
+
+View Summary - All Positions
+Symbol,Last Price $,Change $,Change %,Quantity,Price Paid $,Day's Gain $,Total Gain $,Total Gain %,Value $
+AAPL,338.65,4.01,1.20,100,150.00,401.00,18865.00,125.77,33865.00
+SPY,690.00,3.45,0.50,30,400.00,103.50,8700.00,72.50,20700.00
+CASH,,,,,,,,,5435.00
+TOTAL,,,,,,,,,60000.00
+
+Generated at Dec 22 2026 10:15 AM ET

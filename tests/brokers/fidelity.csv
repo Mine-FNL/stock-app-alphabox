@@ -1,0 +1,10 @@
+Account Number,Account Name,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z12345678,Individual,SPAXX**,HELD IN MONEY MARKET,,,,$5435.00,,,,,9.06%,,,Cash,
+Z12345678,Individual,AAPL,APPLE INC,100,$338.65,+$4.01,$33865.00,+$401.00,+1.20%,+$18865.00,+125.77%,56.44%,$15000.00,$150.00,Margin,
+Z12345678,Individual,SPY,SPDR S&P500 ETF TRUST,30,$690.00,+$3.45,$20700.00,+$103.50,+0.50%,+$8700.00,+72.50%,34.50%,$12000.00,$400.00,Margin,
+Z12345678,Individual,Pending Activity,,,,,$0.00,,,,,,,,,
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution."
+
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917."
+"Date downloaded 12/22/2026 10:15 AM ET"

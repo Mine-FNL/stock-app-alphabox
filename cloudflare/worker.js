@@ -1,10 +1,12 @@
 // The site's only code: everything is a static file, but the Data page and the numbers behind it ask for a password first.
 // The password is the Worker secret DATA_PASSWORD (npx wrangler secret put DATA_PASSWORD --name stock-app), never in git; any
 // user name works. With no secret set, the private paths stay shut. scripts/deploy_cloudflare.sh sends only these paths here
-// (run_worker_first); every other request is served straight from the files.
+// (run_worker_first); every other request is served straight from the files. /api/ is the JSON API (cloudflare/api.js).
 // After the password is right once, a signed cookie remembers it for 30 days. The cookie is keyed with the password itself, so
 // changing DATA_PASSWORD signs everyone out.
-const PRIVATE = /^\/(data(\.html)?\/?|status\.json)$/;
+import {api} from "./api.js";
+
+const PRIVATE = /^\/(data(\.html)?\/?|status\.json)$/, API = /^\/api(\/|$)/;
 const COOKIE = "data_auth", DAYS = 30;
 
 const enc = new TextEncoder();
@@ -28,7 +30,9 @@ function passwordOk(request, secret) {
 
 export default {
   async fetch(request, env) {
-    if (!PRIVATE.test(new URL(request.url).pathname)) return env.ASSETS.fetch(request);
+    const path = new URL(request.url).pathname;
+    if (API.test(path)) return api(request, env);
+    if (!PRIVATE.test(path)) return env.ASSETS.fetch(request);
     const secret = env.DATA_PASSWORD;
     const remembered = !!secret && await cookieOk(request, secret);
     if (!remembered && !(secret && passwordOk(request, secret)))

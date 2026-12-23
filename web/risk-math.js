@@ -209,7 +209,7 @@ const RISK = (() => {
   }
   // holdings to weights. price(t): the last close. Cash rows count as cash. Base: the account's net value, or its gross where longs and shorts nearly cancel
   // money-market funds have five letters ending in XX
-  const CASH = /^(CASH|USD|US DOLLARS?|CASH ?(&|AND) ?(CASH )?(EQUIVALENTS|INVESTMENTS)|MONEY MARKET|[A-Z]{3}XX|\$+)$/;
+  const CASH = /^(CASH|USD|US DOLLARS?|CASH ?(&|AND) ?(CASH )?(EQUIVALENTS|INVESTMENTS)|CASH ?(&|AND) ?SWEEP( VEHICLE)?|SWEEP|MONEY MARKET|[A-Z]{3}XX|\$+)$/;
   function weigh(rows, kind, price) {
     const by = new Map(); let cash = 0; for (const r of rows) { if (CASH.test(r.t)) { if (kind !== "equal") cash += r.q; continue; } by.set(r.t, (by.get(r.t) || 0) + (kind === "equal" ? (by.has(r.t) ? 0 : 1) : kind === "shares" ? r.q * price(r.t) : r.q)); }
     const t = [...by.keys()].filter(k => by.get(k)), v = t.map(k => by.get(k)), gross = sum(v.map(Math.abs)), net = sum(v) + cash;

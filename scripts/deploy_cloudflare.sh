@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Put the whole app, pages and both data sets, on Cloudflare as one deployment: a Worker that serves static files, with one small
-# script (cloudflare/worker.js) that asks for a password on the Data page and its status.json (the secret DATA_PASSWORD),
+# script (cloudflare/worker.js) that asks for a password on the Data page and its status.json (the secret DATA_PASSWORD) and answers
+# the JSON API at /api/ (cloudflare/api.js),
 # at https://<cloudflare_project>.<your subdomain>.workers.dev/. Cloudflare now runs new Pages sites this way (wrangler 4.17x).
 #   scripts/deploy_cloudflare.sh
 # Pages from git HEAD (commit first), data from data/derived/. Cloudflare uploads only files that changed and switches the site
@@ -23,11 +24,13 @@ N=$(find "$STAGE/site" -type f | wc -l | tr -d ' ')
 (( N > 8000 )) || { echo "only $N files: a partial build is never deployed"; exit 1; }
 (( N <= 20000 )) || { echo "$N files: over the free plan's 20,000"; exit 1; }
 BIG=$(find "$STAGE/site" -type f -size +25M | head -1); [[ -z $BIG ]] || { echo "$BIG is over 25 MiB"; exit 1; }
-git -C "$ROOT" show HEAD:cloudflare/worker.js > "$STAGE/worker.js"
-# only the private paths run the script first; everything else is served straight from the files
+# the Worker: cloudflare/*.js, plus the page modules the API shares (wrangler bundles them), all from HEAD, in their repo layout
+mkdir -p "$STAGE/cloudflare" "$STAGE/web"
+for f in $(git -C "$ROOT" ls-files cloudflare | grep '\.js$') web/risk-math.js web/risk-run.js web/brokers.js; do git -C "$ROOT" show "HEAD:$f" > "$STAGE/$f"; done
+# only the private paths and the API run the script first; everything else is served straight from the files
 cat > "$STAGE/wrangler.json" <<EOF
-{"name": "$PROJECT", "main": "worker.js", "compatibility_date": "2026-12-01",
- "assets": {"directory": "site", "binding": "ASSETS", "run_worker_first": ["/data", "/data/", "/data.html", "/status.json"]}}
+{"name": "$PROJECT", "main": "cloudflare/worker.js", "compatibility_date": "2026-12-01",
+ "assets": {"directory": "site", "binding": "ASSETS", "run_worker_first": ["/data", "/data/", "/data.html", "/status.json", "/api", "/api/*"]}}
 EOF
 cd "$STAGE"
 WRANGLER_HIDE_BANNER=true npx --yes wrangler@4 deploy --message "$(git -C "$ROOT" log -1 --format='%h %s')"

@@ -1,0 +1,10 @@
+Account Number,Investment Name,Symbol,Shares,Share Price,Total Value,
+12345678,APPLE INC,AAPL,100,338.65,33865.00,
+12345678,SPDR S&P 500 ETF TRUST,SPY,30,690.00,20700.00,
+12345678,VANGUARD FEDERAL MONEY MARKET INVESTOR,VMFXX,5435,1.00,5435.00,
+
+
+
+Account Number,Trade Date,Settlement Date,Transaction Type,Transaction Description,Investment Name,Symbol,Shares,Share Price,Principal Amount,Commissions and Fees,Net Amount,Accrued Interest,Account Type,
+12345678,2026-12-01,2026-12-02,Buy,Buy,MICROSOFT CORP,MSFT,50.00000,400.00,-20000.00,0.00,-20000.00,0.00,CASH,
+12345678,2026-12-10,2026-12-11,Sell,Sell,MICROSOFT CORP,MSFT,-50.00000,410.00,20500.00,0.00,20500.00,0.00,CASH,
