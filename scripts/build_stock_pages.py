@@ -10,8 +10,10 @@ company reports in; anything set against its market value is converted to dollar
 and shows as a dash, never as zero.
 """
 import argparse
+import bisect
 import json
 import math
+import operator
 import pathlib
 import re
 import shutil
@@ -132,8 +134,23 @@ def growth(now, then, years=1.0):
 
 def at(rows: list[dict], end: pd.Timestamp, back_days: int, slack: int = 45) -> dict | None:
     """The report whose period ended `back_days` before `end`, give or take `slack`."""
-    best = min(rows, key=lambda r: abs((end - r["reportperiod"]).days - back_days), default=None)
-    return best if best and abs((end - best["reportperiod"]).days - back_days) <= slack else None
+    want, day = end - pd.Timedelta(days=back_days), operator.itemgetter("reportperiod")
+    i = bisect.bisect_left(rows, want, key=day)                 # rows run in order of period, one each (reports())
+    best = min(rows[max(i - 1, 0):i + 1], key=lambda r: abs((day(r) - want).days), default=None)
+    return best if best and abs((day(best) - want).days) <= slack else None
+
+
+def reports(f: pd.DataFrame) -> dict[str, list[dict]]:
+    """A company's accounts as plain records by kind (ARQ, ART, ARY), in order of period, the last filed for each. The numbers leave
+    pandas in one block: DataFrame.to_dict fetches them cell by cell, which was half of this script's time."""
+    kinds = [d.kind == "f" for d in f.dtypes]
+    num, text = f.columns[kinds].tolist(), f.columns[[not k for k in kinds]].tolist()
+    names = num + text
+    rows = [dict(zip(names, (*n, *t))) for n, t in zip(f[num].to_numpy().tolist(), zip(*(f[c].tolist() for c in text)))]
+    by: dict[str, dict] = {}
+    for r in sorted(rows, key=operator.itemgetter("reportperiod", "date")):
+        by.setdefault(r["dimension"], {})[r["reportperiod"]] = r
+    return {d: list(x.values()) for d, x in by.items()}
 
 
 def piotroski(a: dict, b: dict) -> list[list]:
@@ -237,7 +254,7 @@ def measure_history(T: list[dict], Q: list[dict], financial: bool, sector: str) 
 
 def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd.DataFrame, spy: pd.Series, history: bool = True) -> dict | None:
     """Everything about one company that needs no other company."""
-    by = {d: g.sort_values(["reportperiod", "date"]).drop_duplicates("reportperiod", keep="last").to_dict("records") for d, g in f.groupby("dimension")}
+    by = reports(f)
     Q, T, Y = by.get("ARQ", []), by.get("ART", []), by.get("ARY", [])
     if not T or len(px) < 2:
         return None
@@ -284,7 +301,9 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
     line = lambda r, keys: [r.get(k) for k in keys]
     KQ = ["revenue", "gp", "opinc", "netinccmn", "epsdil", "ncfo", "capex", "fcf", "sbcomp", "rnd", "sgna", "cashneq", "debt", "equity", "shareswadil", "dps"]
     table = lambda rows: {"end": [f"{r['reportperiod']:%Y-%m-%d}" for r in rows], "label": [r["fiscalperiod"] for r in rows], **{k: [r.get(k) for r in rows] for k in KQ}}
-    month = caps[caps.date >= caps.date.max() - pd.DateOffset(years=10)].groupby(caps.date.dt.to_period("M")).tail(1) if len(caps) else caps
+    month = caps[caps.date >= caps.date.max() - pd.DateOffset(years=10)] if len(caps) else caps
+    of = month.date.to_numpy().astype("datetime64[M]")
+    month = month[np.r_[of[1:] != of[:-1], True]] if len(month) else month            # each month's last day
     hist = {"end": [f"{d:%Y-%m}" for d in month.date], **{k: [v if ok(v) and v > 0 else None for v in month[k]] for k in (["pe", "ps", "pb"] + ([] if financial else ["evebitda"]))}}
     filed = filings(ev)
     results = [d for d, _, c in filed if "22" in c]
@@ -302,7 +321,7 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
             "scores": scores, "uses": uses, "reactions": reactions(results[-12:], p, spy)[-8:],
             "events": [[f"{d:%Y-%m-%d}", [CODES[c] for c in cs], bool(ALARM & set(cs)), form] for d, form, cs in filed][-20:][::-1],
             "alarms": sorted({CODES[c] for d, _, cs in filed for c in cs if c in ALARM and (px.date.iloc[-1] - d).days <= 365}),
-            "px": {"end": [f"{d:%Y-%m-%d}" for d in p.index[-1262:]], "v": [float(v) for v in p.iloc[-1262:]]}}
+            "px": {"end": p.index[-1262:].to_numpy().astype("datetime64[D]").astype(str).tolist(), "v": p.iloc[-1262:].tolist()}}
 
 
 def rank(all_: dict[str, dict], peers: bool = True) -> None:
@@ -324,14 +343,21 @@ def rank(all_: dict[str, dict], peers: bool = True) -> None:
             return None
         share = (np.searchsorted(s, v, "left") + np.searchsorted(s, v, "right")) / 2 / len(s)
         return min(99, max(1, round(100 * (share if up else 1 - share))))      # nobody beats everybody, itself included
-    middle = lambda pool, k: float(pool[k].median()) if pool[k].notna().sum() >= PEERS_MIN - 2 else None
+    middles = {}
+
+    def middle(name, pool, k):
+        if (name, k) not in middles:
+            middles[name, k] = float(pool[k].median()) if pool[k].notna().sum() >= PEERS_MIN - 2 else None
+        return middles[name, k]
+    size, order = np.log10(big.cap.astype(float)).to_numpy(), list(big.index)
+    place = {i: n for n, i in enumerate(order)}
     for k, c in all_.items():
         where = level.get(c["industry"], "sector")
         key = (where, c[where])
         pool = groups.get(key, big)
         c["group"] = {"name": c[where], "level": where, "n": int(len(pool))}
         c["group"]["file"] = re.sub(r"[^a-z0-9]+", "-", f"{where} {c[where]}".lower()).strip("-")
-        c["rank"] = {m: [pct(key, pool, m, c["m"][m], up), pct("all", big, m, c["m"][m], up), middle(pool, m)] for m, (_, _, _, up, _) in METRICS.items()}
+        c["rank"] = {m: [pct(key, pool, m, c["m"][m], up), pct("all", big, m, c["m"][m], up), middle(key, pool, m)] for m, (_, _, _, up, _) in METRICS.items()}
         c["lens"] = {}
         for z in LENSES:
             mine = [c["rank"][m] for m, (lens, _, _, _, banks) in METRICS.items() if lens == z and (banks if c["financial"] else m not in BANKS_ONLY)]
@@ -341,9 +367,13 @@ def rank(all_: dict[str, dict], peers: bool = True) -> None:
             continue
         near = []
         if c["cap"]:              # closest in size: from the industry first, within ten times either way, then from the sector
-            gap = (np.log10(big.cap.astype(float)) - math.log10(c["cap"])).abs().drop(k, errors="ignore").sort_values()
-            same = [i for i in gap.index if all_[i]["industry"] == c["industry"] and gap[i] <= 1][:8]
-            near = same if len(same) >= 4 else same + [i for i in gap.index if all_[i]["sector"] == c["sector"] and i not in same][:8 - len(same)]
+            gap, at_ = np.abs(size - math.log10(c["cap"])), np.arange(len(order))
+            if k in place:
+                gap, at_ = np.delete(gap, place[k]), np.delete(at_, place[k])
+            by = np.argsort(gap)
+            gap, names = gap[by].tolist(), [order[n] for n in at_[by]]
+            same = [i for i, g in zip(names, gap) if g <= 1 and all_[i]["industry"] == c["industry"]][:8]
+            near = same if len(same) >= 4 else same + [i for i in names if all_[i]["sector"] == c["sector"] and i not in same][:8 - len(same)]
         c["peers"] = [{"t": i, "name": all_[i]["name"], "cap": all_[i]["cap"], **{z: all_[i]["x"][z] for z in ("pe", "evebitda", "pb", "evsales")},
                        **{z: all_[i]["m"][z] for z in ("ey", "rev_g", "opm", "roic", "roe")}, "y1": (all_[i]["returns"]["1y"] or [None])[0]} for i in near]
 
@@ -446,46 +476,49 @@ def index_bars(dest: pathlib.Path, write, last: str = "9999") -> None:
     write(dest / "SPY.json", {"d0": str(d.iloc[0])[:10], "d": [0] + d.diff().dt.days.iloc[1:].astype(int).tolist(), "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("close"), "v": p.volume.fillna(0).astype(int).tolist()})
 
 
-def write_bars(dest: pathlib.Path, tickers: set[str], write) -> int:
+def write_bars(dest: pathlib.Path, want: list[str]) -> int:
     """Each company's daily bars for the price charts (stock-data/ohlc/<ticker>.json), every day Sharadar has: open, high, low and
     close as Sharadar gives them (adjusted for splits, not dividends, like most charting sites), volume, and closeunadj, the price
     that traded. Dates go as the first day and then the days from one bar to the next; each price to the cent (a hundredth of a
-    cent under $1, so a split-adjusted 1998 price of $0.12 keeps its moves). Read with pyarrow and cut by ticker with numpy, so 20 million rows never become Python objects."""
+    cent under $1, so a split-adjusted 1998 price of $0.12 keeps its moves), then to five figures like everything else (clean()).
+    Read with pyarrow, cut by ticker with numpy, and each different price turned into text once: there are 20 million rows."""
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
-    n, want = 0, sorted(tickers)
-    for c0 in range(0, len(want), 500):          # 500 companies at a time: the whole table sorted at once peaks near 4 GB
-        t = pq.read_table(DATA / "bars.parquet", filters=[("ticker", "in", want[c0:c0 + 500])])
-        if not len(t):
-            continue
-        t = t.take(pc.sort_indices(t, [("ticker", "ascending"), ("date", "ascending")]))
-        codes = pc.dictionary_encode(t["ticker"]).combine_chunks()
-        idx, names = codes.indices.to_numpy(), codes.dictionary.to_pylist()
-        day = pc.cast(pc.strptime(t["date"], format="%Y-%m-%d", unit="s"), "int64").to_numpy() // 86400
-        col = {k: t[k].to_numpy().astype(np.float64) for k in ("open", "high", "low", "close", "volume", "closeunadj")}
-        del t, codes
-        cuts = np.r_[0, np.flatnonzero(np.diff(idx)) + 1, len(idx)]
-        for a, b in zip(cuts[:-1], cuts[1:]):
-            g = {k: v[a:b] for k, v in col.items()}
-            ok = ~(np.isnan(g["open"]) | np.isnan(g["high"]) | np.isnan(g["low"]) | np.isnan(g["close"]))
-            if not ok.any():
-                continue
-            g, d = {k: v[ok] for k, v in g.items()}, day[a:b][ok]
-            r = lambda k: [None if x != x else x for x in np.where(np.abs(g[k]) >= 1, np.round(g[k], 2), np.round(g[k], 4)).tolist()]
-            write(dest / f"{names[idx[a]]}.json", {"d0": str(np.datetime64(int(d[0]), "D")), "d": [0] + np.diff(d).tolist(),
-                  "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("closeunadj"),
-                  "v": [None if x != x else int(round(x)) for x in g["volume"].tolist()]})
-            n += 1
-    return n
+    t = pq.read_table(DATA / "bars.parquet", filters=[("ticker", "in", want)])
+    if not len(t):
+        return 0
+    t = t.take(pc.sort_indices(t, [("ticker", "ascending"), ("date", "ascending")]))
+    codes = pc.dictionary_encode(t["ticker"]).combine_chunks()
+    idx, names = codes.indices.to_numpy(), codes.dictionary.to_pylist()
+    day = pc.cast(pc.strptime(t["date"], format="%Y-%m-%d", unit="s"), "int64").to_numpy() // 86400
+    col = {k: t[k].to_numpy().astype(np.float64) for k in ("open", "high", "low", "close", "volume", "closeunadj")}
+    del t, codes
+    whole = ~(np.isnan(col["open"]) | np.isnan(col["high"]) | np.isnan(col["low"]) | np.isnan(col["close"]))
+    idx, day, col = idx[whole], day[whole], {k: v[whole] for k, v in col.items()}
+
+    def text(v):
+        code, each = pd.factorize(np.where(np.abs(v) >= 1, np.round(v, 2), np.round(v, 4)))          # -1: missing
+        return np.array([repr(float(f"{x:.5g}")) for x in each.tolist()] + ["null"], object)[code]
+    words = {short: text(col[k]) for short, k in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"), ("u", "closeunadj"))}
+    words["v"] = np.array(["null" if x != x else str(int(round(x))) for x in col["volume"].tolist()], object)
+    cuts = np.r_[0, np.flatnonzero(np.diff(idx)) + 1, len(idx)] if len(idx) else [0]
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        days = ",".join(map(str, [0] + np.diff(day[a:b]).tolist()))
+        (dest / f"{names[idx[a]]}.json").write_text(f'{{"d0":"{np.datetime64(int(day[a]), "D")}","d":[{days}],' + ",".join(f'"{k}":[{",".join(w[a:b])}]' for k, w in words.items()) + "}")
+    return len(cuts) - 1
 
 
 def clean(v):
     """JSON without NaN, and five significant figures: these are for reading."""
+    if type(v) is float:                    # most values are one of these, and there are tens of millions
+        return float(f"{v:.5g}") if math.isfinite(v) else None
+    if v is None or type(v) is str:
+        return v
     if isinstance(v, dict):
         return {k: clean(x) for k, x in v.items()}
     if isinstance(v, (list, tuple)):
         return [clean(x) for x in v]
-    if v is None or isinstance(v, (bool, str)):
+    if isinstance(v, (bool, str)):
         return v
     if isinstance(v, (int, np.integer)):
         return int(v)
@@ -545,14 +578,17 @@ def main() -> None:
     shutil.rmtree(out, ignore_errors=True)
     (out / "g").mkdir(parents=True)
     write = lambda path, v: path.write_text(json.dumps(clean(v), separators=(",", ":"), allow_nan=False))
-    for k, c in all_.items():
-        if not only or k in only:
-            c["read"] = read(c)
-            write(out / f"{k}.json", c)
-    for k, g in group_files(all_).items():
-        write(out / "g" / f"{k}.json", g)
     (out / "ohlc").mkdir()
-    write_bars(out / "ohlc", {k for k in all_ if not only or k in only}, write)      # every day Sharadar has (extract.py bars)
+    want = sorted(k for k in all_ if not only or k in only)
+    with ProcessPoolExecutor(2) as pool:        # every day Sharadar has (extract.py bars), 500 companies at a time: all at once peaks near 4 GB
+        bars = [pool.submit(write_bars, out / "ohlc", want[i:i + 500]) for i in range(0, len(want), 500)]
+        for k in want:
+            all_[k]["read"] = read(all_[k])
+            write(out / f"{k}.json", all_[k])
+        for k, g in group_files(all_).items():
+            write(out / "g" / f"{k}.json", g)
+        for b in bars:
+            b.result()
     index_bars(out / "ohlc", write, now["day"])
     write(out / "ranks.json", rank_table(all_))
     # another class of the same share (GOOG, BRK.A) opens the class that carries the accounts
