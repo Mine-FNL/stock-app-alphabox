@@ -81,5 +81,5 @@ const APP = "Stock App";
   nav.prepend(h("a", {class: "brand", href: "./", "aria-label": APP + " home"}, h("img", {src: "favicon.svg", alt: ""}), APP));
   const stamp = h("span", {class: "asof"}); nav.append(stamp);
   fetch("stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { if (x && x.prices) stamp.textContent = "Prices as of " + day(x.prices); }).catch(() => {});
-  document.querySelector("main").after(h("footer", {class: "site"}, h("b", {}, APP), h("span", {}, `© ${new Date().getFullYear()}`), h("span", {}, "Not investment advice.")));
+  document.querySelector("main").after(h("footer", {class: "site"}, h("b", {}, APP), h("span", {}, `© ${new Date().getFullYear()}`)));
 })();
