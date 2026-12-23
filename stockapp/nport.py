@@ -61,7 +61,8 @@ def listing(index: str) -> list[tuple[str, str, str, str]]:
 
 def issuers() -> set[str]:
     """SEC numbers of the listed companies whose term sheets are worth having: everything but banks, insurers and funds."""
-    t = pd.read_parquet(stockapp.DERIVED / "stock-lookup/tickers.parquet", columns=["table", "isdelisted", "sector", "secfilings"])
+    # from the raw table, not data/derived/: on GitHub Actions the fetch comes before anything is built
+    t = pd.concat(pd.DataFrame(pd.read_csv(f, names=cols, dtype=str, keep_default_na=False)) for cols, f in stockapp.csv_streams(stockapp.sharadar_parts("tickers")[-1]["files"]))
     t = t[(t.table == "stocks") & (t.isdelisted == "N") & (t.sector != "Financial Services")]
     return set(t.secfilings.dropna().str.extract(r"CIK=0*(\d+)")[0].dropna())
 

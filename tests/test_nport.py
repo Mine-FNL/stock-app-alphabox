@@ -73,3 +73,15 @@ def test_the_pull_takes_the_newest_quarter_and_every_batch_of_sheets():
     s3 = {**none, "sec-nport": {"20260901T0000Z": {"2026q2_nport.zip": 1, "term-sheets.zip": 1, "form-2026q2.gz": 1}, "20261001T0000Z": {"2026q3_nport.zip": 1, "term-sheets.zip": 1}, "20261008T0000Z": {"term-sheets.zip": 1}}}
     assert pick_raw.pick(s3) == {"sec-nport/20260901T0000Z": {"term-sheets.zip"}, "sec-nport/20261001T0000Z": {"2026q3_nport.zip".replace("2026q3", "*"), "term-sheets.zip"}, "sec-nport/20261008T0000Z": {"term-sheets.zip"}}
     assert pick_raw.pick(none) == {}
+
+
+def test_companies_come_from_the_raw_table_before_anything_is_built(monkeypatch, tmp_path):
+    raw = tmp_path / "raw/sharadar/20260101T0000Z"
+    raw.mkdir(parents=True)
+    link = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=000"
+    with zipfile.ZipFile(raw / "tickers.zip", "w") as z:
+        z.writestr("t.csv", "table,ticker,isdelisted,sector,secfilings\n" + "".join(f"{a},{t},{d},{s},{link + n if n else ''}\n" for a, t, d, s, n in [
+            ("stocks", "META", "N", "Communication Services", "1326801"), ("stocks", "JPM", "N", "Financial Services", "19617"), ("stocks", "OLD", "Y", "Energy", "5"), ("fundamentals", "X", "N", "Energy", "6"), ("stocks", "NA", "N", "Energy", "")]))
+    monkeypatch.setattr(nport.stockapp, "RAW", tmp_path / "raw")
+    monkeypatch.setattr(nport.stockapp, "DERIVED", tmp_path / "nothing")
+    assert nport.issuers() == {"1326801"}
