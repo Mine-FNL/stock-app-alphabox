@@ -36,3 +36,5 @@ EOF
 cd "$STAGE"
 WRANGLER_HIDE_BANNER=true npx --yes wrangler@4 deploy --message "$(git -C "$ROOT" log -1 --format='%h %s')"
 echo "$N files deployed"
+# what the site now serves, for the deploy a push starts (.github/workflows/deploy.yml)
+"$PY" "$ROOT/scripts/live_data.py" record "$STAGE/site" || echo "warning: the list of data files was not stored; the next push may fail to deploy until a deploy stores it" >&2
