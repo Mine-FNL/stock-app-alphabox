@@ -17,6 +17,7 @@ for f in $(git -C "$ROOT" ls-files web); do git -C "$ROOT" show "HEAD:$f" > "$ST
 [[ -s "$STAGE/site/index.html" ]] || { echo "no web/index.html at HEAD: commit the pages first"; exit 1; }
 cp -R "$DATA/stock-lookup/site" "$STAGE/site/stock-data"
 cp -R "$DATA/risk-page/site" "$STAGE/site/risk-data"
+[[ -s "$DATA/status/status.json" ]] && cp "$DATA/status/status.json" "$STAGE/site/"     # the Data page
 N=$(find "$STAGE/site" -type f | wc -l | tr -d ' ')
 (( N > 8000 )) || { echo "only $N files: a partial build is never deployed"; exit 1; }
 (( N <= 20000 )) || { echo "$N files: over the free plan's 20,000"; exit 1; }

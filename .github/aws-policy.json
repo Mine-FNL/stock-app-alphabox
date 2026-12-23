@@ -1,0 +1,36 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListTheAppsRawFolders",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::trading-data-264663828013",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "raw/",
+            "raw/sharadar/*",
+            "raw/yahoo-risk-funds/*",
+            "raw/french-factors/*",
+            "stock-app/status/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ReadAndAddTheAppsRawFiles",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::trading-data-264663828013/raw/sharadar/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/yahoo-risk-funds/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/french-factors/*",
+        "arn:aws:s3:::trading-data-264663828013/stock-app/status/*"
+      ]
+    }
+  ]
+}

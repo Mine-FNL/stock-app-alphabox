@@ -1,0 +1,109 @@
+"""The Data page's numbers (web/data.html): is each source fresh, what does the site show now, and did the refresh runs work?
+
+    python scripts/build_status.py        # writes data/derived/status/status.json; make data runs it last
+
+Reads only what is already here: the raw folders (after `make pull` they hold every fetch anyone stored on S3, from this repo,
+the trading project or GitHub Actions, so a folder's name is the day it was fetched), the two built data sets, and the run log
+data/status/runs.jsonl (scripts/runs.sh keeps it on S3). Standard library only.
+"""
+import datetime as dt
+import json
+import os
+import pathlib
+import re
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import stockapp  # noqa: E402
+
+NOW = dt.datetime.now(dt.timezone.utc)
+DAYS = 120                      # how far back the day-by-day grid goes
+TABLES = ("tickers", "sf1", "sep", "daily", "events")
+# id, name, what it holds, how often it is meant to arrive, the most days it may go without a fetch before it shows late
+SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events for every US company (paid)", "monthly", 40),
+           ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
+           ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9)]
+RUNS = stockapp.DATA / "status" / "runs.jsonl"
+
+
+def when(name: str) -> dt.datetime | None:
+    m = re.fullmatch(r"(\d{8})T(\d{4})Z", name)
+    return dt.datetime.strptime("".join(m.groups()), "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc) if m else None
+
+
+def whole_market_tables(folder: pathlib.Path) -> list[str]:
+    """The Sharadar tables a snapshot holds for the whole market: <table>.zip, or the pages of a fetch whose requests.json gives
+    "names" as a count. The trading project's S&P 500-only snapshots list their names, so they don't count."""
+    got = [t for t in TABLES if (folder / f"{t}.zip").is_file()]
+    req = folder / "requests.json"
+    if req.is_file():
+        try:
+            r = json.loads(req.read_text())
+        except ValueError:
+            r = {}
+        if isinstance(r.get("names"), int):
+            got += [t for t in TABLES if t not in got and any(re.fullmatch(rf"{t}-\d+-p\d+\.csv", f.get("file", "")) for f in r.get("files", []))]
+    return got
+
+
+def fetches(source: str) -> list[dict]:
+    out = []
+    for f in sorted((stockapp.RAW / source).glob("*/")):
+        t = when(f.name)
+        if not t:
+            continue
+        files = [p for p in f.iterdir() if p.is_file() and p.name not in ("manifest.json", "fetch-log.jsonl", "requests.json")]
+        if source == "sharadar":
+            tables = whole_market_tables(f)
+            if not tables:
+                continue
+        else:
+            tables = None
+            if not files:
+                continue
+        out.append({"folder": f.name, "at": t.isoformat(), "files": len(files), "bytes": sum(p.stat().st_size for p in files),
+                    **({"tables": tables} if tables is not None else {})})
+    return out
+
+
+def site(path: pathlib.Path) -> dict:
+    p = stockapp.DERIVED / path / "site" / "index.json"
+    return json.loads(p.read_text()) if p.is_file() else {}
+
+
+def main() -> None:
+    sources = []
+    for sid, name, what, every, limit in SOURCES:
+        f = fetches(sid)
+        last = dt.datetime.fromisoformat(f[-1]["at"]) if f else None
+        age = (NOW - last).total_seconds() / 86400 if last else None
+        row = {"id": sid, "name": name, "what": what, "every": every, "limit_days": limit, "fetches": f,
+               "status": "missing" if last is None else "late" if age > limit else "fresh", "age_days": age}
+        if sid == "sharadar":       # each table can come from a different snapshot: say which one the build used
+            row["tables"] = {t: next((x["folder"] for x in reversed(f) if t in x["tables"]), None) for t in TABLES}
+            if any(v is None for v in row["tables"].values()):
+                row["status"] = "missing"
+        sources.append(row)
+    stock, risk = site(pathlib.Path("stock-lookup")), site(pathlib.Path("risk-page"))
+    runs = [json.loads(x) for x in RUNS.read_text().splitlines() if x.strip()] if RUNS.is_file() else []
+    gh = os.environ.get("GITHUB_RUN_ID")
+    out = {"built": NOW.isoformat(timespec="seconds"), "days": DAYS,
+           "by": f"GitHub Actions run {os.environ.get('GITHUB_RUN_NUMBER', '')}".strip() if gh else "by hand",
+           "run_url": f"{os.environ.get('GITHUB_SERVER_URL')}/{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{gh}" if gh else None,
+           "sources": sources,
+           "site": {"companies": len(stock.get("list", [])), "prices": stock.get("prices"), "filings": stock.get("filings"),
+                    "assets": len(risk.get("assets", [])), "risk_prices": risk.get("prices"), "factors_to": risk.get("factors_to"),
+                    "left_out": risk.get("dropped")},
+           "runs": runs[-200:]}
+    bad = [s["name"] for s in sources if s["status"] != "fresh"]
+    last_run = runs[-1] if runs else None
+    out["health"] = "fail" if any(s["status"] == "missing" for s in sources) or (last_run and last_run.get("result") != "ok") else \
+                    "late" if bad else "ok"
+    dest = stockapp.DERIVED / "status"
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "status.json").write_text(json.dumps(out, separators=(",", ":")))
+    print(f"status: {out['health']}" + (f" ({', '.join(bad)} not fresh)" if bad else "") + f"; {len(runs)} runs on record")
+
+
+if __name__ == "__main__":
+    main()

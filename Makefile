@@ -25,6 +25,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_risk_data.py
+	$(PY) scripts/build_status.py
 
 serve:            ## run it locally on http://localhost:8800/
 	scripts/serve.sh
@@ -35,6 +36,7 @@ test:
 
 cloudflare:       ## pages and both data sets to Cloudflare, the website
 	scripts/deploy_cloudflare.sh
+	scripts/runs.sh add ok "deployed by hand"
 
 redirect:         ## make the old server address (<server>/stocks/) send visitors to the Cloudflare site
 	scripts/redirect.sh

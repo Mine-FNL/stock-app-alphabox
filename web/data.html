@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Data</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.grid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 12px;align-items:center;margin:12px 0}.grid .nm{font-size:14px}
+.cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(3px,1fr);gap:2px;height:22px}.cells i{border-radius:2px;background:var(--line)}
+.cells i.y{background:var(--good)}.cells i.n{background:var(--bad)}.cells i.t{outline:1.5px solid var(--fg);outline-offset:1px}
+.mon{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(3px,1fr);gap:2px;font-size:12px;color:var(--muted);height:16px}.mon span{white-space:nowrap;overflow:visible}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:12px;border:1px solid currentColor}.ok{color:var(--good)}.bad{color:var(--bad)}.late{color:var(--s2)}
+.key i.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media (max-width:620px){.grid{grid-template-columns:96px minmax(0,1fr)}}
+</style>
+</head>
+<body><main>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Lookup</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav></div>
+<div id="page"><p class="muted">Loading…</p></div>
+</main><div id="tip" hidden></div>
+<script src="ui.js"></script>
+<script>
+"use strict";
+const ago = t => { const h = (Date.now() - new Date(t)) / 36e5; const n = h < 48 ? Math.round(h) : Math.round(h / 24), u = h < 48 ? "hour" : "day"; return h < 1 ? "under an hour ago" : `${n} ${u}${n === 1 ? "" : "s"} ago`; };
+const ymd = d => d.toISOString().slice(0, 10), fmtDay = t => day(String(t).slice(0, 10));
+const STATUS = {fresh: ["Fresh", "ok"], late: ["Late", "late"], missing: ["Missing", "bad"]};
+const HEALTH = {ok: ["Everything is fresh", "ok"], late: ["Something is late", "late"], fail: ["Something is wrong", "bad"]};
+const badge = ([t, c]) => h("span", {class: "badge " + c}, t);
+const gb = b => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(1) + " MB";
+
+function grid(S) {
+  const days = [...Array(S.days)].map((_, i) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - (S.days - 1 - i)); return ymd(d); });
+  const today = days[days.length - 1];
+  const rows = S.sources.map(s => { const got = {}; s.fetches.forEach(f => { const k = f.at.slice(0, 10); (got[k] = got[k] || []).push(f); }); return [s.name, d => got[d] ? ["y", `${s.name}, ${fmtDay(d)}: fetched (${got[d].map(f => f.folder).join(", ")})`] : ["", `${s.name}, ${fmtDay(d)}: no fetch`]]; });
+  const byDay = {}; S.runs.forEach(r => { const k = r.at.slice(0, 10); (byDay[k] = byDay[k] || []).push(r); });
+  rows.push(["Refresh runs", d => { const r = byDay[d]; if (!r) return ["", `${fmtDay(d)}: no run`]; const bad = r.filter(x => x.result !== "ok"); return [bad.length ? "n" : "y", `${fmtDay(d)}: ${r.length} run${r.length > 1 ? "s" : ""}, ${bad.length ? bad.length + " failed" : "all worked"}`]; }]);
+  const mon = h("div", {class: "mon", "aria-hidden": "true"}, days.map(d => h("span", {}, d.slice(8) === "01" ? MON[d.slice(5, 7) - 1] : "")));
+  return h("div", {class: "grid", role: "table", "aria-label": "What arrived each day"},
+    h("span"), mon,
+    rows.flatMap(([name, f]) => [h("span", {class: "nm", role: "rowheader"}, name),
+      h("div", {class: "cells", role: "row"}, days.map(d => { const [c, t] = f(d); return h("i", {class: (c + (d === today ? " t" : "")).trim(), title: t, role: "cell", "aria-label": t}); }))]));
+}
+
+function render(S) {
+  const site = S.site, last = S.runs[S.runs.length - 1];
+  const tiles = [tile(site.prices ? fmtDay(site.prices) : "–", "company prices up to"), tile(site.filings ? fmtDay(site.filings) : "–", "filings up to"),
+                 tile(site.factors_to ? fmtDay(site.factors_to) : "–", "risk factors up to"), tile(ago(S.built), "this page built"),
+                 tile(last ? (last.result === "ok" ? "Worked" : "Failed") : "–", last ? "last refresh, " + ago(last.at) : "no refresh run yet")];
+  const late = S.sources.filter(s => s.status !== "fresh");
+  $("page").replaceChildren(
+    h("h1", {}, "Data"),
+    h("p", {class: "muted"}, "Where the figures on these pages come from, whether each source is up to date, and whether the automatic refresh is working. Every fetch is kept in a shared store (S3), so this counts fetches from the refresh job and from by hand alike."),
+    h("p", {}, badge(HEALTH[S.health] || HEALTH.fail), " ", late.length ? h("span", {class: "muted"}, late.map(s => `${s.name} is ${STATUS[s.status][0].toLowerCase()}`).join("; ")) : ""),
+    h("div", {class: "tiles"}, tiles),
+    h("h2", {}, "What arrived each day"),
+    h("p", {class: "muted"}, `The last ${S.days} days, today outlined on the right. Hover a square for the day.`),
+    h("div", {class: "key"}, h("span", {}, h("i", {class: "dot", style: "background:var(--good)"}), "fetched, or a refresh that worked"), h("span", {}, h("i", {class: "dot", style: "background:var(--bad)"}), "a refresh that failed"), h("span", {}, h("i", {class: "dot", style: "background:var(--line)"}), "nothing")),
+    grid(S),
+    how("Sharadar is meant to arrive monthly (the refresh job fetches it on the 2nd), Yahoo and French weekly (Mondays). A source shows late when its newest fetch is older than its limit in the table below.", "A square means something was stored that day, not that its figures changed. French's factors are published monthly, so a weekly fetch often brings nothing new."),
+    h("h2", {}, "Sources"),
+    table(["Source", "Status", "Newest fetch", "Arrives", "Late after", "Fetches kept", "Size"].map((x, i) => i ? x : Object.assign(h("span", {}, x), {})),
+      S.sources.map(s => { const f = s.fetches[s.fetches.length - 1]; return [h("td", {class: "w"}, h("b", {}, s.name), h("div", {class: "muted small"}, s.what)), badge(STATUS[s.status]),
+        f ? `${fmtDay(f.at)} (${ago(f.at)})` : "–", s.every, s.limit_days + " days", s.fetches.length, gb(s.fetches.reduce((a, x) => a + x.bytes, 0))]; })),
+    S.sources.find(s => s.tables) && h("p", {class: "muted small"}, "Sharadar tables used in this build: " + Object.entries(S.sources.find(s => s.tables).tables).map(([t, f]) => `${t.toUpperCase()} ${f ? fmtDay(f.slice(0, 4) + "-" + f.slice(4, 6) + "-" + f.slice(6, 8)) : "missing"}`).join(" · ")),
+    h("h2", {}, "On the site now"),
+    table(["", "Count", "Up to"], [["Companies on Lookup and Rankings", site.companies.toLocaleString("en-US"), site.prices ? "prices " + fmtDay(site.prices) + ", filings " + fmtDay(site.filings) : "–"],
+      ["Stocks, funds and coins on Portfolio risk", site.assets.toLocaleString("en-US"), site.risk_prices ? "prices " + fmtDay(site.risk_prices) + ", factors " + fmtDay(site.factors_to) : "–"],
+      ["Left out of Portfolio risk (too little or stale history)", has(site.left_out) ? site.left_out.toLocaleString("en-US") : "–", ""]]),
+    h("h2", {}, "Refresh runs"),
+    h("p", {class: "muted"}, ["Each run pulls the store, fetches, rebuilds and redeploys this site. A failed run leaves the site as it was. This page was built ", S.run_url ? h("a", {href: S.run_url}, S.by) : S.by, "."]),
+    S.runs.length > 0 && table(["When", "Result", "Started by", "Sharadar", "Details"], S.runs.slice().reverse().slice(0, 30).map(r => [fmtDay(r.at) + " " + r.at.slice(11, 16) + " UTC",
+      h("span", {class: r.result === "ok" ? "ok" : "bad"}, r.result === "ok" ? "Worked" : "Failed"), r.how === "schedule" ? "schedule" : r.how === "workflow_dispatch" ? "by hand on GitHub" : r.how, r.sharadar ? "yes" : "no",
+      h("td", {class: "w"}, r.url ? h("a", {href: r.url}, r.why || "the run") : (r.why || ""))])),
+    !S.runs.length && h("p", {class: "muted"}, "No refresh runs on record yet."));
+}
+
+fetch("status.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(render)
+  .catch(() => $("page").replaceChildren(h("h1", {}, "Data"), h("p", {class: "note"}, "No data status has been built yet. Run make data, then deploy.")));
+</script>
+</body>
+</html>

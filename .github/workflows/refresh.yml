@@ -1,0 +1,124 @@
+# Refresh the stock app's data and redeploy it to Cloudflare, the same steps as on the Mac:
+#   pull the raw data from S3 -> fetch (ingest, then push to S3) -> test -> build -> deploy to Cloudflare -> record the run
+# Each run's result goes in the shared run log (scripts/runs.sh), which the site's Data page (data.html) shows.
+#
+# When:
+#   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy
+#   the 2nd of each month    the same plus a new Sharadar snapshot (paid; prices and filings for every company)
+#   by hand                  Actions > Refresh data > Run workflow, choosing whether to fetch Sharadar
+#
+# Repository secrets it needs (GitHub: Settings > Secrets and variables > Actions > New repository secret, or `gh secret set NAME`):
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+#       AWS console > IAM > Users > Create user (e.g. stock-app-refresh), no console access; Add permissions > Create inline policy >
+#       JSON: paste .github/aws-policy.json (list, read and add only the app's raw folders and its run log; no delete).
+#       Then Security credentials > Create access key > "Application running outside AWS".
+#   CLOUDFLARE_API_TOKEN
+#       Cloudflare dashboard > My Profile > API Tokens > Create Token > template "Edit Cloudflare Workers", this account only.
+#   CLOUDFLARE_ACCOUNT_ID
+#       Workers & Pages overview, right-hand side (or `npx wrangler whoami`). Not secret, kept with the others for one place.
+#   NASDAQ_DATA_LINK_API_KEY
+#       the Sharadar key; only the runs that fetch Sharadar use it
+name: Refresh data
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+    - cron: "0 8 2 * *"
+  workflow_dispatch:
+    inputs:
+      sharadar:
+        description: "Also fetch a new Sharadar snapshot (paid key; slow)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SHARADAR: ${{ github.event.schedule == '0 8 2 * *' || inputs.sharadar == true }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      # Keep data/raw between runs, so each pull only downloads what is new on S3 (the whole set is several GB).
+      - name: Restore the raw data from the last run
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Pull the raw data and the run log from S3
+        run: |
+          scripts/sync_s3.sh pull
+          scripts/runs.sh pull
+
+      - name: Ingest the free sources (Yahoo, French), store them on S3
+        run: make ingest-free
+
+      - name: Ingest Sharadar, store it on S3
+        if: env.SHARADAR == 'true'
+        env:
+          NASDAQ_DATA_LINK_API_KEY: ${{ secrets.NASDAQ_DATA_LINK_API_KEY }}
+        run: |
+          .venv/bin/python scripts/fetch.py sharadar
+          scripts/sync_s3.sh push
+
+      - name: Save the raw data for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+
+      - name: Test
+        run: make test
+
+      - name: Build (the pages' data, then the Data page's status)
+        run: |
+          make data
+          echo "Memory and disk after the build:"; free -h; df -h .
+
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/deploy_cloudflare.sh
+
+      # One line per run in the shared log, worked or not; the Data page shows it from the next build on
+      - name: Record the run
+        if: success()
+        run: scripts/runs.sh add ok
+
+      - name: Record the failure
+        if: failure()
+        run: scripts/runs.sh add failed "the run stopped; open it for the step" || true
