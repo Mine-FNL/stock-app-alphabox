@@ -1,4 +1,4 @@
-// The search box and what both Research pages share: the home (index.html) and a company's sheet (company.html).
+// The search box and what the Market Overview (the home, index.html) and Research (a company's sheet, company.html) share.
 // Needs ui.js. A page calls start(route) once its own code is in: it loads the list of companies, then routes on every change of address.
 "use strict";
 const DATA = "stock-data/";

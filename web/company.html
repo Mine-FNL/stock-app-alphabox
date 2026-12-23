@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Lookup · AlphaBox</title>
+<title>Research · AlphaBox</title>
 <meta name="description" content="Look up any US-listed company: its valuation, accounts, factor scores, debt, price and peers.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<style>th button.sort{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}.chips .saved{display:inline-flex;align-items:center;gap:2px}@media(max-width:700px){#who .wide{display:none}}table.cmp td.best{font-weight:700}table.cmp tr.group th{padding-top:16px;font-size:13px;color:var(--muted);text-align:left}table.cmp td:first-child,table.cmp thead th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:120px;max-width:170px}table.cmp td:not(:first-child){white-space:nowrap}@media(max-width:560px){table.cmp td:first-child{white-space:normal;width:112px;min-width:112px;max-width:112px;font-size:13px}}.chips .saved .x{font:inherit;font-size:13px;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 6px}</style>
+<style>th button.sort{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}.chips .saved{display:inline-flex;align-items:center;gap:2px}@media(max-width:700px){#acts{display:none}}table.cmp td.best{font-weight:700}table.cmp tr.group th{padding-top:16px;font-size:13px;color:var(--muted);text-align:left}table.cmp td:first-child,table.cmp thead th:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:120px;max-width:170px}table.cmp td:not(:first-child){white-space:nowrap}@media(max-width:560px){table.cmp td:first-child{white-space:normal;width:112px;min-width:112px;max-width:112px;font-size:13px}}.chips .saved .x{font:inherit;font-size:13px;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 6px}</style>
 </head>
 <body><main>
-<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Research</a><a href="company.html" aria-current="page">Lookup</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav><div class="row"><div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div><div id="who"></div><button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button></div><nav id="tabs" aria-label="Screens" hidden></nav></div>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html" aria-current="page">Research</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav><div class="row"><div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div><div id="who"></div><div id="acts" class="acts noprint"></div><button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button></div><nav id="tabs" aria-label="Screens" hidden></nav></div>
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
@@ -290,26 +290,27 @@ function full() {
   return [...facts(), h("div", {class: "two"}, h("div", {}, h("p", {class: "noprint"}, h("button", {class: "icon", style: "padding:0 14px", type: "button", onclick: () => print()}, "Print or save as PDF")), h("div", {class: "box noprint"}, h("h3", {}, "Contents"), h("ol", {style: "margin:6px 0;padding-left:22px"}, part.map(([n, id]) => h("li", {}, h("a", {href: "#", onclick: e => { e.preventDefault(); $(id).scrollIntoView({block: "start"}); }}, n)))))), keyData()), ...part.map(([, id, body]) => h("section", {id, style: "scroll-margin-top:110px"}, body.filter(Boolean)))];
 }
 function bar() {
-  const y = C.returns["1y"]; $("who").replaceChildren(h("b", {}, C.t), ` $${num(C.close)} `, y && h("span", {class: "nm " + tone(y[0])}, sgn(y[0], 0)), y && h("span", {class: "nm muted small"}, " 1 yr"), h("span", {class: "nm muted small"}, "  " + C.name), h("span", {class: "wide"}, " ", RESEARCH.star(C.t), " ", RESEARCH.compareLink(C)));
+  const y = C.returns["1y"]; $("who").replaceChildren(h("b", {}, C.t), ` $${num(C.close)} `, y && h("span", {class: "nm " + tone(y[0])}, sgn(y[0], 0)), y && h("span", {class: "nm muted small"}, " 1 yr"), h("span", {class: "nm muted small"}, "  " + C.name));
+  $("acts").replaceChildren(RESEARCH.star(C.t), RESEARCH.compareLink(C));
   const T = $("tabs"); T.hidden = false; T.replaceChildren(...TABS.map(([id, code, name]) => h("a", {href: to(id), "aria-current": id === AT.tab ? "page" : null}, name, h("span", {class: "code"}, code)))); const on = T.querySelector("[aria-current]"); if (on) T.scrollLeft = on.offsetLeft - T.offsetLeft - 60;
 }
 function show(stay) { tipOff(); bar(); document.title = `${C.t}: ${TABS.find(z => z[0] === AT.tab)[2]}` + " · " + APP; $("page").replaceChildren(...[AT.from && h("p", {class: "note"}, `${AT.from} is another class of the same company's shares. This is ${C.t}, which carries its accounts; the price shown is ${C.t}'s.`), ...SCREENS[AT.tab]()].filter(Boolean)); if (!stay) scrollTo(0, 0); }
 async function open_(raw, tab = "des", sub = "") {
   const t = raw.toUpperCase(), real = IX.alias[t] || t, mine = ++seq, P = $("page"); tipOff();
   if (!TABS.some(z => z[0] === tab)) { tab = "des"; sub = ""; }
-  if (!row(real)) { C = null; $("who").replaceChildren(); $("tabs").hidden = true; document.title = "Research" + " · " + APP; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "Covers US-listed companies with accounts on file. Funds, preferreds and delisted companies aren't included.")); return; }
+  if (!row(real)) { C = null; $("who").replaceChildren(); $("acts").replaceChildren(); $("tabs").hidden = true; document.title = "Research" + " · " + APP; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "Covers US-listed companies with accounts on file. Funds, preferreds and delisted companies aren't included.")); return; }
   if (!C || C.t !== real) {
     P.style.opacity = .5;
     try { const r = await fetch(DATA + encodeURIComponent(real) + ".json"); if (!r.ok) throw new Error(r.status); const c = await r.json(); if (mine !== seq) return; C = c; }
-    catch { if (mine === seq) { C = null; P.style.opacity = 1; $("who").replaceChildren(); $("tabs").hidden = true; P.replaceChildren(h("h1", {}, `Couldn't load ${t}`), h("p", {}, "Check your connection, then try again."), h("button", {class: "icon", style: "padding:0 14px", onclick: () => open_(raw, tab, sub)}, "Try again")); } return; }
+    catch { if (mine === seq) { C = null; P.style.opacity = 1; $("who").replaceChildren(); $("acts").replaceChildren(); $("tabs").hidden = true; P.replaceChildren(h("h1", {}, `Couldn't load ${t}`), h("p", {}, "Check your connection, then try again."), h("button", {class: "icon", style: "padding:0 14px", onclick: () => open_(raw, tab, sub)}, "Try again")); } return; }
     P.style.opacity = 1; try { localStorage.setItem(key, JSON.stringify([real, ...recent().filter(x => x !== real)].slice(0, 8))); } catch {}
   }
   AT = {tab, sub, from: real !== t ? t : null}; show();
 }
 function landing() {      // company.html with no company: how to find one
-  C = null; seq++; document.title = "Lookup · " + APP; $("who").replaceChildren(); $("tabs").hidden = true;
+  C = null; seq++; document.title = "Research · " + APP; $("who").replaceChildren(); $("acts").replaceChildren(); $("tabs").hidden = true;
   const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"];
-  $("page").replaceChildren(h("h1", {}, "Look up a company"), h("p", {class: "muted"}, "Type a ticker or a company's name in the box above, or pick one here. The market, screens and your watchlist are on ", h("a", {href: "./"}, "Research"), "."),
+  $("page").replaceChildren(h("h1", {}, "Look up a company"), h("p", {class: "muted"}, "Type a ticker or a company's name in the box above, or pick one here. The market, screens and your watchlist are on ", h("a", {href: "./"}, "Market Overview"), "."),
     h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))),
     h("h2", {}, "Company screens"), h("p", {class: "muted small"}, "Type a ticker, then one of these codes, to open a screen."), codes()); scrollTo(0, 0);
 }

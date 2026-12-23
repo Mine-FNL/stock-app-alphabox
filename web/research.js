@@ -1,4 +1,4 @@
-// The Research home and its tools: the market at a glance, a screener over every company, a watchlist with notes, companies side by side,
+// The Market Overview (the home) and its tools: the market at a glance, a screener over every company, a watchlist with notes, companies side by side,
 // and the market's filings worth a look. The home (index.html) shows them; company.html uses star(), note() and compareLink(). Needs ui.js and find.js.
 // Reads stock-data/ranks.json (every company's measures) and stock-data/performance.json (scripts/build_performance.py), which may be missing.
 "use strict";
@@ -17,8 +17,8 @@ const RESEARCH = (() => {
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
   const watch = () => read(WK) || [], notes = () => read(NK) || {}, saved = () => read(SK) || [];
   function star(t) {
-    const b = h("button", {class: "icon", type: "button", style: "padding:0 12px", onclick: () => { const w = watch(), on = !w.includes(t); write(WK, on ? [t, ...w] : w.filter(x => x !== t)); paint(); }});
-    const paint = () => { const on = watch().includes(t); b.textContent = on ? "★ On your watchlist" : "☆ Add to watchlist"; b.setAttribute("aria-pressed", String(on)); };
+    const b = h("button", {class: "act", type: "button", onclick: () => { const w = watch(), on = !w.includes(t); write(WK, on ? [t, ...w] : w.filter(x => x !== t)); paint(); }});
+    const paint = () => { const on = watch().includes(t); b.replaceChildren(h("span", {"aria-hidden": "true"}, on ? "★" : "☆"), on ? "On your watchlist" : "Add to watchlist"); b.setAttribute("aria-pressed", String(on)); };
     paint(); return b;
   }
   function note(t) {
@@ -127,7 +127,7 @@ const RESEARCH = (() => {
       h("h2", {}, "Screens"), h("div", {class: "chips"}, PRESETS.map(([n, p]) => h("a", {href: "#:screen?" + p}, n)), saved().map(([n, p]) => h("a", {href: "#:screen?" + p}, "★ " + n)), h("a", {href: "#:screen?c=2e9&o=cap"}, "Build your own →"), h("a", {href: "#:compare"}, "Compare companies →")),
       ...filed(), h("h2", {}, "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
     fill(); Promise.allSettled([loadRK(), loadPF()]).then(() => { if (!C && !location.hash.startsWith("#:")) fill(); });
-    return [h("h1", {}, "Research"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), top, rest];
+    return [h("h1", {}, "Market Overview"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), top, rest];
   }
 
 
@@ -137,7 +137,7 @@ const RESEARCH = (() => {
   const real = t => { const u = t.trim().toUpperCase(), a = IX.alias[u] || u; if (row(a)) return a; const hit = tickers(u)[0]; return hit && f(hit[0]) === f(u) ? IX.alias[hit[0]] || hit[0] : null; };      // BRK-B finds BRK.B
   const pick = list => [...new Set(list.filter(Boolean).map(real).filter(Boolean))].slice(0, TMAX);
   const compareTo = (ts, y) => HOME + "#:compare?t=" + ts.map(encodeURIComponent).join(",") + (y && y !== "1y" ? "&y=" + y : "");
-  function compareLink(c) { const ts = [c.t, ...(c.peers || []).map(p => p.t)].filter(row).slice(0, 4); return h("a", {class: "icon", href: compareTo(ts), style: "padding:0 12px;display:inline-flex;align-items:center;text-decoration:none;color:inherit"}, "Compare"); }
+  function compareLink(c) { const ts = [c.t, ...(c.peers || []).map(p => p.t)].filter(row).slice(0, 4); return h("a", {class: "act", href: compareTo(ts), title: `${ts.join(", ")} side by side`}, h("span", {"aria-hidden": "true"}, "⇄"), "Compare"); }
   function compare(q) {
     const p = new URLSearchParams(q), out = h("div", {}); let T = pick((p.get("t") || "").split(",")), y = ["1y", "3y", "5y"].includes(p.get("y")) ? p.get("y") : "1y";
     document.title = "Compare companies · " + APP;

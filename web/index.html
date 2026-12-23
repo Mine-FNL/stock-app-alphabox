@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Research · AlphaBox</title>
+<title>Market Overview · AlphaBox</title>
 <meta name="description" content="Research US-listed companies: the market at a glance, a screener over every company, your watchlist, companies side by side, and the filings worth a look.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -11,7 +11,7 @@
 <script>if (location.hash.length > 1 && !location.hash.startsWith("#:")) location.replace("company.html" + location.hash);      // a company's old address (./#AAPL) now lives on company.html</script>
 </head>
 <body><main>
-<div class="bar0"><nav class="app" aria-label="Pages"><a href="./" aria-current="page">Research</a><a href="company.html">Lookup</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav><div class="row"><div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div><div id="who"></div><button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button></div></div>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./" aria-current="page">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav><div class="row"><div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div><div id="who"></div><button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button></div></div>
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
@@ -19,11 +19,11 @@
 <script src="research.js"></script>
 <script>
 "use strict";
-// The Research home: the market, the watchlist, screens and filings; with #:screen?… the screener, with #:compare?… companies side by side.
+// The Market Overview, the home: the market, the watchlist, screens and filings; with #:screen?… the screener, with #:compare?… companies side by side.
 // A company's own sheet is company.html.
 function route() {
   if (location.hash.length > 1 && !location.hash.startsWith("#:")) return location.replace("company.html" + location.hash);
-  tipOff(); document.title = "Research · " + APP;
+  tipOff(); document.title = "Market Overview · " + APP;
   $("page").replaceChildren(...((location.hash.startsWith("#:") && RESEARCH.route(location.hash)) || RESEARCH.home())); scrollTo(0, 0);
 }
 start(route);
