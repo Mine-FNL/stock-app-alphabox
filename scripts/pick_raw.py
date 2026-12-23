@@ -10,7 +10,7 @@ or the pages of a fetch whose requests.json gives "names" as a count), then ever
 (requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies) and French, the newest folder;
 for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
 every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading, each quarter's data set and every recent.zip
-(stockapp/form4.py). Each Sharadar folder's
+(stockapp/form4.py); for FINRA's short selling, every fetch (stockapp/finra.py). Each Sharadar folder's
 requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
 GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
 """
@@ -24,7 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k", "sec-form4")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k", "sec-form4", "finra-short")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -92,6 +92,8 @@ def pick(s3: dict) -> dict[str, set[str]]:
                 want.setdefault(f"sec-form4/{f}", set()).add(x)
     for x, f in newest.items():
         want.setdefault(f"sec-form4/{f}", set()).add(x)
+    for f in s3["finra-short"]:                          # short selling: each fetch holds only dates not stored before
+        want[f"finra-short/{f}"] = {"*"}
     for k in want:                                       # the small files that say what a folder is
         if k.startswith("sharadar/"):
             want[k] |= {"manifest.json", "requests.json"}

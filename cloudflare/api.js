@@ -81,6 +81,11 @@ const SECTIONS = {
     return {ticker: c.t, last_12_months: {dollars_bought: I.y.bought, dollars_sold: I.y.sold, buyers: I.y.buyers, sellers: I.y.sellers, share_of_selling_under_10b5_1_plan: I.y.planned},
       last_cluster_buy: I.cluster, monthly: I.months.end.map((month, i) => ({month, dollars_bought: I.months.bought[i], dollars_sold: I.months.sold[i]})),
       trades: I.rows.map(([date, who, role, code, shares, price, dollars, held_after, under_plan, url]) => ({date, who, role, trade: {P: "buy", S: "sell"}[code] || code, shares, price, dollars, held_after, under_plan, url}))}; },
+  // short selling from FINRA (scripts/build_short.py): short interest twice a month, and short sales' share of trading on the venues reporting to FINRA
+  short: (ix, c) => { const Q = c.short; if (!Q) return {ticker: c.t, short: null}; const V = Q.vol;
+    return {ticker: c.t, short_interest: Q.date ? {settlement_date: Q.date, shares_short: Q.shares, share_of_shares_outstanding: Q.pct ?? null, days_to_cover: Q.cover ?? null, change_since_previous: Q.chg ?? null, percentile_among_companies: Q.pr ?? null,
+        history: Q.hist.d.map((settlement_date, i) => ({settlement_date, shares_short: Q.hist.v[i]}))} : null,
+      short_volume: V ? {share_short_last_20_days: V.r20, share_short_last_63_days: V.r63, median_day_last_year: V.med, monthly: V.months.end.map((month, i) => ({month, share_short: V.months.r[i]}))} : null}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
 };
@@ -169,7 +174,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
