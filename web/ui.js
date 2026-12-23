@@ -78,6 +78,11 @@ const APP = "AlphaBox";
   const nav = document.querySelector("nav.app"); if (!nav) return;
   nav.prepend(h("a", {class: "brand", href: "./", "aria-label": APP + " home"}, h("img", {src: "favicon.svg", alt: ""}), APP));
   nav.querySelectorAll('a[href="./"]:not(.brand)').forEach(a => { a.textContent = "Market Overview"; });      // the first page, whatever a page's own HTML calls it
+  // the Watchlist tab after Research, on pages whose own HTML doesn't list it; with a watchlist, the count of what's new (watchlist.js)
+  let wl = nav.querySelector('a[href="watchlist.html"]');
+  if (!wl) { wl = h("a", {href: "watchlist.html"}, "Watchlist"); const r = nav.querySelector('a[href="company.html"]'); r ? r.after(wl) : nav.append(wl); }
+  let watched = []; try { watched = JSON.parse(localStorage.getItem("research-watch")) || []; } catch {}
+  if (watched.length && !wl.hasAttribute("aria-current")) document.head.append(h("script", {src: "watchlist.js", onload: () => WATCH.badge(wl)}));
   const stamp = h("span", {class: "asof"}); nav.append(stamp);
   fetch("stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { if (x && x.prices) stamp.textContent = "Prices as of " + day(x.prices); }).catch(() => {});
   document.querySelector("main").after(h("footer", {class: "site"}, h("b", {}, APP), h("span", {}, `© ${new Date().getFullYear()}`)));
