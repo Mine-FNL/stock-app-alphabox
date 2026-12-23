@@ -56,6 +56,10 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 - **A push to main deploys the pages** (`.github/workflows/deploy.yml`) with the data the site serves now: `scripts/live_data.py` downloads
   it from the site and checks each file against the list the last deploy stored on S3, so it never brings back older data. It waits
   while a refresh deploys. Data-building changes show at the next refresh.
+- **Staging**: the Worker `stock-app-staging`, from `deploy_cloudflare.sh --staging` (`make staging`, or a push to the branch
+  `staging`, `.github/workflows/staging.yml`, with the live data). It sets `STAGING`, so the Worker runs on every request and asks
+  for its own `DATA_PASSWORD` everywhere, adds `X-Robots-Tag: noindex`, and `ui.js` shows a Staging label. It skips
+  `live_data.py record`, so it never changes what a push to main deploys.
 - `cloudflare/worker.js` runs first on every request: Basic-auth password on `/data` and `status.json` (Worker secret
   `DATA_PASSWORD`, remembered by a signed 30-day cookie), and the API (`cloudflare/api.js`), which reads the same JSON through
   the assets binding and reuses the browser's risk maths (`risk-math.js`, `risk-run.js`, `brokers.js`).

@@ -64,6 +64,8 @@ once. This file is the playbook those sessions follow, written so any capable LL
    `stock-data/index.json`, `ranks.json`, `risk-data/index.json` and a few company files), so an older build never replaces
    newer data. Check whether a refresh run is in progress (`gh run list --workflow refresh.yml`); it will deploy main's newest
    pages itself when it finishes.
+   To show the owner a change first, put it on staging: `git push -f origin HEAD:staging` (or `make staging`), then give them
+   https://stock-app-staging.tmp-r-9-u-y0.workers.dev/ and push to main once they agree.
 4. Pages only: the push deploys them (`gh run list --workflow deploy.yml`), so skip step 3 and don't deploy by hand as well.
    Data too: `make cloudflare` (pages from git HEAD plus `data/derived/`).
 5. Check the live site: every page answers 200; the changed files are byte-identical to yours; the change shows in a headless

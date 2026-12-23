@@ -18,6 +18,9 @@ what an agent must know before changing anything.
   deploy: tests, then the new pages with the data the site already serves, which `scripts/live_data.py` downloads from the site and
   checks against the list each deploy stores on S3 (`stock-app/status/site-files.txt.gz`). A push that only changes how data is built
   (`scripts/`, `stockapp/`) shows at the next refresh, so pages that need new data must come with a refresh or `make cloudflare`.
+- **Staging** is the Worker `stock-app-staging` (https://stock-app-staging.tmp-r-9-u-y0.workers.dev, all behind the Data password):
+  a push to the branch `staging` deploys it with the live data (`.github/workflows/staging.yml`), or `make staging` from here. Use it
+  to show the owner a change before it goes to main. It never records what the live site serves, so it can't upset a push's deploy.
 - **The app's earlier address** on the trading server only redirects here (302, made by `make redirect`, which reaches
   the server given in the environment variable `REDIRECT_SERVER`, user@host, kept out of git). The server holds no copy.
   When the Cloudflare address changes, set `cloudflare_url` in `settings.toml` and run `REDIRECT_SERVER=... make redirect`.

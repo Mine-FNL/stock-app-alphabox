@@ -72,7 +72,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |
-| `scripts/deploy_cloudflare.sh` | The pages and both data sets to Cloudflare (a Worker serving static files) as one deployment |
+| `scripts/deploy_cloudflare.sh` | The pages and both data sets to Cloudflare (a Worker serving static files) as one deployment; `--staging` to the staging Worker |
 | `scripts/redirect.sh` | Makes the old server address (`/stocks/` on the trading server) send each visitor to the same page on Cloudflare |
 | `settings.toml` | The bucket, the Cloudflare project and address, and the path (`base`) the old server redirects from |
 
@@ -88,6 +88,8 @@ make cloudflare        # pages from git HEAD (commit first) + data/derived; chec
 ```
 
 **Pushing to main puts new pages live by itself** (`.github/workflows/deploy.yml`, a few minutes): it tests, then deploys the pages with the data the site already serves. New data still comes from a refresh or from `make data` and `make cloudflare`. Run it by hand at Actions > Deploy pages.
+
+**Staging** is a trial copy of the site, at https://stock-app-staging.tmp-r-9-u-y0.workers.dev/ (a second Worker, `stock-app-staging`), for looking at a change before it goes to main. Every page there asks for the Data page's password, search engines are told to skip it, and a Staging label sits beside the name. Pushing to the branch `staging` deploys it with the data the live site serves (`.github/workflows/staging.yml`; or Actions > Deploy staging, picking any branch): `git push -f origin HEAD:staging`. From your machine, `make staging` deploys git HEAD with your `data/derived/`. Staging never changes the live site or the list of what it serves. Its password is its own Worker secret: `npx wrangler secret put DATA_PASSWORD --name stock-app-staging`.
 
 To use your own domain, open the project in the Cloudflare dashboard (Workers & Pages > stock-app > Settings > Domains & Routes) and add it. A domain already on Cloudflare is set up in one click; for one elsewhere, Cloudflare tells you the CNAME record to add. To make it private, put Cloudflare Access (Zero Trust, free for up to 50 people) in front of it with an email login.
 
