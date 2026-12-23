@@ -32,6 +32,15 @@ def test_paid_recovers_the_dividends():
     assert debt.paid(pd.DataFrame({"close": close, "closeadj": adj[::-1]})) == pytest.approx(4.5)
 
 
+def test_other_shares_are_matched_by_company_common_first():
+    link = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=000"
+    t = pd.DataFrame({"ticker": ["XP", "XA", "XB", "Z"], "category": ["Domestic Preferred Stock", "Domestic Common Stock Primary Class", "Domestic Common Stock Secondary Class", "Domestic Common Stock"],
+                      "secfilings": [link + "7", link + "7", link + "7", link + "8"], "firstpricedate": "2020-01-01"})
+    px = pd.concat([pd.DataFrame({"ticker": k, "date": pd.to_datetime(["2025-01-02", "2026-06-01"]), "close": 10.0, "closeadj": 10.0}) for k in t.ticker])
+    got = debt.shares(t, px)
+    assert list(got) == ["7"] and [(s["t"], s["kind"]) for s in got["7"]] == [("XA", "Common, main class"), ("XB", "Common, another class"), ("XP", debt.SENIOR)]
+
+
 def test_a_convertible_reads_as_one():
     code = f"globalThis.document={{}};eval(require('fs').readFileSync({json.dumps(str(ROOT / 'web/debt.js'))},'utf8').replace('\"use strict\";','').replace('const DEBT','globalThis.DEBT'));console.log(JSON.stringify([['23','32'],['23'],['32'],['33','53']].map(DEBT.says)))"
     got = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)

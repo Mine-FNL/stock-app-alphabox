@@ -1,4 +1,4 @@
-"""Debt, convertibles and preferred shares behind each company, for the Debt screen of a company's page (web/debt.js).
+"""Debt, convertibles and other share classes behind each company, for the Debt screen of a company's page (web/debt.js).
 
     python scripts/build_debt.py        # after build_stock_pages.py; writes data/derived/stock-lookup/site/debt/<first character>.json
 
@@ -20,6 +20,7 @@ from build_stock_pages import DATA
 FINANCING = {"13", "23", "24", "32", "33"}      # 8-K items 1.03, 2.03, 2.04, 3.02 and 3.03
 KEPT = FINANCING | {"53"}                       # 5.03, a charter change, only matters beside one of those
 QUARTERS = 20
+SENIOR = "Preferred or listed note"
 LINES = ("debt", "debtc", "ncfdebt", "ncfcommon", "prefdivis")
 
 
@@ -46,19 +47,25 @@ def paid(p: pd.DataFrame) -> float:
     return float(sum(s * c for s, c in zip(step, p.close.to_numpy()[:-1]) if s > 5e-4))         # smaller steps are rounding
 
 
-def preferreds(t: pd.DataFrame, px: pd.DataFrame) -> dict[str, list]:
-    """SEC company number -> its listed preferred shares, each with its last price, its lowest in a year and what it paid in that year."""
+def kind(category: str) -> str:
+    """What a listed share is, in a few words, from Sharadar's category."""
+    c = category or ""         # its Preferred also holds notes that trade on an exchange, such as Ford's F-PB
+    return SENIOR if "Preferred" in c else "Common, main class" if "Primary Class" in c else "Common, another class" if "Secondary Class" in c else "Common"
+
+
+def shares(t: pd.DataFrame, px: pd.DataFrame) -> dict[str, list]:
+    """SEC company number -> every share it has listed, common first: last price, lowest in a year and what it paid in that year."""
     last, out = px.date.max(), {}
-    names = t[t.category.fillna("").str.contains("Preferred")]
     by = {k: g.sort_values("date") for k, g in px.groupby("ticker")}
-    for r in names.itertuples():
+    for r in t.itertuples():
         g, n = by.get(r.ticker), number(r.secfilings)
         if g is None or n is None or (last - g.date.iloc[-1]).days > 10:
             continue
-        year = g[g.date >= last - pd.DateOffset(years=1)]
-        whole = g.date.iloc[0] <= last - pd.DateOffset(years=1)
-        out.setdefault(n, []).append({"t": r.ticker, "px": float(g.close.iloc[-1]), "low": float(year.close.min()), "paid": paid(year) if whole else None, "since": r.firstpricedate})
-    return {n: sorted(v, key=lambda x: x["t"]) for n, v in out.items()}
+        ago = last - pd.DateOffset(years=1)
+        year = g[g.date >= ago]
+        out.setdefault(n, []).append({"t": r.ticker, "kind": kind(r.category), "px": float(g.close.iloc[-1]), "low": float(year.close.min()),
+                                      "paid": paid(year) if g.date.iloc[0] <= ago else None, "since": r.firstpricedate})
+    return {n: sorted(v, key=lambda x: (x["kind"] == SENIOR, x["t"])) for n, v in out.items() if len(v) > 1}
 
 
 def quarters(f: pd.DataFrame) -> dict[str, dict]:
@@ -72,14 +79,15 @@ def main() -> None:
     t = pd.read_parquet(pages.TICKERS)
     t = t[(t.table == "stocks") & (t.isdelisted == "N") & t.ticker.notna()].drop_duplicates("ticker")
     ev = financing(pd.read_parquet(pages.EVENTS))
-    pref = t[t.category.fillna("").str.contains("Preferred")].ticker.tolist()
-    px = pd.read_parquet(DATA / "sep.parquet", columns=["ticker", "date", "close", "closeadj"], filters=[("ticker", "in", pref)]).dropna()
+    n = t.secfilings.map(number)
+    several = t[n.notna() & n.duplicated(keep=False)]             # companies with more than one listed share
+    px = pd.read_parquet(DATA / "sep.parquet", columns=["ticker", "date", "close", "closeadj"], filters=[("ticker", "in", several.ticker.tolist())]).dropna()
     px["date"] = pd.to_datetime(px["date"])
-    shares, numbers = preferreds(t, px), dict(zip(t.ticker, t.secfilings.map(number)))
+    listed_shares, numbers = shares(several, px), dict(zip(t.ticker, n))
     q = quarters(pd.read_parquet(DATA / "sf1.parquet", columns=["ticker", "date", "reportperiod", *LINES], filters=[("dimension", "=", "ARQ")]))
     files = {}
     for k in listed:
-        files.setdefault(k[0], {})[k] = {"cik": numbers.get(k), "events": ev.get(k, []), "preferred": shares.get(numbers.get(k), []), "q": q.get(k)}
+        files.setdefault(k[0], {})[k] = {"cik": numbers.get(k), "events": ev.get(k, []), "shares": [s for s in listed_shares.get(numbers.get(k), []) if s["t"] != k], "q": q.get(k)}
     new = DATA / "site/debt.new"
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir()
@@ -87,7 +95,7 @@ def main() -> None:
         (new / f"{a}.json").write_text(json.dumps(pages.clean(x), separators=(",", ":"), allow_nan=False))
     shutil.rmtree(DATA / "site/debt", ignore_errors=True)
     new.rename(DATA / "site/debt")
-    print(f"{len(listed)} companies in {len(files)} files; {sum(bool(ev.get(k)) for k in listed)} with financing filings, {sum(numbers.get(k) in shares for k in listed)} with listed preferred shares")
+    print(f"{len(listed)} companies in {len(files)} files; {sum(bool(ev.get(k)) for k in listed)} with financing filings, {sum(numbers.get(k) in listed_shares for k in listed)} with other listed shares")
 
 
 if __name__ == "__main__":

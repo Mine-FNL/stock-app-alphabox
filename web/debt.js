@@ -1,5 +1,5 @@
 // The Debt screen's financing part (index.html): filings that report new debt, convertibles or preferred shares, debt by quarter, the
-// company's listed preferred shares, and where to read each bond's terms. From stock-data/debt/<first character>.json
+// company's other listed shares, and where to read each bond's terms. From stock-data/debt/<first character>.json
 // (scripts/build_debt.py). Needs ui.js. DEBT.section(company) returns an element that fills itself in.
 "use strict";
 const DEBT = (() => {
@@ -32,10 +32,9 @@ const DEBT = (() => {
     const Q = x.q, lab = z => MON[z.slice(5, 7) - 1] + " " + z.slice(2, 4), some = v => v && v.filter(has).some(z => z !== 0), charts = [];
     if (Q && some(Q.debt)) charts.push(box("Debt by quarter", "as first reported", chart({x: Q.end, lab, full: day, series: [{name: "Debt", v: Q.debt, col: S1}, {name: "Due within a year", v: Q.debtc, col: S2}], kind: "col", fmt: big, name: "Debt by quarter"})));
     if (Q && (some(Q.ncfdebt) || some(Q.ncfcommon))) charts.push(box("Money raised by quarter", "below zero: repaid or bought back", chart({x: Q.end, lab, full: day, series: [{name: "Debt, less repaid", v: Q.ncfdebt, col: S1}, {name: "Shares, less bought back", v: Q.ncfcommon, col: S2}], kind: "col", fmt: big, name: "Money raised from debt and from shares by quarter"})));
-    const p = x.preferred, px = v => has(v) ? "$" + num(v) : "–";
+    const p = x.shares, pref = p.filter(r => r.kind.startsWith("Preferred")).length, px = v => has(v) ? "$" + num(v) : "–";
     return [h("h2", {}, title), h("p", {class: "muted small"}, abroad ? missing : `Is it borrowing, and how? 8-Ks since late 2016 that report debt, private sales or changed rights.${conv.length ? ` ${conv.length} of ${E.length} look like convertibles.` : ""} ${missing}`),
       E.length ? [seg, hold] : null, charts.length > 0 && h("div", {class: "two"}, charts),
-      p.length > 0 && [h("h2", {}, `${p.length} listed preferred share${p.length > 1 ? "s" : ""}, ranking ahead of the common stock`), table(["Ticker", "Price", "Lowest in a year", "Paid in a year", "Yield on that", "Trading since"], p.map(r => [r.t, px(r.px), px(r.low), px(r.paid), has(r.paid) && r.paid > 0 ? pct(r.paid / r.px) : "–", r.since ? day(r.since) : "–"]))],
       n && [h("h2", {}, "Where to read the terms"), h("p", {class: "muted small"}, "Coupon, maturity, conversion price and early repayment rights are in these documents."), table(["Source", l("What to look for")], [
         [out(text(n, '"convertible" "conversion rate"', "8-K"), "Convertible terms in 8-Ks"), wide("Conversion rate and price, coupon, maturity. The full contract, the indenture, is usually attached as exhibit 4.1")],
         [out(text(n, '"indenture" "notes due"'), "Every mention of notes and indentures"), wide("Full-text search of the company's filings since 2001")],
@@ -43,6 +42,8 @@ const DEBT = (() => {
         [out(edgar(n, "S-3"), "Shelf registrations"), wide("What the company has cleared to sell, before it does")],
         [out(edgar(n, "10-"), "Annual and quarterly reports"), wide("The debt note lists every bond, with amounts and due dates")],
         [out("https://www.finra.org/finra-data/fixed-income/corp-and-agency", "FINRA bond search"), wide(`Trade prices and yields; search for “${C.name}” as the issuer`)]].map(([a, b]) => [h("td", {class: "l"}, a), b]))],
+      p.length > 0 && [h("h2", {}, `Other shares of this company: ${[["common", p.length - pref], ["preferred or listed notes", pref]].filter(z => z[1]).map(([k, m]) => `${m} ${k}`).join(" and ")}`), pref > 0 && h("p", {class: "muted small"}, "Both rank ahead of the common stock. The data doesn't tell preferred shares from notes that trade on an exchange, which are ordinary debt."),
+        table(["Ticker", l("What it is"), "Price", "Lowest in a year", "Paid in a year", "Yield on that", "Trading since"], p.map(r => [r.t, h("td", {class: "l"}, r.kind), px(r.px), px(r.low), px(r.paid), has(r.paid) && r.paid > 0 ? pct(r.paid / r.px) : "–", r.since ? day(r.since) : "–"]))],
       how("Each row is a type of filing, not its terms. A new debt filing covers bonds, loans and credit lines alike. A convertible is a judgement from the types filed together, so open the filing to be sure. The SEC link lists the company's 8-Ks up to that day, newest first.", "Paid in a year is worked out from dividend-adjusted prices, and left blank for shares listed under a year.")].flat(3).filter(Boolean);
   }
   function section(C) {
