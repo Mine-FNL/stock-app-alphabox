@@ -72,7 +72,6 @@ const box = (title, sub, ...kids) => h("div", {class: "box"}, h("h3", {}, title)
 const S1 = "var(--s1)", S2 = "var(--s2)", S3 = "var(--s3)";
 function switcher(names, draw) { const hold = h("div", {}), seg = h("div", {class: "seg"}); names.forEach(([k, label], i) => seg.append(h("button", {type: "button", "aria-pressed": String(i === 0), onclick: ev => { seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === ev.currentTarget))); tipOff(); hold.replaceChildren(draw(k)); }}, label))); hold.append(draw(names[0][0])); return h("div", {}, names.length > 1 && seg, hold); }
 // Every page's bar links the Data page; added here once, so each page needn't list it. ui.js loads after the bar.
-(() => { const bar = document.querySelector("nav.app"); if (!bar || bar.querySelector('a[href="data.html"]')) return; const here = /\/data(\.html)?$/.test(location.pathname); bar.append(h("a", {href: "data.html", ...(here ? {"aria-current": "page"} : {})}, "Data")); })();
 
 // Site frame on every page: name and mark in the nav bar, one "prices as of" stamp, and a footer
 const APP = "Ballast";
