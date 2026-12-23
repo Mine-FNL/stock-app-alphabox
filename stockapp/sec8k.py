@@ -193,8 +193,8 @@ def wanted(get, days: int, ciks: set[str], stored: set[str]) -> dict[str, list[t
     return out
 
 
-def fetch(days: int = 365, minutes: float = 100, workers: int = 6) -> pathlib.Path | None:
-    get, start = getter(), time.monotonic()
+def fetch(days: int = 365, minutes: float = 100, workers: int = 6, get=None) -> pathlib.Path | None:
+    get, start = get or getter(), time.monotonic()
     stored = {r["acc"] for r in records() if r.get("items") is not None}
     todo = wanted(get, days, companies(), stored)
     print(f"{sum(map(len, todo.values())):,} new 8-Ks at {len(todo):,} companies", flush=True)
@@ -205,7 +205,7 @@ def fetch(days: int = 365, minutes: float = 100, workers: int = 6) -> pathlib.Pa
         tmp = pathlib.Path(tmp)
         with zipfile.ZipFile(tmp / "docs.zip", "w", zipfile.ZIP_DEFLATED) as z, ThreadPoolExecutor(workers) as pool:
             jobs = {}
-            for cik, fs in sorted(todo.items(), key=lambda kv: -max(f for _, f in kv[1])):     # newest first, so a short run gets the news
+            for cik, fs in sorted(todo.items(), key=lambda kv: max(f for _, f in kv[1]), reverse=True):     # newest first, so a short run gets the news
                 jobs[pool.submit(lambda c=cik, f=fs: one_company(get, c, f) if time.monotonic() - start < minutes * 60 else None)] = cik
             for n, job in enumerate(as_completed(jobs), 1):
                 try:

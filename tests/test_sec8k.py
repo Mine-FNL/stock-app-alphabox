@@ -123,3 +123,25 @@ def test_edgar_join():
     assert e[0][1] == ["Dividend declared"] and e[0][4].endswith("/123/000012326000001/0000123-26-000001-index.htm")
     assert e[1][4].endswith("0000123-26-000009-index.htm") and e[1][1] == [bsp.CODES["22"]]
     assert len(e[2]) == 4 and len(e[3]) == 4 and e[3][1] == [other]
+
+
+def test_fetch_end_to_end(tmp_path, monkeypatch):
+    import datetime as dt
+    monkeypatch.setattr(sec8k.stockapp, "RAW", tmp_path)
+    monkeypatch.setattr(sec8k, "companies", lambda: {"123", "456"})
+    today = dt.date.today()
+    y, q = today.year, (today.month - 1) // 3 + 1
+    d1, d2 = f"{today:%Y-%m-%d}", f"{today - dt.timedelta(days=1):%Y-%m-%d}"
+    idx = (f"8-K   ACME CORP   123   {d2}   edgar/data/123/0000123-26-000001.txt\n"
+           f"8-K   BETA INC    456   {d1}   edgar/data/456/0000456-26-000001.txt\n").encode()
+    hist = lambda acc, d, items: json.dumps({"filings": {"recent": {"accessionNumber": [acc], "filingDate": [d], "reportDate": [d],
+                                                                    "primaryDocument": ["d.htm"], "items": [items]}, "files": []}}).encode()
+    get, _ = fake_sec({f"{sec8k.ARCHIVE}edgar/full-index/{y}/QTR{q}/form.gz": gzip.compress(idx),
+                       "https://data.sec.gov/submissions/CIK0000000123.json": hist("0000123-26-000001", d2, "8.01"),
+                       "https://data.sec.gov/submissions/CIK0000000456.json": hist("0000456-26-000001", d1, "2.02,9.01"),
+                       "https://www.sec.gov/Archives/edgar/data/123/000012326000001/d.htm": DOC})
+    folder = sec8k.fetch(30, 5, workers=2, get=get)
+    recs = sec8k.records()
+    assert folder.parent == tmp_path / "sec-8k" and len(recs) == 2
+    assert sec8k.kind(next(r for r in recs if r["cik"] == "123")["text"]) == "Dividend declared"
+    assert sec8k.fetch(30, 5, workers=2, get=get) is None          # all stored: nothing asked again
