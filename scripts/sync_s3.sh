@@ -3,7 +3,7 @@
 #   scripts/sync_s3.sh pull           bring down only what the build reads (scripts/pick_raw.py): each Sharadar table's newest
 #                                     whole-market snapshot and the daily fetches after it, the newest Yahoo (funds, cross-listed) and French folders,
 #                                     the newest quarter of the SEC's fund holdings, every batch of bond term sheets, and every
-#                                     8-K fetch's filings.jsonl.gz (not its docs.zip)
+#                                     8-K fetch's filings.jsonl.gz (not its docs.zip), and the insider trading data sets and forms
 #   scripts/sync_s3.sh pull --prune   the same, then delete local folders the build no longer reads (for the GitHub runner)
 #   scripts/sync_s3.sh pull --all     every snapshot of these datasets, as before
 #   scripts/sync_s3.sh push    send up raw folders fetched here (make ingest does this after fetching)
@@ -20,7 +20,7 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'yahoo-crosslist/*' --include 'french-factors/*' --include 'sec-nport/*' --include 'sec-8k/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'yahoo-crosslist/*' --include 'french-factors/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
@@ -31,6 +31,7 @@ case "${1:-}" in
       aws s3 ls --recursive "$BUCKET/raw/sec-nport/" >> "$LIST" || echo "no bond data pulled: raw/sec-nport/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/yahoo-crosslist/" >> "$LIST" || echo "no cross-listed prices pulled: raw/yahoo-crosslist/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-8k/" >> "$LIST" || echo "no 8-K text pulled: raw/sec-8k/ is empty, or this key can't list it" >&2
+      aws s3 ls --recursive "$BUCKET/raw/sec-form4/" >> "$LIST" || echo "no insider trading pulled: raw/sec-form4/ is empty, or this key can't list it" >&2
       # each Sharadar folder's requests.json says what kind of fetch it was; they are small
       aws s3 sync --only-show-errors --exclude '*' --include '*/requests.json' "$BUCKET/raw/sharadar/" "$RAW/sharadar/"
       "$PY" "$ROOT/scripts/pick_raw.py" "$LIST" ${2:+$2} | while IFS=$'\t' read -r dir pats; do
@@ -53,7 +54,7 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors $([[ -d yahoo-crosslist ]] && echo yahoo-crosslist) $([[ -d sec-nport ]] && echo sec-nport) $([[ -d sec-8k ]] && echo sec-8k) -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' \) 2>/dev/null | sort)
+    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors $([[ -d yahoo-crosslist ]] && echo yahoo-crosslist) $([[ -d sec-nport ]] && echo sec-nport) $([[ -d sec-8k ]] && echo sec-8k) $([[ -d sec-form4 ]] && echo sec-form4) -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)
     (( missing == 0 )) || { echo "FAILED: $missing files are not on S3" >&2; exit 1; }

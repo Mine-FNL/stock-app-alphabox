@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -27,6 +27,10 @@ ingest-8k:        ## new 8-K filings from the SEC, with the words of the "other 
 	$(PY) scripts/fetch.py 8k --days $(or $(DAYS),30) --minutes $(or $(MINUTES),8)
 	scripts/sync_s3.sh push
 
+ingest-form4:     ## insider trading (Form 4) from the SEC, not stored yet (needs SEC_CONTACT), then store it on S3
+	$(PY) scripts/fetch.py form4 --minutes $(or $(MINUTES),8)
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -39,6 +43,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_liquidity.py
+	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_performance.py
 	$(PY) scripts/build_arbitrage.py
 	$(PY) scripts/build_debt.py

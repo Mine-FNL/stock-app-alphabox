@@ -293,6 +293,22 @@ function filings() {
   return [h("h2", {}, "Recent filings"), table(["Filed", h("span", {class: "l"}, "Form"), h("span", {class: "l"}, "What it reported"), ""], C.events.map(([d, w, bad, f = "8-K", url]) => [day(d), h("td", {class: "l"}, (FORM[f] || [f])[0]), h("td", {class: "w l"}, (bad ? "⚠ " : "") + w.join(", ")), h("td", {}, link(d, FORM[f] ? f : "8-K", url))])),
     how("8-K: news the company must report within four days; 6-K: the same from a foreign company. Schedule 13G and 13D: someone owns over 5%; 13D means they may push for change. ⚠ marks types that often carry bad news.")];
 }
+// insider trading, from Form 4 (scripts/build_insiders.py): buying and selling in the market only
+function insiders() {
+  if (!("ins" in C)) return []; const I = C.ins;
+  if (!I) return [h("h2", {}, "Insider trading"), h("p", {class: "muted"}, "No insider buying or selling in the market in the last two years.")];
+  const y = I.y, people = n => `${n} insider${n === 1 ? "" : "s"}`, mo = I.months, CODE = {P: "Bought", S: "Sold"};
+  return [h("h2", {}, y.buyers + y.sellers ? `Insider trading: ${usd(y.bought || 0)} bought, ${usd(y.sold || 0)} sold in the last year` : "Insider trading: none in the last year"),
+    h("div", {class: "tiles"}, tile(usd(y.bought || 0), `bought in the market by ${people(y.buyers)}`), tile(usd(y.sold || 0), `sold by ${people(y.sellers)}`),
+      tile(has(y.planned) ? pct(y.planned, 0) : "–", "of the selling under a plan set in advance (10b5-1)"), tile(I.cluster ? day(I.cluster) : "Not lately", "three or more insiders buying within a month")),
+    h("div", {class: "box"}, h("h3", {}, "Dollars bought and sold by insiders, each month"), h("div", {class: "muted small"}, "Buying above the line, selling below"),
+      chart({x: mo.end, series: [{name: "Bought", v: mo.bought, col: S1}, {name: "Sold", v: mo.sold.map(v => has(v) ? -v : v), col: S3}], kind: "col", w: 960, h: 220, fmt: v => usd(Math.abs(v)), lab: x => MON[+x.slice(5) - 1], full: x => day(x), name: "Dollars bought and sold by insiders each month"})),
+    table(["Date", h("span", {class: "l"}, "Who"), h("span", {class: "l"}, "Role"), h("span", {class: "l"}, "Trade"), "Shares", "Price", "Dollars", "Held after", "Planned", ""],
+      I.rows.map(([d, who, role, code, n, px, v, after, plan, url]) => [day(d), h("td", {class: "l"}, who), h("td", {class: "l small"}, role), h("td", {class: "l " + (code === "P" ? "up" : "")}, CODE[code] || code),
+        num(n, 0), has(px) ? "$" + num(px) : "–", usd(v), num(after, 0), plan == null ? "–" : plan ? "Yes" : "No", h("a", {href: url, target: "_blank", rel: "noreferrer"}, "SEC ↗")])),
+    how("Directors, officers and holders of over 10% must report each trade on Form 4 within two business days. Only buying and selling in the market counts here: awards, option exercises, shares withheld for tax and gifts are left out.",
+      "Insiders sell for many reasons, such as taxes, spreading their wealth, or a plan fixed months ahead (10b5-1). Buying with their own money is rarer, and usually read as telling more. A trade split across several prices on one form shows as one row, at the average price.")];
+}
 function statements() {
   const rows = [["Revenue", "revenue"], ["Gross profit", "gp"], ["Research", "rnd"], ["Sales and admin costs", "sgna"], ["Operating profit", "opinc"], ["Net profit", "netinccmn"], ["Earnings a share, diluted", "epsdil"], ["Dividends a share", "dps"], ["Cash from operations", "ncfo"], ["Capital spending", "capex"], ["Free cash flow", "fcf"], ["Stock-based pay", "sbcomp"], ["Cash", "cashneq"], ["Debt", "debt"], ["Equity", "equity"], ["Diluted shares", "shareswadil"]];
   const st = {per: "quarters", view: "amount", row: "revenue"}, hold = h("div", {}), PER = new Set(["epsdil", "dps", "shareswadil", "cashneq", "debt", "equity"]);
@@ -306,9 +322,9 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...liquidity()], rv: peers, cf: filings, all: full};
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...liquidity()], rv: peers, cf: () => [...filings(), ...insiders()], all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Trading", liquidity], ["Nearest peers", nearest], ["Recent filings", filings], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Trading", liquidity], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),

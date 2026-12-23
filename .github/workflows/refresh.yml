@@ -130,6 +130,13 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
         run: if [ -n "$SEC_CONTACT" ]; then make ingest-8k DAYS=30 MINUTES=8; else echo "SEC_CONTACT is not set, so no 8-Ks were fetched"; fi
 
+      # insider trading filed since the last run (a minute or two; a new quarter's data set when the SEC has put one out)
+      - name: Ingest insider trading (Form 4), store it on S3
+        continue-on-error: true
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: if [ -n "$SEC_CONTACT" ]; then make ingest-form4 MINUTES=8; else echo "SEC_CONTACT is not set, so no Form 4s were fetched"; fi
+
       - name: Save the raw data for the next run
         if: always()
         uses: actions/cache/save@v4

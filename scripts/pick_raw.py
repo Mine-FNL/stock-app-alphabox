@@ -9,7 +9,8 @@
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
 (requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies) and French, the newest folder;
 for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
-every fetch's filings.jsonl.gz (stockapp/sec8k.py). Each Sharadar folder's
+every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading, each quarter's data set and every recent.zip
+(stockapp/form4.py). Each Sharadar folder's
 requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
 GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
 """
@@ -23,7 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k", "sec-form4")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -82,6 +83,15 @@ def pick(s3: dict) -> dict[str, set[str]]:
     for f in s3["sec-8k"]:                               # every 8-K fetch's records; the documents stay on S3
         if "filings.jsonl.gz" in s3["sec-8k"][f]:
             want[f"sec-8k/{f}"] = {"filings.jsonl.gz"}
+    newest: dict[str, str] = {}                          # insider trading: each quarter's data set (its newest copy), and every batch of forms
+    for f in sorted(s3["sec-form4"]):
+        for x in s3["sec-form4"][f]:
+            if x.endswith("_form345.zip"):
+                newest[x] = f
+            elif x == "recent.zip":
+                want.setdefault(f"sec-form4/{f}", set()).add(x)
+    for x, f in newest.items():
+        want.setdefault(f"sec-form4/{f}", set()).add(x)
     for k in want:                                       # the small files that say what a folder is
         if k.startswith("sharadar/"):
             want[k] |= {"manifest.json", "requests.json"}
