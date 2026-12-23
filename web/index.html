@@ -14,7 +14,7 @@
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
-<script src="pricechart.js"></script>
+<script src="pricechart.js"></script><script src="debt.js"></script>
 <script src="research.js"></script>
 <script>
 "use strict";
@@ -313,9 +313,9 @@ function search(q) {
   const hits = tickers(q).map(r => ({b: r[0], s: r[1], go: to(keep[0], keep[1], r[0]), exact: f(r[0]) === f(q)}));
   return [...out, ...hits.filter(x => x.exact), ...own_.slice(0, 4), ...hits.filter(x => !x.exact)].slice(0, 9);
 }
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [...balance(), ...accounts()], gp: market, rv: peers, cf: filings, all: full};
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [...balance(), DEBT.section(C), ...accounts()], gp: market, rv: peers, cf: filings, all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Quality of the accounts", accounts], ["Share price", market], ["Nearest peers", nearest], ["Recent filings", filings], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Financing", () => [DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Nearest peers", nearest], ["Recent filings", filings], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two"}, h("div", {}, h("p", {class: "noprint"}, h("button", {class: "icon", style: "padding:0 14px", type: "button", onclick: () => print()}, "Print or save as PDF")), h("div", {class: "box noprint"}, h("h3", {}, "Contents"), h("ol", {style: "margin:6px 0;padding-left:22px"}, part.map(([n, id]) => h("li", {}, h("a", {href: "#", onclick: e => { e.preventDefault(); $(id).scrollIntoView({block: "start"}); }}, n)))))), keyData()), ...part.map(([, id, body]) => h("section", {id, style: "scroll-margin-top:110px"}, body.filter(Boolean)))];
 }
 function bar() {
