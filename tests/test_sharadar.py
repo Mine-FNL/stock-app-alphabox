@@ -104,16 +104,22 @@ def test_daily_fetches_extend_the_full_snapshot_newest_wins(raw):
 
 
 def test_a_split_and_a_dividend_rescale_older_rows(raw):
-    # full snapshot before a 2:1 split of A and a dividend of B; the daily fetch carries both adjustments back over its overlap
-    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-27", 100, 90, 10), ("A", "2026-11-30", 100, 90, 10),
-                                                           ("B", "2026-11-27", 50, 50, 5), ("B", "2026-11-30", 50, 50, 5)]))})
-    daily(raw / "20261203T0000Z", "2026-11-30", {"sep-delta-p01.csv": sep_csv([("A", "2026-11-30", 50, 45, 20), ("A", "2026-12-02", 51, 45.9, 20),
-                                                                                ("B", "2026-11-30", 50, 49, 5), ("B", "2026-12-02", 49, 49, 5)])})
+    # full snapshot before a 2:1 split of A and a dividend of B; the daily fetch carries both adjustments back over its two shared days
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-26", 100, 90, 10), ("A", "2026-11-27", 100, 90, 10), ("A", "2026-11-30", 100, 90, 10),
+                                                           ("B", "2026-11-26", 50, 50, 5), ("B", "2026-11-27", 50, 50, 5), ("B", "2026-11-30", 50, 50, 5)]))})
+    daily(raw / "20261203T0000Z", "2026-11-27", {"sep-delta-p01.csv": sep_csv([("A", "2026-11-27", 50, 45, 20), ("A", "2026-11-30", 50, 45, 20), ("A", "2026-12-02", 51, 45.9, 20),
+                                                                                ("B", "2026-11-27", 50, 49, 5), ("B", "2026-11-30", 50, 49, 5), ("B", "2026-12-02", 49, 49, 5)])})
     d = read_sep().set_index(["ticker", "date"])
-    assert d.loc[("A", "2026-11-27")].tolist() == [50, 45, 20]          # halved price, doubled volume, closeadj on the new scale
-    assert d.loc[("B", "2026-11-27")].tolist() == [50, 49, 5]           # dividend: close untouched, closeadj rescaled
+    assert d.loc[("A", "2026-11-26")].tolist() == [50, 45, 20]          # halved price, doubled volume, closeadj on the new scale
+    assert d.loc[("B", "2026-11-26")].tolist() == [50, 49, 5]           # dividend: close untouched, closeadj rescaled
     r = d.closeadj.groupby(level=0).pct_change().dropna()
-    assert r.loc[("A", "2026-12-02")] == pytest.approx(0.02) and r.loc[("A", "2026-11-30")] == pytest.approx(0)
+    assert r.loc[("A", "2026-12-02")] == pytest.approx(0.02) and r.loc[("A", "2026-11-27")] == pytest.approx(0)
+
+
+def test_one_shared_day_rescales_nothing(raw):
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("A", "2026-11-27", 100, 90, 10), ("A", "2026-11-30", 100, 90, 10)]))})
+    daily(raw / "20261203T0000Z", "2026-11-30", {"sep-delta-p01.csv": sep_csv([("A", "2026-11-30", 50, 45, 20)])})
+    assert read_sep().close.tolist() == [100, 50]
 
 
 def test_a_gap_stops_the_chain(raw, capsys):
@@ -141,3 +147,12 @@ def test_fetch_recent_asks_from_a_week_back(raw, monkeypatch):
     assert sorted(p.name for p in (raw / "20261203T1000Z").iterdir()) == ["daily-delta-p01.csv", "fetch-log.jsonl", "manifest.json",
                                                                            "requests.json", "sep-delta-p01.csv", "tickers.zip"]
     assert [p["folder"].name for p in stockapp.sharadar_parts("sep")] == ["20261201T0000Z", "20261203T1000Z"]
+
+
+def test_corrections_of_single_days_rescale_nothing(raw):
+    # Sharadar revised C's 11-30 close only (12-01 unchanged): a correction, not an adjustment; older days stay as they were
+    put(raw / "20261201T0000Z", {"sep.zip": _zip(sep_csv([("C", "2026-11-27", 20, 20, 1), ("C", "2026-11-30", 21, 21, 1), ("C", "2026-12-01", 22, 22, 1)]))})
+    daily(raw / "20261203T0000Z", "2026-11-30", {"sep-delta-p01.csv": sep_csv([("C", "2026-11-30", 21.5, 21.5, 1), ("C", "2026-12-01", 22, 22, 1),
+                                                                                ("C", "2026-12-02", 23, 23, 1)])})
+    d = read_sep().set_index("date")
+    assert d.close.tolist() == [20, 21.5, 22, 23]

@@ -371,6 +371,18 @@ def read(c: dict) -> dict:
     return {"good": good, "bad": bad}
 
 
+def ohlc(g: pd.DataFrame) -> dict:
+    """One company's daily bars for the lookup page's price chart (stock-data/ohlc/<ticker>.json): open, high, low and close as
+    Sharadar gives them (adjusted for splits, not dividends, like most charting sites), volume, and closeunadj, the price that traded.
+    Dates go as the first day and then the days from one bar to the next; prices to the cent (a hundredth of a cent under $1)."""
+    g = g.dropna(subset=["open", "high", "low", "close"])
+    dec = 2 if g.close.median() >= 1 else 4
+    r = lambda col: [round(float(x), dec) for x in g[col]]
+    return {"d0": f"{g.date.iloc[0]:%Y-%m-%d}", "d": [0] + [int(x) for x in g.date.diff().dt.days.iloc[1:]],
+            "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("closeunadj"),
+            "v": [None if pd.isna(x) else int(round(x)) for x in g.volume]}
+
+
 def clean(v):
     """JSON without NaN, and five significant figures: these are for reading."""
     if isinstance(v, dict):
@@ -442,6 +454,12 @@ def main() -> None:
             write(out / f"{k}.json", c)
     for k, g in group_files(all_).items():
         write(out / "g" / f"{k}.json", g)
+    (out / "ohlc").mkdir()
+    bars = pd.read_parquet(DATA / "sep.parquet", columns=["ticker", "date", "open", "high", "low", "close", "volume", "closeunadj"])
+    bars["date"] = pd.to_datetime(bars["date"])
+    for k, g in bars[bars.ticker.isin(all_.keys())].sort_values(["ticker", "date"]).groupby("ticker"):
+        if not only or k in only:
+            write(out / "ohlc" / f"{k}.json", ohlc(g))
     write(out / "ranks.json", rank_table(all_))
     # another class of the same share (GOOG, BRK.A) opens the class that carries the accounts
     alias = {}

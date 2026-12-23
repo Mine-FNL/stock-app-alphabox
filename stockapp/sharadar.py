@@ -276,7 +276,8 @@ def fetch_recent(via: str = "sharadar") -> str:
 def stream(table: str, columns: list[str] | None, types, keep=None):
     """Arrow tables of one Sharadar table: the newest full snapshot, then each newer daily fetch, each source cut off where the next
     one starts, so the newest copy of a day wins. Across a splice, older SEP prices are rescaled to the newer copy's adjustment
-    (a split or dividend since then changes every earlier close and closeadj), with the median ratio over the days both hold.
+    (a split or dividend since then changes every earlier close and closeadj) when the ratio is the same on every day both hold;
+    a ratio that differs from day to day is Sharadar correcting single prices, and nothing older is rescaled for it.
     columns: what to read (None: all); types(cols) -> {column: arrow type}; keep(table) -> table, a filter run on each batch."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -302,8 +303,12 @@ def stream(table: str, columns: list[str] | None, types, keep=None):
         for i in range(len(parts) - 1):
             m = tails[i].merge(tails[i + 1], on=["ticker", "date"], suffixes=("", "_new"))
             r = pd.DataFrame({"ticker": m["ticker"], "close": m["close_new"] / m["close"], "closeadj": m["closeadj_new"] / m["closeadj"]})
-            r = r.replace([float("inf"), -float("inf")], float("nan")).groupby("ticker").median()
-            step.append(r.where((r - 1).abs() > 1e-6, 1.0).fillna(1.0))
+            g = r.replace([float("inf"), -float("inf")], float("nan")).groupby("ticker")
+            med, spread, days = g.median(), g.max() - g.min(), g.size()
+            # a split or dividend moves every earlier day by the same ratio; Sharadar's corrections of single days don't, and
+            # those are left alone (the newer copy replaces the days it holds). One shared day can't tell the two apart.
+            steady = spread.le(1e-4 * med.abs()) & (days >= 2).to_numpy()[:, None]
+            step.append(med.where(steady & (med - 1).abs().gt(1e-6), 1.0).fillna(1.0))
         total = pd.DataFrame(columns=["close", "closeadj"], dtype=float)
         for i in range(len(parts) - 2, -1, -1):                       # source i is rescaled by every later splice's ratio
             total = step[i].mul(total, fill_value=1.0) if len(total) else step[i]

@@ -22,7 +22,7 @@ from stockapp import sharadar  # noqa: E402
 OUT = stockapp.DERIVED / "stock-lookup"
 ORDER = ("tickers", "events", "sf1", "sep", "daily")         # tickers first: the others keep only listed names
 FROM = {"sf1": "2013-06-30", "sep": "2021-06-01", "daily": "2016-12-01", "events": "2016-12-01"}
-KEEP = {"sep": ["ticker", "date", "close", "closeadj", "volume"], "daily": ["ticker", "date", "ev", "evebitda", "marketcap", "pb", "pe", "ps"],
+KEEP = {"sep": ["ticker", "date", "open", "high", "low", "close", "volume", "closeadj", "closeunadj"], "daily": ["ticker", "date", "ev", "evebitda", "marketcap", "pb", "pe", "ps"],
         "events": ["ticker", "date", "eventcodes"]}
 TEXT = ("ticker", "dimension", "calendardate", "date", "reportperiod", "fiscalperiod", "lastupdated", "eventcodes")
 
