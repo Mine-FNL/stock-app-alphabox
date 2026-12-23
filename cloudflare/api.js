@@ -37,8 +37,10 @@ async function riskCtx(env, o) {
   return memo.get("ctx");
 }
 async function stock(env, o, raw) {
-  const ix = await stockIndex(env, o), t = String(raw || "").toUpperCase(), real = ix.alias[t] || t;
-  if (!/^[A-Z0-9.\-]{1,12}$/.test(real) || !ix.list.some(r => r[0] === real)) throw new Fail(404, "unknown_ticker", `No company data for ${t}. Search with ${BASE}/search?q=…`);
+  const ix = await stockIndex(env, o), t = String(raw || "").toUpperCase();
+  if (!memo.has("tickers")) memo.set("tickers", new Map(ix.list.map(r => [RUN.squash(r[0]), r[0]])));
+  const real = ix.list.some(r => r[0] === (ix.alias[t] || t)) ? ix.alias[t] || t : memo.get("tickers").get(RUN.squash(ix.alias[t] || t));
+  if (!real || !/^[A-Z0-9.\-]{1,12}$/.test(real)) throw new Fail(404, "unknown_ticker", `No company data for ${t}. Search with ${BASE}/search?q=…`);
   if (memo.size > 400) for (const k of [...memo.keys()].filter(k => k.startsWith("stock-data/") && !k.endsWith("index.json") && !k.endsWith("ranks.json")).slice(0, 200)) memo.delete(k);
   return {ix, c: await file(env, o, `stock-data/${encodeURIComponent(real)}.json`)};
 }
@@ -144,7 +146,7 @@ async function risk(env, o, b) {
 async function search(env, o, q) {
   const ix = await stockIndex(env, o), s = (q.get("q") || "").trim().toUpperCase(), limit = Math.max(1, Math.min(50, toNum(q.get("limit")) || 10));
   if (!s) throw new Fail(400, "no_query", "Give q, a ticker or part of a company name.");
-  const alias = ix.alias[s], exact = ix.list.filter(r => r[0] === s || r[0] === alias), starts = ix.list.filter(r => r[0].startsWith(s) && !exact.includes(r)), names = ix.list.filter(r => !exact.includes(r) && !starts.includes(r) && r[1].toUpperCase().includes(s));
+  const alias = ix.alias[s], key = RUN.squash(s), exact = ix.list.filter(r => r[0] === s || r[0] === alias || RUN.squash(r[0]) === key), starts = ix.list.filter(r => r[0].startsWith(s) && !exact.includes(r)), names = ix.list.filter(r => !exact.includes(r) && !starts.includes(r) && r[1].toUpperCase().includes(s));
   return {query: s, results: [...exact, ...starts, ...names].slice(0, limit).map(([ticker, name, industry, cap]) => ({ticker, name, industry, market_cap_usd: cap}))};
 }
 async function meta(env, o) {
