@@ -8,7 +8,10 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <style>
-#tabs a.home{font-weight:600;color:var(--fg);margin-right:10px;border-right:1px solid var(--line);padding-right:16px}
+#tabs a.home{font-weight:600;color:var(--fg);margin-right:10px;border-right:1px solid var(--line);padding-right:16px}#tabs a.home:has(+ a.home){border-right:0;margin-right:0;padding-right:11px}
+#subtabs{display:flex;gap:6px;margin:10px 0 2px;overflow-x:auto}#subtabs a{flex:none;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:17px;background:var(--card);color:inherit;text-decoration:none}#subtabs a[aria-current]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:14px 0 22px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}.card .ch{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}.card .ch b{font-size:12px;white-space:nowrap}.card strong{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.card p{margin:0;font-size:13.5px;color:var(--muted)}.card .look{color:var(--bad)}.card .fine{color:var(--good)}.flag.top{grid-template-columns:150px 1fr}@media(max-width:560px){.flag.top{grid-template-columns:1fr;gap:2px}}.card .go{margin-top:auto;padding-top:8px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.book{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 14px}.book .add{border-style:dashed}.book a{font-size:14px;margin-left:6px}td.sw i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
 .guide{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 13px;font-size:14px;margin:8px 0;max-width:72ch}
 </style>
 </head>
@@ -20,6 +23,8 @@
 <script>
 "use strict";
 const DATA = "risk-data/", KEY = "risk-portfolio", R = RISK;
+// the detail tabs, in three groups under the overview; a group's link opens its first tab
+const GROUPS = [["Exposure", ["hold", "fac", "corr"]], ["Losses", ["var", "stress", "past"]], ["Concentration", ["parts", "liq"]]], group = k => GROUPS.find(g => g[1].includes(k));
 const TABS = [["sum", "Overview"], ["hold", "Positions"], ["parts", "Risk attribution"], ["corr", "Correlation"], ["fac", "Factor exposure"], ["var", "Value at Risk"], ["stress", "Stress tests"], ["past", "Historical performance"], ["liq", "Liquidity"], ["how", "Methodology"], ["all", "Full report"]];
 const FAC = {MKT: ["US stock market", "the market's return over cash"], SMB: ["Small companies", "small companies' return less large ones'"], HML: ["Value", "cheap companies' return less expensive ones', by book value"], RMW: ["Profitability", "highly profitable companies' return less weakly profitable ones'"], CMA: ["Investment", "companies growing their assets slowly, less those growing fast"], MOM: ["Momentum", "the past year's winners less its losers"], RATES: ["Treasury bonds", "7-10 year Treasury prices over cash; they fall when yields rise"], CREDIT: ["Credit", "high-yield bonds' return less 7-10 year Treasuries'"]};
 const SAMPLES = {
@@ -70,20 +75,43 @@ async function series(t) {
   if (!files.has(t)) files.set(t, fetch(DATA + encodeURIComponent(t) + ".json").then(r => { if (!r.ok) throw new Error(t); return r.json(); }).then(f => RISK_RUN.decode(ctx, f)).catch(e => { files.delete(t); throw e; }));
   return files.get(t);
 }
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
+// saved portfolios, like watchlists: each keeps its own holdings, account value and units; window, confidence and benchmark are shared
+const BOOK = "risk-portfolios"; let book = {cur: "", list: []};
+const cur = () => book.list.find(p => p.id === book.cur), shelve = () => { try { localStorage.setItem(BOOK, JSON.stringify(book)); } catch {} }, used = () => book.list.filter(p => p.text);
+const blank = (name = "") => { let n = book.list.length + 1; while (book.list.some(p => p.name === `Portfolio ${n}`)) n++; const p = {id: Math.random().toString(36).slice(2, 10), name: name || `Portfolio ${n}`, text: "", kind: "", value: ""}; book.list.push(p); return p; };
+const keep = () => { const c = cur(); if (c) { Object.assign(c, {text: st.text, kind: st.kind, value: st.value}); shelve(); } const {text, kind, value, ...o} = st; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch {} };
+const dim = on => { $("page").style.opacity = on ? .5 : 1; $("page").inert = on; };
+function open(id, hash) { const p = book.list.find(z => z.id === id); if (!p) return; book.cur = id; shelve(); busy++; A = P = last = null; notice = draft = null; origin = null; Object.assign(st, {text: p.text, kind: p.kind, value: p.value}); if (hash && location.hash !== hash) history.replaceState(null, "", hash); if (p.text) { dim(true); run(); } else landing(); }
+function fresh() { open(blank().id, "#portfolio"); }
+function drop() { const c = cur(); if (!c || !confirm(`Delete “${c.name}”? This can't be undone.`)) return; book.list = book.list.filter(p => p !== c); if (!book.list.length) blank(); open(book.list[0].id, location.hash === "#compare" ? "#portfolio" : location.hash); }
+const sample = (n, x) => { const c = cur(); if (c.text && c.name !== n) { busy++; A = P = last = null; book.cur = blank(n).id; } else if (/^Portfolio \d+$/.test(c.name)) c.name = n; start(x); };
+// a changed copy remembers the portfolio it came from: it's a what-if, so totals leave it out
+const source = p => p && p.of ? book.list.find(z => z.id === p.of) : null; let duel = [];
+function branch(o) {                               // the original stays as it was; changing a copy again updates that copy
+  const c = cur(), of = source(c); let p = c;
+  if (!of) { let n = 1, name = `${c.name}, changed`; while (book.list.some(z => z.name === name)) name = `${c.name}, changed ${++n}`; p = blank(name); p.of = c.id; }
+  Object.assign(p, o); duel = [p.of, p.id]; open(p.id, "#compare"); scrollTo(0, 0);
+}
+function tryIt(raw) {
+  const c = cur(), b = BROKERS.read(raw); if (b && b.error) return landing([b.error], raw);
+  const o = b ? {text: b.text, kind: "", value: ""} : {text: raw, kind: c.kind, value: c.value}, hl = RISK_RUN.holdings(ctx, o.text, o.kind); if (hl.error) return landing([hl.error], raw);
+  if (!source(c) && o.text.trim() === c.text.trim()) return landing(["Nothing has changed yet. Edit the holdings below, then compare."], raw);
+  branch(o);
+}
+function adopt(p) { const of = source(p); if (!of || !confirm(`Replace the holdings of “${of.name}” with those of “${p.name}”? The old holdings can't be brought back.`)) return; Object.assign(of, {text: p.text, kind: p.kind, value: p.value}); book.list = book.list.filter(z => z !== p); open(of.id, "#sum"); }
 async function run(fresh) {
   const mine = ++busy, from = origin; origin = null;
-  const fail = (...m) => { const t = st.text; if (last) st = {...last}; landing(m, t); };          // the portfolio before this one stays, one tap away
+  const fail = (...m) => { dim(false); const t = st.text; if (last) st = {...last}; landing(m, t); };          // the portfolio before this one stays, one tap away
   const hl = RISK_RUN.holdings(ctx, st.text, st.kind); if (hl.error) return fail(hl.error);
   const {unknown, w} = hl;
-  $("page").style.opacity = .5;
+  dim(true);
   try {
     const r = await pool(w.t, series), b = await series(st.bench); if (mine !== busy) return;
-    const m = RISK_RUN.measure(ctx, hl, r, +st.look); if (m.error) { $("page").style.opacity = 1; return fail(m.error); }
+    const m = RISK_RUN.measure(ctx, hl, r, +st.look); if (m.error) { dim(false); return fail(m.error); }
     const held = m.A;
     A = held; P = {unknown, list: w, notes: from ? [from, ...hl.got.notes] : hl.got.notes, kind: hl.got.kind, base: w.base, value: +st.value || w.value || 1e6, assumed: !+st.value && !w.value, bench: b};
-    work(); keep(); last = {...st}; notice = draft = null; $("page").style.opacity = 1; if (fresh && location.hash !== "#sum") location.hash = "#sum"; else route();
-  } catch (e) { if (mine !== busy) return; console.error(e); $("page").style.opacity = 1; fail("Couldn't load the price histories. Check your connection, then try again."); }
+    work(); keep(); last = {...st}; notice = draft = null; dim(false); if (fresh && location.hash !== "#sum") location.hash = "#sum"; else route();
+  } catch (e) { if (mine !== busy) return; console.error(e); dim(false); fail("Couldn't load the price histories. Check your connection, then try again."); }
 }
 function work() { RISK_RUN.work(ctx, A, P, st); }           // everything the screens share, worked out once
 const shocked = set => R.shock(A.Fc, A.beta, Object.fromEntries(Object.entries(set).filter(([, v]) => v).map(([k, v]) => [R.FACTORS.indexOf(k), v])), follow);
@@ -109,10 +137,22 @@ function problems() {
   if (A.filled > .005) n.push(`${pct(A.filled, 0)} of the window had no price because something hadn't started trading. Those days are simulated from its factor links plus its own past surprises, so treat the results as rougher.`); if (P.assumed) n.push(`Dollar figures assume an account of ${usd(P.value)}. Change it under Portfolio.`); return n;
 }
 const S = {
-  sum() { const v = A.risk[st.conf], f = findings(), bad = f.filter(x => x[0]).length, c = pct(st.conf, 0), w = [...A.past].sort((a, b) => a.total - b.total)[0], notes = problems();
-    return [h("h1", {}, bad ? `${bad} finding${ones(bad)} to review` : "No findings past their thresholds"), h("p", {class: "muted"}, `${A.H.length} holding${ones(A.H.length)}, measured on daily returns from ${when(A.a)} to ${when(IX.dates.length - 1)}, against ${st.bench}.`), notes.length > 0 && h("div", {class: "note"}, notes.map(x => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, x))),
-      h("div", {class: "tiles"}, tile(pct(A.vol.lw), `annualized volatility; ${st.bench} ${pct(A.b.vol)}`), tile(money(v.hist.var), `1-day VaR, ${pct(st.conf, 0)} (${loss(v.hist.var)})`), tile(money(v.hist.es), `1-day expected shortfall (${loss(v.hist.es)})`), tile(num(A.b.beta), `beta to ${st.bench}`), tile(pct(A.rec.path.worst), `max drawdown since ${day(date(A.from).slice(0, 7))}, current weights`), tile(sgn(w.total), `worst historical scenario: ${w.n}`)),
-      h("div", {class: "box"}, h("h3", {}, "Key findings"), f.map(([b, t, tab]) => h("div", {class: "flag"}, h("b", {class: b ? "look" : "fine"}, b ? "▲ Review" : "✓ In range"), h("a", {href: "#" + tab}, t)))),
+  sum() { const v = A.risk[st.conf], f = findings(), bad = f.filter(x => x[0]), c = pct(st.conf, 0), w = [...A.past].sort((a, b) => a.total - b.total)[0], notes = problems(), ratio = A.vol.lw / A.b.vol;
+    const level = ratio < .75 ? `Less volatile than ${st.bench}` : ratio <= 1.15 ? `About as volatile as ${st.bench}` : `More volatile than ${st.bench}`;
+    const k = order(A.share)[0], big = order(A.w)[0], slow = A.days.filter(has), mx = slow.length ? Math.max(0, ...slow) : null, name = t => (TABS.find(z => z[0] === t) || [])[1];
+    // one card per question; it shows Review when any finding behind it is past its threshold
+    const card = (title, tabs, value, line) => { const n = f.filter(x => x[0] && tabs.includes(x[2])).length; return h("div", {class: "card"}, h("div", {class: "ch"}, h("span", {}, title), h("b", {class: n ? "look" : "fine"}, n ? `▲ Review${n > 1 ? ` (${n})` : ""}` : "✓ In range")), h("strong", {}, value), h("p", {}, line), h("div", {class: "go noprint"}, tabs.map(t => h("a", {href: "#" + t}, name(t) + " →")))); };
+    return [h("h1", {}, `${level}, ${bad.length ? `with ${bad.length} finding${ones(bad.length)} to review` : "and nothing past its thresholds"}`), h("p", {class: "muted"}, `${A.H.length} holding${ones(A.H.length)} · ${usd(P.value)} · daily returns from ${when(A.a)} to ${when(IX.dates.length - 1)}, against ${st.bench}.`),
+      notes.length > 0 && h("div", {class: "note"}, notes.map(x => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, x))),
+      h("div", {class: "cards"},
+        card("How much it moves", ["fac"], pct(A.vol.lw), `volatility a year; ${st.bench} ${pct(A.b.vol)}. Beta ${num(A.b.beta)}.`),
+        card("A bad day", ["var"], money(v.hist.var), `1-day VaR, ${c} (${loss(v.hist.var)}). Beyond it, ${money(v.hist.es)} on average.`),
+        card("In a crisis", ["stress", "past"], sgn(w.total), `in ${w.n}. Max drawdown ${pct(A.rec.path.worst)} since ${day(date(A.from).slice(0, 7))}.`),
+        card("Where the risk comes from", ["parts", "corr"], A.H.length > 1 ? `${A.H[k].t} ${pct(A.share[k], 0)}` : A.H[0].t, A.H.length > 1 ? `of the risk, from ${pct(Math.abs(A.w[k]), 0)} of the account.` : "is the only holding."),
+        card("Diversification", ["hold"], num(A.names, 1), `equal-sized holdings it behaves like. Largest: ${A.H[big].t} at ${pct(Math.abs(A.w[big]), 0)}.`),
+        card("Selling out", ["liq"], mx == null ? "–" : mx < 1 ? "Under a day" : `${Math.ceil(mx)} day${ones(Math.ceil(mx))}`, "for the slowest position, at a fifth of normal trading.")),
+      h("h2", {}, bad.length ? "Look at these first" : "Nothing past its thresholds"), bad.length > 0 && h("div", {class: "box"}, [...bad.filter((x, i) => bad.findIndex(y => y[2] === x[2]) === i), ...bad.filter((x, i) => bad.findIndex(y => y[2] === x[2]) !== i)].slice(0, 3).map(([, t, tab]) => h("div", {class: "flag top"}, h("b", {class: "look"}, "▲ " + (name(tab) || "")), h("a", {href: "#" + tab}, t)))),
+      h("details", {class: "box", open: location.hash === "#all" || null}, h("summary", {}, h("b", {}, `All ${f.length} checks`)), f.map(([b, t, tab]) => h("div", {class: "flag"}, h("b", {class: b ? "look" : "fine"}, b ? "▲ Review" : "✓ In range"), h("a", {href: "#" + tab}, t)))),
       how("▲ marks a number past its rule of thumb (see Methodology). It flags, it doesn't judge.")]; },
   hold() { const o = order(A.w), T = IX.market, sec = Object.entries(A.sect).sort((a, b) => Math.abs(b[1].w) - Math.abs(a[1].w)), longs = R.sum(A.w.filter(v => v > 0)), shorts = Math.abs(R.sum(A.w.filter(v => v < 0))), stocks = R.sum(Object.values(A.sect).map(v => v.stock));
     return [h("h2", {}, `${A.H.length} holdings that behave, by size, like ${num(A.names, 1)} equal ones`), h("div", {class: "tiles"}, tile(pct(longs), "long"), tile(pct(shorts), "short"), tile(pct(A.net), "net"), tile(pct(A.gross), "gross exposure"), tile(pct(A.cash), A.cash < 0 ? "borrowed" : "cash"), tile(num(A.names, 1), "equal-sized holdings it compares to")),
@@ -202,14 +242,15 @@ const S = {
 function result(a, z) {
   const B = z.B, t = a[0], c = st.conf, was = A.risk[c], now = R.atRisk(B.win, c), s_ = st.size, d_ = z.after - z.before, worst = [...A.past].sort((x, y) => x.total - y.total)[0], redo = R.replay(d, B, worst.i, worst.j).total, G = R.groups(B.corr, st.cut).find(g => g.includes(z.k)).filter(i => i !== z.k), o = A.H.map((_, i) => i).filter(i => i !== z.k).sort((x, y) => B.corr[z.k][y] - B.corr[z.k][x]), show_ = o.length > 14 ? [...o.slice(0, 9), ...o.slice(-5)] : o;
   const way = s_ < 0 ? -1 : 1, grid = Array.from({length: 51}, (_, i) => way * i / 100), vs = grid.map(z.vol), low = grid[vs.indexOf(Math.min(...vs))], verb = z.held ? s_ < 0 ? "Selling" : "Adding" : s_ < 0 ? "Shorting" : "Adding", size = pct(Math.abs(s_), Math.abs(s_ * 100) % 1 ? 1 : 0), delta = (x, y, f) => [f(x), f(y)], small = Math.abs(d_) < .0005;
-  const keepIt = () => { st.text = "Ticker,Weight\n" + B.H.map((x, i) => [x.t, B.w[i]]).filter(x => Math.abs(x[1]) > 1e-9).map(([x, w]) => `${x},${+(100 * w).toFixed(6)}%`).join("\n"); st.kind = "weight"; st.value = P.assumed ? "" : P.value; st.add = ""; run(true); };
+  const text = () => "Ticker,Weight\n" + B.H.map((x, i) => [x.t, B.w[i]]).filter(x => Math.abs(x[1]) > 1e-9).map(([x, w]) => `${x},${+(100 * w).toFixed(6)}%`).join("\n"), of = source(cur()), next = () => ({text: text(), kind: "weight", value: P.assumed ? "" : P.value});
+  const keepIt = () => { Object.assign(st, next()); st.add = ""; run(true); }, tryOut = () => { const o = next(); st.add = ""; branch(o); };
   return [h("h2", {}, small ? `${verb} ${size} ${t} would barely change volatility, at ${pct(z.after)}` : `${verb} ${size} ${t} would ${d_ < 0 ? "lower" : "raise"} volatility from ${pct(z.before)} to ${pct(z.after)}`), h("p", {class: "muted"}, `${a[1]}. ${st.trim && s_ > 0 ? "Everything else is trimmed evenly to pay for it." : s_ < 0 ? "The proceeds go to cash." : B.cash < -.0005 ? `Paid for in cash, which leaves ${pct(-B.cash)} of the account borrowed.` : "Paid for from cash."}${z.held ? ` You already hold it, so this takes it to ${pct(B.w[z.k])}.` : ""}`), z.made > .005 && h("p", {class: "note"}, `${t} has no prices for ${pct(z.made, 0)} of the window. Those days are simulated from its factor links, so treat the result as rougher.`),
     h("div", {class: "tiles"}, tile(num(z.corr), "its correlation with your portfolio, over the window"), tile(num(z.usual), "usual correlation, since 2007 or its first price"), tile(num(z.crash), "correlation in the market's worst months"), tile(pct(B.share[z.k]), `of the risk, from ${pct(Math.abs(B.w[z.k]))} of the account`)),
     h("p", {}, G.length ? `It moves with ${list(G.sort((x, y) => Math.abs(B.w[y]) - Math.abs(B.w[x])).map(i => B.H[i].t))}, so they act as one group.` : z.held ? "It doesn't move closely with anything else you hold." : "It doesn't move closely with anything you hold, so it would stand on its own."),
     h("div", {class: "fit"}, table(["", "Now", z.held ? "After" : "With it"], [["Volatility a year", ...delta(z.before, z.after, v => pct(v, 2))], [`${pct(c, 0)} one-day loss`, ...delta(was.hist.var, now.hist.var, loss)], ["Average loss beyond it", ...delta(was.hist.es, now.hist.es, loss)], ["Exposure to US stocks", ...delta(A.beta[0], B.beta[0], v => num(v))], ["Average correlation between holdings", ...delta(A.H.length > 1 ? A.lw.corr : null, B.H.length > 1 ? B.lw.corr : null, v => num(v))], ["Equal, unrelated bets", ...delta(A.ratio ** 2, B.ratio ** 2, v => num(v, 1))], [cap(worst.n), ...delta(worst.total, redo, v => sgn(v))]])),
     h("h3", {}, low === 0 ? "More of it only adds risk" : Math.abs(low) >= .5 ? "Risk keeps falling up to half the account" : `Volatility would be lowest with about ${pct(Math.abs(low), 0)} ${s_ < 0 ? "short" : z.held ? "more" : "in it"}`), h("div", {class: "box"}, chart({x: grid.map(v => pct(v, 0)), w: 900, series: [{name: "volatility a year", v: vs, col: S1}], ref: ["Now", z.before], fmt: v => pct(v), name: `Volatility by size of ${t}`, full: v => `${v} ${z.held ? "more " : ""}in ${t}`})), how("Below the dashed line, the holding lowers risk. The minimum is not a recommended size."),
     show_.length > 0 && [h("h3", {}, `${t} moves most like ${A.H[o[0]].t}, at ${num(B.corr[z.k][o[0]])}`), h("div", {class: "box"}, bars(show_.map(i => ({n: A.H[i].t, full: A.meta[i][1], v: [B.corr[z.k][i]]})), ["Correlation with " + t], v => num(v), `Correlation of ${t} with each holding`)), o.length > 14 && h("p", {class: "muted small"}, "The nine most alike and the five least."), how("Longer bars are holdings it would double up on. Bars near zero or to the left are ones it would balance.")],
-    h("p", {class: "noprint"}, h("button", {class: "btn", type: "button", onclick: keepIt}, "Use this as my portfolio")), h("p", {class: "muted small noprint"}, "This replaces the portfolio on this page with the new weights. Export the current one first if you want to keep it.")];
+    h("div", {class: "set noprint"}, h("button", {class: "btn", type: "button", onclick: tryOut}, of ? `Add to this copy and compare with ${of.name}` : "Save as a changed copy and compare"), h("button", {class: "btn", type: "button", onclick: keepIt}, "Use this as my portfolio")), h("p", {class: "muted small noprint"}, `${of ? "Both update this copy" : "A changed copy leaves this portfolio as it is. The second button replaces its holdings"} with the new weights.`)];
 }
 // files in and out. Everything stays in the browser
 const fileOf = (rows, name) => { const q = v => v == null ? "" : /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v, a = h("a", {download: name, href: URL.createObjectURL(new Blob(["\uFEFF" + rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv"}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
@@ -235,15 +276,21 @@ function exporter() {
 addEventListener("click", e => { document.querySelectorAll("details.menu[open]").forEach(m => { if (!m.contains(e.target)) m.open = false; }); }); addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach(m => { m.open = false; }); });
 function save() { const K = R.FACTORS, head = ["Ticker", "Name", "Group", "Weight", "Value", "Volatility", "Share of risk", "Share of worst-day loss", "Days to sell", ...K.map(k => "Exposure: " + FAC[k][0]), "Explained by factors"], rows = A.H.map((x, i) => [x.t, A.meta[i][1], A.meta[i][2], x.w, x.w * P.value, A.vols[i], A.share[i], A.tail[i], A.days[i], ...x.fit.b, x.fit.r2]); fileOf([head, ...rows], `portfolio-risk-${stamp()}.csv`); }
 function settings() {
-  const pick = (label, k, opts, re = true) => { const e = h("select", {onchange: ev => { st[k] = typeof st[k] === "number" ? +ev.target.value : ev.target.value; re ? run() : (work(), keep(), show()); }}, opts.map(([v, n]) => h("option", {value: v}, n))); e.value = st[k]; return h("label", {}, label, e); };
-  return h("div", {class: "set noprint"}, pick("Window", "look", [[252, "1 year"], [504, "2 years"], [756, "3 years"], [1260, "5 years"], [2520, "10 years"]]), pick("Confidence", "conf", [[.99, "99%"], [.95, "95%"]], false), pick("Benchmark", "bench", [["SPY", "S&P 500 (SPY)"], ["VTI", "US total market (VTI)"], ["QQQ", "Nasdaq-100 (QQQ)"], ["IWM", "Small companies (IWM)"], ["ACWI", "World stocks (ACWI)"], ["AGG", "US bonds (AGG)"]]),
+  return h("div", {class: "set noprint"}, chooser(), ...picks(),
     h("div", {class: "files"}, h("span", {class: "muted small", style: "align-self:center"}, `${A.H.length} position${ones(A.H.length)} · ${usd(P.value)}`), h("a", {class: "btn", href: "#portfolio"}, "Edit portfolio"), exporter()));
+}
+const chooser = () => { if (used().length < 2 && !(used().length === 1 && !cur().text)) return null; const e = h("select", {onchange: ev => open(ev.target.value)}, book.list.filter(p => p.text || p === cur()).map(p => h("option", {value: p.id}, p.name))); e.value = book.cur; return h("label", {}, "Portfolio", e); };
+function picks() {
+  const pick = (label, k, opts, re = true) => { const e = h("select", {onchange: ev => { st[k] = typeof st[k] === "number" ? +ev.target.value : ev.target.value; if (A) re ? run() : (work(), keep(), route()); else { keep(); route(); } }}, opts.map(([v, n]) => h("option", {value: v}, n))); e.value = st[k]; return h("label", {}, label, e); };
+  return [pick("Window", "look", [[252, "1 year"], [504, "2 years"], [756, "3 years"], [1260, "5 years"], [2520, "10 years"]]), pick("Confidence", "conf", [[.99, "99%"], [.95, "95%"]], false), pick("Benchmark", "bench", [["SPY", "S&P 500 (SPY)"], ["VTI", "US total market (VTI)"], ["QQQ", "Nasdaq-100 (QQQ)"], ["IWM", "Small companies (IWM)"], ["ACWI", "World stocks (ACWI)"], ["AGG", "US bonds (AGG)"]])];
 }
 let notice = null, draft = null, guide = "";
 function landing(errors, text) { notice = errors || null; draft = text ?? null; if (A && location.hash !== "#portfolio") location.hash = "#portfolio"; else portfolio(); }
-function nav(cur) {
+function nav(at) {
   const T = $("tabs"); T.hidden = false;
-  T.replaceChildren(h("a", {href: "#portfolio", class: "home", "aria-current": cur === "portfolio" ? "page" : null}, "Portfolio"), ...(A ? TABS.map(([k, n]) => h("a", {href: "#" + k, "aria-current": k === cur ? "page" : null}, n)) : []));
+  T.replaceChildren(h("a", {href: "#portfolio", class: "home", "aria-current": at === "portfolio" ? "page" : null}, "Portfolio"), used().length > 1 ? h("a", {href: "#compare", class: "home", "aria-current": at === "compare" ? "page" : null}, "Compare") : "", ...(A ? [["sum", "Overview"], ...GROUPS.map(([n, ks]) => [ks[0], n, ks]), ["how", "Methodology"], ["all", "Full report"]].map(([k, n, ks]) => h("a", {href: "#" + k, "aria-current": (ks ? ks.includes(at) : k === at) ? "page" : null}, n)) : []).filter(Boolean));
+  let U = $("subtabs"); if (!U) { U = h("nav", {id: "subtabs", class: "seg noprint", "aria-label": "Tabs in this group"}); T.after(U); }
+  const g = A && group(at); U.hidden = !g; U.replaceChildren(...(g ? g[1].map(k => h("a", {href: "#" + k, "aria-current": k === at ? "page" : null}, TABS.find(z => z[0] === k)[1])) : []));
   const on = T.querySelector("[aria-current]"); if (on && (on.offsetLeft - T.offsetLeft < T.scrollLeft || on.offsetLeft - T.offsetLeft + on.offsetWidth > T.scrollLeft + T.clientWidth)) T.scrollLeft = on.offsetLeft - T.offsetLeft - 120;
 }
 function portfolio() {
@@ -252,26 +299,104 @@ function portfolio() {
   const help = h("div", {class: "guide", "aria-live": "polite"}), showGuide = k => { guide = guide === k ? "" : k; const g = BROKERS.GUIDES.find(z => z[0] === guide); help.replaceChildren(...(g ? [h("b", {}, g[1] + ": "), g[2]] : [])); help.hidden = !g; brokers.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === guide))); };
   const brokers = h("div", {class: "seg"}, BROKERS.GUIDES.map(([k, n]) => h("button", {type: "button", "data-k": k, "aria-pressed": "false", onclick: () => showGuide(k)}, n)));
   const account = () => { const v = h("input", {class: "field", inputmode: "decimal", value: Math.round(P.value), onchange: e => { const x = +e.target.value.replace(/[$,\s]/g, ""); st.value = x > 0 ? x : ""; run(); }}), k = h("select", {onchange: e => { st.kind = e.target.value; run(); }}, [["", `As read (${{equal: "equal weights", weight: "weights", shares: "shares", value: "dollars"}[P.kind]})`], ["weight", "Weights"], ["shares", "Shares"], ["value", "Dollars"], ["equal", "Ignored: equal weights"]].map(([x, n]) => h("option", {value: x}, n))); k.value = st.kind; return h("div", {class: "set"}, h("label", {}, "Account value, $", v), h("label", {}, "Amounts are", k)); };
-  $("page").replaceChildren(...[h("h1", {}, "Portfolio"),
+  const c = cur(), name = h("input", {class: "field", value: c.name, "aria-label": "Portfolio name", maxlength: 60, onchange: e => { c.name = e.target.value.trim() || c.name; e.target.value = c.name; shelve(); portfolio(); }});
+  const shelf = h("div", {class: "book seg", role: "group", "aria-label": "Your portfolios"}, book.list.map(p => h("button", {type: "button", "aria-pressed": String(p === c), onclick: () => p !== c && open(p.id, "#portfolio")}, p.name)), h("button", {type: "button", class: "add", onclick: fresh}, "+ New portfolio"), used().length > 1 && h("a", {href: "#compare"}, "Compare all →"));
+  $("page").replaceChildren(...[h("h1", {}, "Portfolio"), shelf,
+    h("div", {class: "set"}, h("label", {}, "Name", name), (book.list.length > 1 || c.text) && h("button", {class: "btn", type: "button", style: "align-self:end", onclick: drop}, "Delete portfolio")),
     A ? h("p", {class: "muted"}, `${A.H.length} position${ones(A.H.length)} · ${usd(P.value)} · `, h("a", {href: "#sum"}, "View analysis →")) : h("p", {}, "Paste holdings, import a broker export, or start from a sample. Shares, dollars or weights; negative for shorts."),
     notice && h("p", {class: "note", role: "alert"}, notice.join(" ")),
     h("h2", {}, "Holdings"), t,
-    h("div", {class: "set"}, h("button", {class: "btn main", type: "button", onclick: () => start(t.value)}, A ? "Update analysis" : "Analyse"), h("button", {class: "btn", type: "button", onclick: () => picker.click()}, "Import a file"), h("button", {class: "btn", type: "button", onclick: () => fileOf([["Ticker", "Shares"], ["AAPL", 10], ["SPY", 5], ["CASH", 1000]], "portfolio-template.csv")}, "Download a template"), A && exporter()),
-    h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, "Samples"), Object.entries(SAMPLES).map(([n, x]) => h("button", {class: "btn", type: "button", onclick: () => start(x)}, n))),
+    h("div", {class: "set"}, h("button", {class: "btn main", type: "button", onclick: () => start(t.value)}, A ? "Update analysis" : "Analyse"), A && h("button", {class: "btn", type: "button", onclick: () => tryIt(t.value)}, source(c) ? `Compare with ${source(c).name}` : "Compare changes"), h("button", {class: "btn", type: "button", onclick: () => picker.click()}, "Import a file"), h("button", {class: "btn", type: "button", onclick: () => fileOf([["Ticker", "Shares"], ["AAPL", 10], ["SPY", 5], ["CASH", 1000]], "portfolio-template.csv")}, "Download a template"), A && exporter()),
+    A && h("p", {class: "muted small"}, source(c) ? `This is a changed copy of ${source(c).name}, which stays as it was.` : "Compare changes saves your edits as a copy and shows it beside this portfolio, which stays as it is. Update analysis changes this portfolio itself."),
+    h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, "Samples"), Object.entries(SAMPLES).map(([n, x]) => h("button", {class: "btn", type: "button", onclick: () => sample(n, x)}, n))),
     h("h2", {}, "Import from a broker"), h("p", {class: "muted small"}, "Export positions as CSV or Excel, then import the file or drop it anywhere on this page. Pick a broker for where to find the export."), brokers, help,
     A && [h("h2", {}, "Account"), account()],
     A && [h("h2", {}, "Test a trade"), h("p", {class: "muted small"}, "How buying, selling or shorting one position would change the portfolio's risk."), ...S.add()],
-    h("p", {class: "muted small"}, "Your holdings stay in this browser.")].flat(3).filter(Boolean));
+    h("p", {class: "muted small"}, "Your portfolios stay in this browser.")].flat(3).filter(Boolean));
   showGuide(guide); if (guide === "") help.hidden = true;
 }
-function route() { if (!A || location.hash === "#portfolio") portfolio(); else show(); }
+function route() { if (location.hash === "#compare" && used().length > 1) compare(); else if (!A || location.hash === "#portfolio") portfolio(); else show(); }
 function show() {
   if (!A) return; tipOff(); const tab = TABS.some(z => z[0] === location.hash.slice(1)) ? location.hash.slice(1) : "sum"; nav(tab);
   document.title = `Portfolio risk: ${TABS.find(z => z[0] === tab)[1]}` + " · " + APP; $("page").replaceChildren(...[settings(), ...S[tab]()].flat(3).filter(Boolean));
 }
+// every saved portfolio measured the same way, side by side, and all of them together as one account
+const memo = new Map(), INKS = [S1, S2, S3, "#8e6cd1", "#c49a00", "#d6457a", "#6b6a65"];
+async function measured(p) {
+  const key = JSON.stringify([p.text, p.kind, p.value, st.look, st.bench, st.conf]); if (memo.has(key)) return memo.get(key);
+  const out = (async () => {
+    const hl = RISK_RUN.holdings(ctx, p.text, p.kind); if (hl.error) return {error: hl.error};
+    const r = await pool(hl.w.t, series), b = await series(st.bench), m = RISK_RUN.measure(ctx, hl, r, +st.look); if (m.error) return {error: m.error};
+    const Z = m.A, Q = {unknown: hl.unknown, list: hl.w, value: +p.value || hl.w.value || 1e6, assumed: !+p.value && !hl.w.value, bench: b}; RISK_RUN.work(ctx, Z, Q, st); return {A: Z, P: Q};
+  })().catch(e => { memo.delete(key); throw e; });
+  memo.set(key, out); return out;
+}
+// the portfolios as one: each position in dollars, summed by ticker; a portfolio with no account value counts as $1M
+function together(got) {
+  const by = new Map(); let cash = 0;
+  for (const {P: Q} of got) { const L = Q.list, left = L.cash ?? (L.base === "given" ? 1 - R.sum(L.w) : 0); L.t.forEach((t, i) => by.set(t, (by.get(t) || 0) + L.w[i] * Q.value)); cash += left * Q.value; }
+  return "Ticker,Value\n" + [...by].filter(([, v]) => Math.abs(v) > .005).map(([t, v]) => `${t},${+v.toFixed(2)}`).join("\n") + (Math.abs(cash) > .005 ? `\nCASH,${+cash.toFixed(2)}` : "");
+}
+// two portfolios, one against the other: what differs in the holdings, and what that does to the risk
+function versus(L) {
+  if (L.length < 2) return null;
+  const by = id => L.find(x => x.p.id === id), c = cur(), copy = [c, ...L.map(x => x.p).filter(p => p.of === c.id), ...L.map(x => x.p)].find(p => source(p) && by(p.id) && by(p.of)); let [a, b] = duel.map(by);
+  if (!a || !b || a === b) { [a, b] = copy ? [by(copy.of), by(copy.id)] : [by(c.id) || L[0], null]; b ||= L.find(x => x !== a); }
+  const el = h("div", {}), draw = () => el.replaceChildren(...facing(a, b, L, (x, y) => { a = by(x); b = by(y); duel = [x, y]; draw(); }).flat(3).filter(Boolean)); draw();
+  return {el, copy: source(b.p) === a.p};
+}
+function facing(a, b, L, turn) {
+  const copy = source(b.p) === a.p, pick = (name, x, set) => { const e = h("select", {onchange: ev => set(ev.target.value)}, L.map(z => h("option", {value: z.p.id}, z.p.name))); e.value = x.p.id; return h("label", {}, name, e); };
+  const head = [h("h1", {}, copy ? "What the changes do" : "One against another"), h("div", {class: "set noprint"}, pick(copy ? "Before" : "First", a, v => turn(v, v === b.p.id ? a.p.id : b.p.id)), pick(copy ? "After" : "Second", b, v => turn(v === a.p.id ? b.p.id : a.p.id, v)), h("button", {class: "btn", type: "button", onclick: () => open(b.p.id, "#portfolio")}, copy ? "Edit the changes" : `Edit ${b.p.name}`), copy && h("button", {class: "btn", type: "button", onclick: () => adopt(b.p)}, `Keep the changes in ${a.p.name}`))];
+  const f = Math.max(a.A.from, b.A.from), path = [a, b].map(x => R.path(x.A.p.slice(f))), yr = path.map(p => p.value.at(-1) ** (252 / p.value.length) - 1), k = st.conf, w = [...a.A.past].sort((u, v) => u.total - v.total)[0], z = b.A.past.find(x => x.n === w.n);
+  // the change is taken between the figures as shown, so a row always adds up
+  const gap = (x, y, d) => { if (!has(x) || !has(y)) return "–"; const g = +(+(100 * y).toFixed(d) - +(100 * x).toFixed(d)).toFixed(d); return (g > 0 ? "+" : "") + neg(g.toFixed(d)) + " pts"; }, off = (x, y, d) => { if (!has(x) || !has(y)) return "–"; const g = +(+y.toFixed(d) - +x.toFixed(d)).toFixed(d); return (g > 0 ? "+" : "") + neg(g.toFixed(d)); };
+  const P1 = (n, x, y, d = 1, fmt = v => pct(v, d)) => [n, fmt(x), fmt(y), gap(x, y, d)], N1 = (n, x, y, d = 2) => [n, num(x, d), num(y, d), off(x, y, d)], many = x => x.A.H.length > 1, va = Math.max(0, a.A.risk[k].hist.var), vb = Math.max(0, b.A.risk[k].hist.var), ea = Math.max(0, a.A.risk[k].hist.es), eb = Math.max(0, b.A.risk[k].hist.es), dv = b.A.vol.lw - a.A.vol.lw;
+  const at = x => new Map(x.A.H.map((q, i) => [q.t, [x.A.w[i], x.A.share[i]]])), ma = at(a), mb = at(b), moved = [...new Set([...ma.keys(), ...mb.keys()])].map(t => [t, ma.get(t) || [0, 0], mb.get(t) || [0, 0]]); if (Math.abs(a.A.cash) > 5e-4 || Math.abs(b.A.cash) > 5e-4) moved.push(["Cash", [a.A.cash, 0], [b.A.cash, 0]]);
+  const diff = moved.filter(([, x, y]) => Math.abs(y[0] - x[0]) >= 5e-4).sort((x, y) => Math.abs(y[2][0] - y[1][0]) - Math.abs(x[2][0] - x[1][0])), show_ = diff.slice(0, 25), same = moved.length - diff.length, lost = [a, b].flatMap(x => [x.P.unknown.length && `Not in the data, so left out of ${x.p.name}: ${list(x.P.unknown)}.`, x.A.left.length && `Too new to measure, so left out of ${x.p.name}: ${list(x.A.left)}.`].filter(Boolean));
+  return [head, h("p", {}, Math.abs(dv) < 5e-4 ? `Volatility is about the same: ${pct(b.A.vol.lw)} a year.` : copy ? `The changes ${dv < 0 ? "lower" : "raise"} volatility from ${pct(a.A.vol.lw)} to ${pct(b.A.vol.lw)} a year.` : `${b.p.name} is ${dv < 0 ? "less" : "more"} volatile than ${a.p.name}: ${pct(b.A.vol.lw)} a year against ${pct(a.A.vol.lw)}.`),
+    lost.length > 0 && h("div", {class: "note"}, lost.map(x => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, x))),
+    h("div", {class: "fit"}, table(["", a.p.name, b.p.name, copy ? "Change" : "Difference"], [P1("Volatility a year", a.A.vol.lw, b.A.vol.lw), P1(`1-day VaR, ${pct(k, 0)}`, va, vb, 2), P1("1-day expected shortfall", ea, eb, 2), N1(`Beta to ${st.bench}`, a.A.b.beta, b.A.b.beta), P1(`Max drawdown since ${day(date(f).slice(0, 7))}`, path[0].worst, path[1].worst), P1(cap(w.n), w.total, z.total, 1, v => sgn(v)), P1(`Return a year since ${day(date(f).slice(0, 7))}`, yr[0], yr[1], 1, v => sgn(v)), N1("Average correlation between holdings", many(a) ? a.A.lw.corr : null, many(b) ? b.A.lw.corr : null), N1("Equal, unrelated bets", a.A.ratio ** 2, b.A.ratio ** 2, 1), N1("Positions", a.A.H.length, b.A.H.length, 0)])),
+    h("p", {class: "muted small"}, "Both use today's weights over the same past days. Past returns don't say which will do better."),
+    h("h2", {}, diff.length ? `${diff.length} weight${ones(diff.length)} differ${diff.length === 1 ? "s" : ""}` : "The weights are the same"), diff.length > 0 && table(["Holding", "Weight: " + a.p.name, "Weight: " + b.p.name, copy ? "Change" : "Difference", "Share of risk: " + a.p.name, "Share of risk: " + b.p.name], show_.map(([t, x, y]) => [t, pct(x[0]), pct(y[0]), gap(x[0], y[0], 1), t === "Cash" ? "–" : pct(x[1]), t === "Cash" ? "–" : pct(y[1])])), (diff.length > show_.length || same > 0) && h("p", {class: "muted small"}, [diff.length > show_.length && "The 25 largest are shown.", same > 0 && `${same} other${ones(same)} ${same === 1 ? "is" : "are"} unchanged.`].filter(Boolean).join(" ")),
+    h("h2", {}, `Growth of $1 since ${day(date(f))}`), h("div", {class: "box"}, timeline(path[0].value, f, {label: a.p.name, fmt: x => num(x, 1), tip: x => num(x), name: `Growth of 1 in ${a.p.name} and ${b.p.name}`, more: [{name: b.p.name, v: path[1].value, col: S2}]}))];
+}
+let comparing = 0;
+async function compare() {
+  const mine = ++comparing, L = used(); tipOff(); nav("compare"); document.title = "Compare portfolios · " + APP;
+  const top = [h("div", {class: "set noprint"}, ...picks()), h("h1", {}, `${L.length} portfolios side by side`)];
+  $("page").replaceChildren(...top, h("p", {class: "muted"}, "Measuring…"));
+  let got; try { got = await Promise.all(L.map(measured)); } catch (e) { console.error(e); if (mine === comparing) $("page").replaceChildren(...top, h("p", {}, "Couldn't load the price histories. Check your connection, then try again.")); return; }
+  const ok = L.map((p, i) => ({p, ...got[i]})).filter(x => x.A), bad = L.map((p, i) => [p, got[i]]).filter(([, g]) => g.error);
+  let all = null, text = "";
+  const own = ok.filter(x => !source(x.p)); if (own.length > 1) { text = together(own); try { all = await measured({text, kind: "value", value: ""}); } catch (e) { console.error(e); } if (all && all.error) all = null; }
+  if (mine !== comparing || location.hash !== "#compare") return;
+  const rows = ok.map((x, i) => ({...x, ink: INKS[i % INKS.length]})).concat(all ? [{p: {name: "All together", id: ""}, ...all, ink: "var(--fg)", sum: true}] : []);
+  const a = Math.max(...rows.map(x => x.A.a)), f = a;
+  const grow = x => { let g = 1; return Array.from(x.A.p.slice(f), v => (g *= 1 + v)); }, yearly = x => { const g = grow(x); return g[g.length - 1] ** (252 / g.length) - 1; };
+  const big = x => { const i = order(x.A.w)[0]; return `${x.A.H[i].t} ${pct(x.A.w[i], 0)}`; }, most = x => { const i = x.A.share.indexOf(Math.max(...x.A.share)); return `${x.A.H[i].t} ${pct(x.A.share[i], 0)}`; };
+  const go = x => x.sum ? h("td", {class: "l sw"}, h("i", {style: `background:${x.ink}`}), h("b", {}, x.p.name)) : h("td", {class: "l sw"}, h("i", {style: `background:${x.ink}`}), h("a", {href: "#sum", onclick: e => { e.preventDefault(); open(x.p.id, "#sum"); }}, x.p.name));
+  const c = pct(st.conf, 0), worst = x => [...x.A.past].sort((u, v) => u.total - v.total)[0];
+  const R_ = (s => s.map((r, i) => s.map((q, j) => i === j ? 1 : (() => { const u = r.A.p.slice(a), v = q.A.p.slice(a), C = R.covOf([u, v], 1); return C[0][1] / Math.sqrt(C[0][0] * C[1][1]); })())))(rows.filter(x => !x.sum && !source(x.p)));
+  const shared = (() => { const by = new Map(); own.forEach(x => new Set(x.A.H.map(z => z.t)).forEach(t => by.set(t, (by.get(t) || 0) + 1))); return [...by].filter(([, k]) => k > 1).sort((u, v) => v[1] - u[1]); })();
+  const pair = versus(ok);
+  $("page").replaceChildren(...[top[0], pair && pair.copy && pair.el, top[1],
+    h("p", {class: "muted"}, `Daily returns from ${when(a)} to ${when(IX.dates.length - 1)}, against ${st.bench}.${ok.some(x => x.P.assumed) ? " Portfolios without an account value count as $1M in the total." : ""}${all && own.length < ok.length ? " Changed copies are left out of the total." : ""}`),
+    bad.length > 0 && h("div", {class: "note"}, bad.map(([p, g]) => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, `${p.name}: ${g.error}`))),
+    table(["", "Positions", "Value", "Volatility", `1-day VaR, ${c}`, "Expected shortfall", `Beta to ${st.bench}`, "Max drawdown", "Worst scenario", "Annualized return", "Largest position", "Largest risk"],
+      rows.map(x => [go(x), x.A.H.length, x.P.assumed && !x.sum ? "–" : usd(x.P.value), pct(x.A.vol.lw), loss(x.A.risk[st.conf].hist.var), loss(x.A.risk[st.conf].hist.es), num(x.A.b.beta), pct(x.A.rec.path.worst), h("td", {title: worst(x).n}, sgn(worst(x).total)), sgn(yearly(x)), big(x), most(x)])),
+    all && h("div", {class: "set noprint"}, h("button", {class: "btn", type: "button", onclick: () => { const p = blank("All together"); Object.assign(p, {text, kind: "value"}); open(p.id, "#sum"); }}, "Analyse all together as a portfolio")),
+    pair && !pair.copy && pair.el,
+    h("h2", {}, `Growth of $1 since ${day(date(f))}`), h("div", {class: "box"}, timeline(grow(rows[0]), f, {label: rows[0].p.name, fmt: x => num(x, 1), tip: x => num(x), name: "Growth of 1", more: rows.slice(1).map(x => ({name: x.p.name, v: grow(x), col: x.ink}))})),
+    R_.length > 1 && [h("h2", {}, "Correlation between portfolios"), table(["", ...rows.filter(x => !x.sum && !source(x.p)).map(x => x.p.name)], rows.filter(x => !x.sum && !source(x.p)).map((x, i) => [go(x), ...R_[i].map(v => num(v))]))],
+    shared.length > 0 && [h("h2", {}, "Held in more than one"), h("p", {}, list(shared.map(([t, k]) => `${t} (${k})`)))]].flat(3).filter(Boolean));
+}
 fetch(DATA + "index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
   IX = x; ctx = RISK_RUN.prepare(x, R); ({X, byKey, d} = ctx);
-  addEventListener("hashchange", () => { route(); scrollTo(0, 0); }); try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && typeof o.text === "string") st = {...st, ...o}; } catch {} st.text ? run() : landing();
+  addEventListener("hashchange", () => { route(); scrollTo(0, 0); }); try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) st = {...st, ...o}; } catch {}
+  try { const b = JSON.parse(localStorage.getItem(BOOK)); if (b && Array.isArray(b.list)) book = {cur: b.cur, list: b.list.filter(p => p && p.id && typeof p.text === "string")}; } catch {}
+  if (!book.list.length) { const p = blank(); if (typeof st.text === "string") Object.assign(p, {text: st.text, kind: st.kind || "", value: st.value || ""}); book.cur = p.id; shelve(); }
+  if (!cur()) book.cur = book.list[0].id; const c = cur(); Object.assign(st, {text: c.text, kind: c.kind, value: c.value}); st.text ? run() : landing();
 }).catch(e => { console.error(e); $("page").replaceChildren(h("h1", {}, "Portfolio risk"), h("p", {}, "Couldn't load the price data. Reload the page to try again.")); });
 </script>
 </body></html>
