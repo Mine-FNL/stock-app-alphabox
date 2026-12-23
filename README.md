@@ -3,7 +3,7 @@
 Three pages for reading about US companies and portfolios:
 
 - **Lookup** (`web/index.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks and 8-K events.
-- **Rankings** (`web/rankings.html`): every company ranked by lens or by measure.
+- **Rankings** (`web/rankings.html`): every company ranked by lens or by measure. Its Performance tab shows which factors, sectors and industries have been doing well.
 - **Portfolio risk** (`web/risk.html`): paste or drop in a portfolio (CSV, text or a broker's Excel export) and get a full risk breakdown. That covers volatility, VaR, factor exposures, holdings that move together, crash correlations, stress episodes, drawdown and liquidity. All the maths runs in the browser (`web/risk-math.js`), so a portfolio never reaches the server.
 
 The pages are static. Their data is JSON built on your machine from Sharadar, Yahoo and Kenneth French's factor library, then uploaded to Cloudflare. Nothing refreshes on its own.
@@ -27,7 +27,7 @@ The free sources need no account. Yahoo Finance is reached through `yfinance`, w
 ```sh
 make setup                          # Python environment
 make pull                           # the raw data already on S3 (about 2.2 GB the first time)
-make data                           # extract and build both data sets into data/derived/ (about 4 minutes)
+make data                           # extract and build both data sets into data/derived/ (about 6 minutes)
 make serve                          # http://localhost:8800/
 make test
 ```
@@ -60,6 +60,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `scripts/fetch.py` | Fetches into `data/raw/<source>/<UTC time>/`. Raw files are written once, made read-only and listed in `manifest.json` with a hash |
 | `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet` |
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
+| `scripts/build_performance.py` | Returns of factor baskets, sectors and industries over the past year, written to `performance.json` in the same folder. Run it after `build_stock_pages.py`, which replaces that folder |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |

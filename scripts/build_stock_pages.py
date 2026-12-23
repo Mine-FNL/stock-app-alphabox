@@ -242,8 +242,9 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
             "px": {"end": [f"{d:%Y-%m-%d}" for d in p.index[-1262:]], "v": [float(v) for v in p.iloc[-1262:]]}}
 
 
-def rank(all_: dict[str, dict]) -> None:
-    """Where each company stands on each measure, 0 (worst) to 100 (best): against its industry and against every company over PEER_CAP."""
+def rank(all_: dict[str, dict], peers: bool = True) -> None:
+    """Where each company stands on each measure, 0 (worst) to 100 (best): against its industry and against every company over PEER_CAP.
+    peers=False leaves out each company's list of similar ones, the slow part."""
     d = pd.DataFrame({k: c["m"] | {"industry": c["industry"], "sector": c["sector"], "cap": c["cap"] or 0} for k, c in all_.items()}).T
     d[list(METRICS)] = d[list(METRICS)].astype(float)
     big = d[(d.cap >= PEER_CAP)]
@@ -273,10 +274,12 @@ def rank(all_: dict[str, dict]) -> None:
             mine = [c["rank"][m] for m, (lens, _, _, _, banks) in METRICS.items() if lens == z and (banks if c["financial"] else m not in BANKS_ONLY)]
             got = [[r[i] for r in mine if r[i] is not None] for i in (0, 1)]
             c["lens"][z] = [round(sum(g) / len(g)) if len(g) * 2 >= len(mine) and g else None for g in got]
+        if not peers:
+            continue
         near = []
         if c["cap"]:              # closest in size: from the industry first, within ten times either way, then from the sector
             gap = (np.log10(big.cap.astype(float)) - math.log10(c["cap"])).abs().drop(k, errors="ignore").sort_values()
-            same = [i for i in gap.index if gap[i] <= 1 and all_[i]["industry"] == c["industry"]][:8]
+            same = [i for i in gap.index if all_[i]["industry"] == c["industry"] and gap[i] <= 1][:8]
             near = same if len(same) >= 4 else same + [i for i in gap.index if all_[i]["sector"] == c["sector"] and i not in same][:8 - len(same)]
         c["peers"] = [{"t": i, "name": all_[i]["name"], "cap": all_[i]["cap"], **{z: all_[i]["x"][z] for z in ("pe", "evebitda", "pb", "evsales")},
                        **{z: all_[i]["m"][z] for z in ("ey", "rev_g", "opm", "roic", "roe")}, "y1": (all_[i]["returns"]["1y"] or [None])[0]} for i in near]

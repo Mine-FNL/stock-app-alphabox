@@ -83,6 +83,12 @@ const PriceChart = (() => {
       seg(span, ["3M", "6M", "1Y", "3Y", "All"], k => { range = k; zoom(k); }, "1Y");
       lines.append(h("button", {type: "button", "aria-pressed": "true", title: "Moving averages of 50 and 200 bars",
         onclick: ev => { showMa = !showMa; ev.currentTarget.setAttribute("aria-pressed", String(showMa)); draw(); }}, "MA 50 / 200"));
+      // a log scale gives equal percentage moves equal height, so early years stay readable; the choice is kept for every chart
+      let log = false; try { log = localStorage.getItem("price-log") === "1"; } catch {}
+      const scale = () => candles.priceScale().applyOptions({mode: log ? L.PriceScaleMode.Logarithmic : L.PriceScaleMode.Normal});
+      lines.append(h("button", {type: "button", "aria-pressed": String(log), title: "Log price scale: equal percentage moves take equal height",
+        onclick: ev => { log = !log; ev.currentTarget.setAttribute("aria-pressed", String(log)); scale(); try { localStorage.setItem("price-log", log ? "1" : "0"); } catch {} }}, "Log scale"));
+      scale();
       draw(); zoom(range);
       chart.subscribeCrosshairMove(p => say(p.time ? rows.find(r => r.time === (typeof p.time === "string" ? p.time : iso(Date.UTC(p.time.year, p.time.month - 1, p.time.day)))) : rows[rows.length - 1]));
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => live === chart && chart.applyOptions(look()));

@@ -28,6 +28,7 @@ fetch-free:       ## Yahoo funds and French factors only
 data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
+	$(PY) scripts/build_performance.py
 	$(PY) scripts/build_risk_data.py
 	$(PY) scripts/build_status.py
 
