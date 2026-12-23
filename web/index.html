@@ -36,7 +36,7 @@ function facts() {
   const c = C;
   return [h("h1", {}, `${c.name} (${c.t})`), h("p", {class: "muted", style: "margin-bottom:2px"}, [c.industry, c.sector, c.exchange, c.location].filter(Boolean).join(" · "), c.sec && [" · ", h("a", {href: c.sec, rel: "noreferrer", target: "_blank"}, "SEC filings")], /^https?:/.test(c.site || "") && [" · ", h("a", {href: c.site, rel: "noreferrer", target: "_blank"}, "Website")]),
     h("p", {class: "small muted"}, `Price at the close on ${day(c.price_date)}. Accounts to ${day(c.period)}, filed ${day(c.filed)}.` + (c.currency !== "USD" ? ` The company reports in ${c.currency}; its accounts are shown in that currency, with per-share figures for one US-listed share.` : "")),
-    c.stale && h("p", {class: "note"}, `These accounts are old: the last ones held end ${day(c.period)}. Newer ones may exist that aren't here.`)];
+    c.stale && h("p", {class: "note"}, `Latest accounts end ${day(c.period)}; newer ones may exist.`)];
 }
 function keyData() {
   const c = C, x = c.x, m = c.m, y = c.returns["1y"], row = (n, v, tab, sub) => v === "–" ? null : [h("td", {}, tab ? h("a", {href: to(tab, sub)}, n) : n), v];
@@ -55,7 +55,7 @@ function summary() {
 function readout() {
   const l = (t, a, none) => box(t, null, a.length ? h("ul", {}, a.map(([x, go]) => h("li", {}, x + " ", h("a", {class: "more", href: to(...go.split("/"))}, "Why →")))) : h("p", {class: "muted"}, none));
   return [h("h2", {}, "What stands out"), h("div", {class: "two"}, l("In its favour", C.read.good, "Nothing crossed the lines this page checks."), l("Worth a question", C.read.bad, "Nothing crossed the lines this page checks.")),
-    how("The same fixed rules run on every company, and each line gives the number that set it off. It's a list of what to look into, not a view on whether to buy. It can't see news, management, competition or what analysts expect.")];
+    how("Fixed rules, applied to every company. A prompt for research, not a recommendation.")];
 }
 function quarterTitle() {
   const {q, qy} = C; if (!q) return "No quarterly accounts held"; const g = chg(q.revenue, qy && qy.revenue), e = chg(q.epsdil, qy && qy.epsdil);
@@ -69,12 +69,12 @@ function quarter() {
   const cell = v => h("td", {class: tone(v)}, sgn(v)), mrow = (n, k) => { const a = m(q, k), b = m(qp, k), z = m(qy, k); return has(a) ? [n, pct(a), pct(b), pct(z), ...[b, z].map(w => { const d = has(w) ? a - w : null; return h("td", {class: tone(d)}, pts(d)); })] : null; };
   const rows = [row("Revenue", "revenue", cash), !C.financial && row("Gross profit", "gp", cash), row("Operating profit", "opinc", cash), row("Net profit", "netinccmn", cash), row("Earnings a share, diluted", "epsdil", v => num(v)), !C.financial && row("Cash from operations", "ncfo", cash), !C.financial && row("Free cash flow", "fcf", cash), !C.financial && mrow("Gross margin", "gp"), mrow("Operating margin", "opinc"), mrow("Net margin", "netinccmn")].filter(Boolean);
   const Q = C.quarters, r = C.reactions, lab = z => { const [y, mo] = z.split("-"); return MON[mo - 1] + " " + y.slice(2); };
-  return [h("h2", {}, title), months > 4 && h("p", {class: "note"}, `This company reports every ${months} months, so "quarter" here means its latest report.`),
+  return [h("h2", {}, title), months > 4 && h("p", {class: "note"}, `Reports every ${months} months; "quarter" means the latest report.`),
     table(["", day(q.end.slice(0, 7)), "Quarter before", "Year before", "On the quarter", "On the year"], rows),
     h("div", {class: "two"}, box("Revenue by quarter", C.currency, chart({x: Q.end, lab, full: day, series: [{name: "Revenue", v: Q.revenue, col: S1}], kind: "col", fmt: big, name: "Revenue by quarter"})),
       box("Earnings a share by quarter", "diluted, " + C.currency, chart({x: Q.end, lab, full: day, series: [{name: "Earnings a share", v: Q.epsdil, col: S1}], kind: "col", fmt: v => num(v), name: "Earnings a share by quarter"})),
       r.length > 1 && box(`Results moved the stock ${pct(med(r.map(z => Math.abs(z[1]))))} either way, typically`, "two-day move, percent", chart({x: r.map(z => z[0]), lab, full: day, series: [{name: "Stock", v: r.map(z => z[1]), col: S1}, {name: "Less the S&P 500", v: r.map(z => z[2]), col: S2}], kind: "col", fmt: v => pct(v), tip: v => sgn(v), name: "Stock move around each results release"}))),
-    how("A dash means the change can't be given as a percentage, because the figure was negative then or is now. Compare with the year before first: many businesses are seasonal, so a fall on the quarter can be normal. Green means the figure rose, red that it fell.", "The results chart runs from the close before the filing to the close after it, because the hour of release isn't held. A release filed late with the SEC can miss the real move.", "What isn't here: whether results beat analysts' forecasts, or the company's own guidance. The data has neither.")];
+    how("A dash: no percentage change across a negative figure. Results moves are close-to-close around the filing.")];
 }
 const LENS = {value: ["Value", "how cheap it is for what it earns and owns"], quality: ["Quality", "how much it earns on what it uses, and whether the profit is cash"], growth: ["Growth", "how fast sales and margins are rising"], momentum: ["Momentum", "how the share price has done lately"], stability: ["Stability", "how steady the price is, and how little debt it carries"], payout: ["Payout", "what it hands back to shareholders"]};
 const best = () => Object.entries(C.lens).filter(([, v]) => has(v[0])).sort((a, b) => b[1][0] - a[1][0]);
@@ -86,7 +86,7 @@ function lensBars() {
   for (const [k, v] of Object.entries(C.lens)) grid.append(h("a", {href: to("lens", k)}, LENS[k][0]), meter(v[0]), h("span", {class: "n"}, v[0] ?? "–"), h("span", {class: "n " + tone(moved(k))}, has(moved(k)) ? signed(moved(k)) : "–"), h("span", {class: "n"}, v[1] ?? "–"));
   return h("div", {class: "box"}, grid, h("p", {class: "small muted", style: "margin:8px 0 0"}, `0 to 100, where 50 is the middle of ${g.n} companies${g.level === "sector" ? " in its sector, because its industry has too few" : ""}. "3 months" is the change since ${day(IX.before)}. Tap a lens to open it.`));
 }
-const lensHow = () => how("A score of 80 means it beats about 80% of its peers on the average of that lens's measures. More is always better: cheaper, steadier or less indebted also scores higher. Market compares it with every US-listed company worth over $100 million.", "The earlier scores use only the prices and accounts that were public on that day, for every company. A score can move because the company changed or because its peers did.", "These are descriptions of today. None has been tested here as a way to pick stocks, and lenses often disagree: good companies are rarely cheap.");
+const lensHow = () => how("Percentile against peers; higher is always better. Market: all US companies over $100M. Past scores are point-in-time.");
 const counts = k => C.financial || !IX.banks_only.includes(k);
 const kids = z => Object.keys(IX.metrics).filter(k => IX.metrics[k][0] === z && has(C.m[k])), val = (k, v) => FMT[IX.metrics[k][2]](v);
 // Where each measure comes from: [what it is, top line, bottom line, what to watch]. Lines are [name, figure].
@@ -125,7 +125,7 @@ function lensPage(z) {
   return [h("h2", {}, `${LENS[z][0]}: ${has(v[0]) ? v[0] + " of 100" : "not enough figures to score"}${has(d) ? d ? `, ${d > 0 ? "up" : "down"} ${Math.abs(d)} in three months` : ", unchanged in three months" : ""}`), h("p", {class: "muted"}, `${LENS[z][0]} is ${LENS[z][1]}. Scored against ${C.group.n} companies in ${C.group.name}; against the whole market it scores ${v[1] ?? "–"}.`),
     strong.length > 1 && h("p", {class: "sum"}, `Helped most by ${IX.metrics[strong[0]][1].toLowerCase()} (${C.rank[strong[0]][0]}), held back most by ${IX.metrics[strong[strong.length - 1]][1].toLowerCase()} (${C.rank[strong[strong.length - 1]][0]}).`),
     h("div", {class: "list"}, ks.map(k => h("a", {class: "pick", href: to("lens", k)}, h("span", {}, IX.metrics[k][1], h("span", {class: "muted small", style: "display:block"}, `peer median ${val(k, C.rank[k][2])}` + (C.then && has(C.then.m[k]) ? `, was ${val(k, C.then.m[k])}` : "") + (counts(k) ? "" : ". Not counted in the score: it matters mainly for banks"))), h("span", {class: "n"}, val(k, C.m[k])), meter(C.rank[k][0]), h("span", {class: "n"}, C.rank[k][0] ?? "–"), h("span", {class: "muted"}, "›")))),
-    h("p", {class: "small muted"}, "Each row gives the figure now, then its score against peers. Tap one for how it's worked out, its history and the full ranking."), z === "value" && openTab("val", "See the same thing as multiples"), z === "growth" && openTab("ern", "See the latest quarter"), z === "stability" && openTab("debt", "See debt and cash"), z === "momentum" && openTab("gp", "See the price"), z === "payout" && openTab("debt", "See where the cash went"), z === "quality" && openTab("fa", "See the margins by year"), lensHow()];
+    z === "value" && openTab("val", "See the same thing as multiples"), z === "growth" && openTab("ern", "See the latest quarter"), z === "stability" && openTab("debt", "See debt and cash"), z === "momentum" && openTab("gp", "See the price"), z === "payout" && openTab("debt", "See where the cash went"), z === "quality" && openTab("fa", "See the margins by year"), lensHow()];
 }
 // price measures through time, from the daily prices the page already has
 function priceHistory(k) {
@@ -178,7 +178,7 @@ function valuation() {
   const x = C.x, H = C.hist, names = multiples();
   const peer = k => med(C.peers.map(p => p[k])), rows = [["Price to earnings", x.pe, "pe", "pe"], ["EV / EBITDA", x.evebitda, "evebitda", "evebitda"], ["EV / sales", x.evsales, "evsales", "evsales"], ["Price to free cash flow", x.pfcf, "pfcf"], ["Price to profit before depreciation", x.pffo, "pffo"], ["Price to sales", x.ps, "ps", "ps"], ["Price to book", x.pb, "pb", "pb"]].filter(r => has(r[1])).map(([n, v, q, p]) => [n, mult(v), mult(C.then && C.then.x[q]), p && H[p] ? mult(med(H[p])) : "–", p && p !== "ps" ? mult(peer(p)) : "–"]);
   return [h("h2", {}, valueTitle()),
-    h("div", {class: "two"}, h("div", {}, table(["Multiple", "Now", "3 months ago", "10-year median", "Peer median"], rows), how("A multiple is the price of the company divided by one yearly figure. High can mean expensive, or that buyers expect growth. The median is the middle value: half the months, or half the companies, are above it. Ten years is the longest used; a newer company has less. Peers are the companies in the peer table below.", "EV is enterprise value: market value plus debt, less cash. Months with a loss are left out, which flatters the history of a company that swings in and out of profit.")),
+    h("div", {class: "two"}, h("div", {}, table(["Multiple", "Now", "3 months ago", "10-year median", "Peer median"], rows), how("Medians over up to ten years of month-ends; loss-making months excluded. EV is market value plus debt, less cash.")),
       names.length > 0 && box("Multiple over time", "month ends", switcher(names, k => chart({x: H.end, lab: z => z.slice(0, 4), full: day, series: [{name: names.find(z => z[0] === k)[1], v: H[k], col: S1}], ref: ["Median", med(H[k])], fmt: v => mult(v, v < 10 ? 1 : 0), tip: v => mult(v), name: "Valuation multiple over time"})))), ...implied()];
 }
 // What growth does today's price need? Ten years of free cash flow, then steady growth for good, discounted.
@@ -195,7 +195,7 @@ function implied() {
   draw();
   const tick = h("input", {type: "checkbox", style: "width:auto", onchange: e => { st.own = e.target.checked; draw(); }}); tick.checked = st.own;
   return [h("h2", {}, "What the price already assumes"), h("div", {class: "ctl"}, slide("Yearly return you want", "r", .06, .15), slide("Growth after year ten", "last", 0, .04), sbc > 0 && x.fcf > sbc && h("label", {style: "display:flex;align-items:center;gap:8px"}, tick, "Count stock-based pay as a cost")), out,
-    how("This runs a cash-flow valuation backwards. Instead of guessing growth to get a value, it finds the growth that gives today's price, so you can ask whether that growth is likely.", "The table gives a value per share for other growth rates and returns, and how far it is from today's price. It starts from the last 12 months' free cash flow, so it misleads when that year was unusual or the company is investing heavily. Small changes in the two sliders move it a lot.")];
+    how("Reverse DCF on trailing 12-month free cash flow. Sensitive to both inputs.")];
 }
 function business() {
   const Y = C.years, m = k => Y[k].map((v, i) => has(v) && Y.revenue[i] > 0 ? v / Y.revenue[i] : null), lab = z => z.slice(0, 4), x = C.x, o = m("opinc"), first = o.findIndex(has), n = o.length - 1, d = first >= 0 && has(o[n]) ? o[n] - o[first] : null;
@@ -205,15 +205,15 @@ function business() {
   return [h("h2", {}, has(d) && n - first >= 3 && Math.abs(d) < 2 ? `Profitability: operating margin ${Math.abs(d) < .01 ? "little changed" : (d > 0 ? "up " : "down ") + (100 * Math.abs(d)).toFixed(0) + " points"} since ${Y.end[first].slice(0, 4)}` : "Profitability"),
     h("div", {class: "two"}, box("Revenue by year", C.currency, chart({x: Y.end, lab, full: day, series: [{name: "Revenue", v: Y.revenue, col: S1}], kind: "col", fmt: big, name: "Revenue by year"})), box("Margins by year", "share of revenue", chart({x: Y.end, lab, full: day, series: ser, fmt: v => pct(v, 0), tip: v => pct(v), zero: true, name: "Margins by year"})), dr && box("Where return on equity comes from", null, table(["", "Now", "Year before"], dr)),
       box("Growth", null, table(["", "1 year", "3 years, a year"], [["Revenue", sgn(C.m.rev_g), sgn(C.m.rev_c3)], ["Earnings a share", sgn(x.eps_g), "–"], !C.financial && C.sector !== "Real Estate" && ["Free cash flow", sgn(Y.fcf && chg(x.fcf, Y.fcf[n - 1])), sgn(x.fcf_c3)], ["Share count", sgn(x.shares_g), sgn(x.shares_g3)]].filter(Boolean)))),
-    how("Margins show what is left from each dollar of sales: gross after making the product, operating after running the business, net after interest and tax.", "Return on equity is the three rows above it multiplied together, using the latest balance sheet; the factor table uses the year's average equity, so the two can differ. A rise that comes from leverage is borrowed, not earned, and buybacks shrink equity, which can push the figure very high without the business improving.")];
+    how("ROE is the DuPont product of the three rows above, on year-end equity.")];
 }
 function balance() {
   const x = C.x, Y = C.years, lab = z => z.slice(0, 4);
-  if (C.financial) return [h("h2", {}, `Balance sheet: equity is ${pct(x.eq_assets)} of assets`), h("p", {}, "Banks and insurers borrow to lend or to back policies, so debt and cash-flow ratios don't apply. What matters more is regulatory capital, bad loans and lending margin, and this data doesn't have them: they're in the company's filings."), h("div", {class: "tiles"}, tile(cash(x.equity), "equity"), tile(pct(C.m.roe), "return on equity"), tile(pct(C.m.roa, 2), "return on assets"), tile(mult(x.pb, 2), "price to book value"))];
+  if (C.financial) return [h("h2", {}, `Balance sheet: equity is ${pct(x.eq_assets)} of assets`), h("p", {}, "Debt ratios don't apply to banks and insurers. Regulatory capital and credit quality are in the company's filings."), h("div", {class: "tiles"}, tile(cash(x.equity), "equity"), tile(pct(C.m.roe), "return on equity"), tile(pct(C.m.roa, 2), "return on assets"), tile(mult(x.pb, 2), "price to book value"))];
   const t = !has(x.netdebt) ? "Balance sheet" : x.netdebt < 0 ? `Balance sheet: ${cash(-x.netdebt)} more cash than debt` : has(x.nd_ebitda) ? `Balance sheet: debt, less cash, is ${mult(x.nd_ebitda)} yearly EBITDA` : "Balance sheet: in debt, with no EBITDA to set against it";
   return [h("h2", {}, t), h("div", {class: "tiles"}, tile(cash(x.cash), "cash and short-term investments"), tile(cash(x.debt), "debt" + (x.debt_soon ? `, ${cash(x.debt_soon)} of it due in a year` : "")), tile(has(x.cover) ? mult(x.cover) : "–", has(x.cover) ? "operating profit to interest" : "interest isn't reported separately"), tile(has(x.current) ? mult(x.current, 2) : "–", "current assets to bills due in a year"), tile(pct(x.goodwill, 0), "of assets are goodwill and other intangibles")),
     h("div", {class: "two"}, box("Cash and debt by year", C.currency, chart({x: Y.end, lab, full: day, series: [{name: "Cash", v: Y.cashneq, col: S1}, {name: "Debt", v: Y.debt, col: S2}], kind: "col", fmt: big, name: "Cash and debt by year"})), uses()),
-    how("Debt under about 2 times EBITDA is usually comfortable and over 4 is heavy, though steady businesses such as utilities and pipelines carry more. Interest cover under 2 leaves little room for a bad year.", "The chart's cash leaves out short-term investments, which the first box includes. Debt includes leases where the company reports them that way.")];
+    how("Net debt under 2× EBITDA is comfortable, over 4× heavy. Debt includes reported leases.")];
 }
 function uses() {
   const u = C.uses.filter(r => has(r[1])); if (!u.length) return null; const max = Math.max(...u.map(r => Math.abs(r[1]))) || 1;
@@ -225,7 +225,7 @@ function accounts() {
   return [h("h2", {}, p ? `Quality of the accounts: passes ${k} of ${of} financial health checks` : "Quality of the accounts"),
     h("div", {class: "two"}, p && box("Piotroski checks, against a year ago", null, table(["Check", ""], p.map(([n, v]) => [h("td", {class: "w"}, n), h("td", {class: v == null ? "" : v ? "up" : "down"}, v == null ? "No data" : v ? "✓ Yes" : "✗ No")]))),
       box("Warning scores and cash", null, table(["", "", ""], [["Altman Z", num(z, 1), !has(z) ? "Can't be worked out" : z > 3 ? "Distress unlikely" : z > 1.8 ? "Grey zone" : "Distress zone"], ["Beneish M", num(b, 2), !has(b) ? "Can't be worked out" : b > -1.78 ? "Look closer" : "No flag"], ["Cash from operations to profit", mult(x.conv, 2), !has(x.conv) ? "–" : x.conv >= 1 ? "Profit is backed by cash" : x.conv >= .7 ? "Mostly backed" : "Weakly backed"], ["Stock-based pay, of sales", pct(x.sbc), ""], ["Receivables, growth", sgn(x.recv_g), has(x.recv_g) && has(C.m.rev_g) ? `sales ${sgn(C.m.rev_g)}` : ""], ["Inventory, growth", sgn(x.inv_g), has(x.inv_g) && has(C.m.rev_g) ? `sales ${sgn(C.m.rev_g)}` : ""]].map(r => [h("td", {class: "w"}, r[0]), r[1], h("td", {class: "w l"}, r[2])])))),
-    how("Piotroski counts nine yes-or-no checks of profit, debt and efficiency: 7 or more is strong, 3 or fewer weak.", "Altman Z estimates the risk of bankruptcy. It was built on manufacturers, so it's rough for software and property. A very high market value lifts it.", "Beneish M looks for patterns seen in companies that inflated profits. Fast growth alone can trip it, so a flag means read the accounts, not that anything is wrong.", "Receivables (money customers owe) or inventory growing much faster than sales can mean demand is weaker than it looks.")];
+    how("Piotroski F: 7+ strong, 3 or less weak. Altman Z: built on manufacturers. Beneish M: an earnings-manipulation screen.")];
 }
 function market() {
   const r = C.returns, names = [["1y", "1 year", 252], ["3y", "3 years", 756], ["5y", "5 years", 1262], ["6m", "6 months", 126]].filter(([, , n], i) => i === 0 || C.px.v.length >= Math.min(n, 1250)), at = new Map(IX.spy.end.map((d, i) => [d, IX.spy.v[i]]));
@@ -233,12 +233,12 @@ function market() {
   const label = {"1m": "1 month", "3m": "3 months", "6m": "6 months", "1y": "1 year", "3y": "3 years", "5y": "5 years"}, y = r["1y"];
   return [h("h2", {}, y ? `Share price: ${sgn(y[0], 0)} in a year, ${pct(Math.abs(y[0] - y[1]), 0).replace("%", " points")} ${y[0] >= y[1] ? "ahead of" : "behind"} the S&P 500` : "Share price"),
     h("div", {class: "two"}, box("Return with dividends", null, switcher(names, draw)), h("div", {}, table(["", C.t, "S&P 500", "Gap"], Object.keys(label).filter(k => r[k]).map(k => [label[k], sgn(r[k][0]), sgn(r[k][1]), h("td", {class: tone(r[k][0] - r[k][1])}, pts(r[k][0] - r[k][1]))])), table(["Risk", ""], [["Volatility, 1 year", pct(C.m.vol, 0)], ["Beta to the S&P 500, 2 years", num(C.m.beta)], ["Deepest fall, 1 year", pct(C.m.dd, 0)], ["Traded a day, typically", usd(C.dollar_volume)]]))),
-    how("Returns include dividends, and spans over a year are totals, not yearly rates. Beta of 1 means it has moved one for one with the S&P 500; 1.5 means half as much again. The S&P 500 is the SPY fund.")];
+    how("Total returns with dividends, not annualised. Beta against SPY.")];
 }
 function nearest() {
   if (!C.peers.length) return []; const k = C.financial ? [["pb", "Price to book", v => mult(v)], ["roe", "Return on equity", v => pct(v, 0)]] : [["evebitda", "EV / EBITDA", v => mult(v)], ["opm", "Operating margin", v => pct(v, 0)], ["roic", "Return on capital", v => pct(v, 0)]];
   const row = (p, me) => h("tr", {class: me ? "me" : ""}, h("td", {}, me ? p.t : h("a", {href: to(AT.tab === "all" ? "des" : AT.tab, "", p.t), title: p.name}, p.t)), h("td", {class: "l co"}, short(p.name)), h("td", {}, usd(p.cap)), h("td", {}, pe(p.pe, p.ey)), k.map(([z, , f]) => h("td", {}, f(p[z]))), h("td", {}, sgn(p.rev_g, 0)), h("td", {}, sgn(p.y1, 0)));
-  return [h("h2", {}, "Nearest peers by size"), table(["", h("span", {class: "l"}, "Company"), "Market value", "Price to earnings", ...k.map(z => z[1]), "Revenue growth", "1-year return"], [row(own(), true), ...C.peers.map(p => row(p))]), how("The companies closest in market value in the same industry. When the industry has few that size, the list is filled from the wider sector, so check they're true competitors. Tap one to open it on this same screen.")];
+  return [h("h2", {}, "Nearest peers by size"), table(["", h("span", {class: "l"}, "Company"), "Market value", "Price to earnings", ...k.map(z => z[1]), "Revenue growth", "1-year return"], [row(own(), true), ...C.peers.map(p => row(p))]), how("Closest by market value in the same industry, then sector.")];
 }
 const EXTRA = {cap: ["Market value", usd], y1: ["1-year return", v => sgn(v, 0)], pe: ["Price to earnings", v => mult(v)], evebitda: ["EV / EBITDA", v => mult(v)], evsales: ["EV / sales", v => mult(v)], pb: ["Price to book", v => mult(v)]};
 const colName = k => EXTRA[k] ? EXTRA[k][0] : IX.metrics[k][1], colFmt = (k, v) => EXTRA[k] ? EXTRA[k][1](v) : val(k, v), SCR = {sort: "cap", down: true, n: 25, x: null, y: null};
@@ -260,7 +260,7 @@ function plot(g) {
   if (opts.length < 2) return null;
   const sel = (k, label) => { const e = h("select", {"aria-label": label, onchange: ev => { SCR[k] = st[k] = ev.target.value; draw(); }}, opts.map(o => h("option", {value: o}, colName(o)))); e.value = st[k]; return h("label", {class: "small"}, label + " ", e); };
   const draw = () => hold.replaceChildren(scatter(withOwn(g).filter(r => has(r[st.x]) && has(r[st.y])), st.x, st.y)); draw();
-  return h("div", {}, h("h2", {}, "Plot any two measures"), h("div", {class: "ctl"}, sel("x", "Across"), sel("y", "Up")), h("div", {class: "box"}, hold), how("Each dot is a company in the group. A useful pair puts what you pay on one side and what you get on the other: sales growth against EV to sales, or return on equity against price to book. A company well below others with the same quality is cheap for a reason worth finding. Extreme values are left off, and the tooltip names each dot."));
+  return h("div", {}, h("h2", {}, "Plot any two measures"), h("div", {class: "ctl"}, sel("x", "Across"), sel("y", "Up")), h("div", {class: "box"}, hold), how("Extreme values are trimmed. Try price against quality, such as ROE against price to book."));
 }
 function scatter(rows, kx, ky) {
   const lim = k => { const v = rows.map(r => r[k]).sort((a, b) => a - b), n = v.length, o = own()[k], lo = Math.min(v[Math.floor(n * .03)], o), hi = Math.max(v[Math.ceil(n * .97) - 1], o), p = (hi - lo || 1) * .05; return [lo - p, hi + p]; };
@@ -274,8 +274,8 @@ function scatter(rows, kx, ky) {
   return h("div", {}, h("div", {class: "muted small"}, "↑ " + colName(ky)), svg);
 }
 function filings() {
-  if (!C.events.length) return [h("h2", {}, "Recent filings"), h("p", {class: "muted"}, "No event filings held. Foreign companies file these differently with the SEC.")];
-  return [h("h2", {}, "Recent filings"), table(["Filed", h("span", {class: "l"}, "What it reported")], C.events.map(([d, w, bad]) => [day(d), h("td", {class: "w l"}, (bad ? "⚠ " : "") + w.join(", "))])), how("These are 8-K filings, which a US company must make within days of something important. ⚠ marks the kinds that often carry bad news. The full text is on the SEC page linked at the top.")];
+  if (!C.events.length) return [h("h2", {}, "Recent filings"), h("p", {class: "muted"}, "No 8-K filings on record.")];
+  return [h("h2", {}, "Recent filings"), table(["Filed", h("span", {class: "l"}, "What it reported")], C.events.map(([d, w, bad]) => [day(d), h("td", {class: "w l"}, (bad ? "⚠ " : "") + w.join(", "))])), how("8-K filings. ⚠ marks item types that often carry bad news.")];
 }
 function statements() {
   const rows = [["Revenue", "revenue"], ["Gross profit", "gp"], ["Research", "rnd"], ["Sales and admin costs", "sgna"], ["Operating profit", "opinc"], ["Net profit", "netinccmn"], ["Earnings a share, diluted", "epsdil"], ["Dividends a share", "dps"], ["Cash from operations", "ncfo"], ["Capital spending", "capex"], ["Free cash flow", "fcf"], ["Stock-based pay", "sbcomp"], ["Cash", "cashneq"], ["Debt", "debt"], ["Equity", "equity"], ["Diluted shares", "shareswadil"]];
@@ -318,7 +318,7 @@ function show(stay) { tipOff(); bar(); document.title = `${C.t}: ${TABS.find(z =
 async function open_(raw, tab = "des", sub = "") {
   const t = raw.toUpperCase(), real = IX.alias[t] || t, mine = ++seq, P = $("page"); tipOff();
   if (!TABS.some(z => z[0] === tab)) { tab = "des"; sub = ""; }
-  if (!row(real)) { C = null; $("who").replaceChildren(); $("tabs").hidden = true; document.title = "Stock lookup" + " · " + APP; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "This page covers US-listed companies with accounts on file. Funds such as SPY, preferred shares and companies that have left the market aren't here.")); return; }
+  if (!row(real)) { C = null; $("who").replaceChildren(); $("tabs").hidden = true; document.title = "Stock lookup" + " · " + APP; P.replaceChildren(h("h1", {}, `No data for ${t}`), h("p", {}, "Covers US-listed companies with accounts on file. Funds, preferreds and delisted companies aren't included.")); return; }
   if (!C || C.t !== real) {
     P.style.opacity = .5;
     try { const r = await fetch(DATA + encodeURIComponent(real) + ".json"); if (!r.ok) throw new Error(r.status); const c = await r.json(); if (mine !== seq) return; C = c; }
@@ -329,7 +329,7 @@ async function open_(raw, tab = "des", sub = "") {
 }
 function landing() {
   C = null; seq++; document.title = "Stock lookup" + " · " + APP; $("who").replaceChildren(); $("tabs").hidden = true; const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"];
-  $("page").replaceChildren(h("h1", {}, "Stock lookup"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), h("p", {}, "No ticker in mind? ", h("a", {href: "rankings.html"}, "See every company ranked"), " by value, quality, growth, momentum, stability or payout, or ", h("a", {href: "risk.html"}, "check a whole portfolio's risk"), "."), h("h2", {}, "The screens"), codes());
+  $("page").replaceChildren(h("h1", {}, "Stock lookup"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), h("p", {}, "Or browse the ", h("a", {href: "rankings.html"}, "rankings"), ", or ", h("a", {href: "risk.html"}, "analyse a portfolio"), "."), h("h2", {}, "The screens"), codes());
 }
 const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", gp: "Returns and risk against the S&P 500", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};
 const codes = () => table(["Type after a ticker", h("span", {class: "l"}, "Screen"), h("span", {class: "l"}, "What it shows")], TABS.map(([id, code, name]) => [h("td", {}, h("kbd", {}, code)), h("td", {class: "l"}, C ? h("a", {href: to(id), onclick: () => $("help").close()}, name) : name), h("td", {class: "w l"}, SAYS[id])]));
