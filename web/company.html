@@ -229,6 +229,23 @@ function market() {
     h("div", {class: "two"}, box("Return with dividends", null, table(["", C.t, "S&P 500", "Gap"], Object.keys(label).filter(k => r[k]).map(k => [label[k], sgn(r[k][0]), sgn(r[k][1]), h("td", {class: tone(r[k][0] - r[k][1])}, pts(r[k][0] - r[k][1]))]))), h("div", {}, table(["Risk", ""], [["Volatility, 1 year", pct(C.m.vol, 0)], ["Beta to the S&P 500, 2 years", num(C.m.beta)], ["Deepest fall, 1 year", pct(C.m.dd, 0)], ["Traded a day, typically", usd(C.dollar_volume)]]))),
     how("Total returns with dividends, not annualised. Beta against SPY.")];
 }
+// how easily the shares trade: from daily prices and volume (scripts/build_liquidity.py)
+function liquidity() {
+  const L = C.liq; if (!L) return [h("h2", {}, "Trading"), h("p", {class: "muted"}, "Too few days of trading on file.")];
+  const small = v => !has(v) ? "–" : v < 1e-4 ? "under 0.01%" : pct(v, v < .001 ? 3 : v < .01 ? 2 : 1), vol = C.m.vol, sizes = [1e6, 1e7, 1e8];
+  const move = q => has(vol) ? vol / Math.sqrt(252) * Math.sqrt(q / L.adv) : null, rank = (k, w) => has(L.pr[k]) ? `, ${w} than at ${L.pr[k]}% of companies` : "";
+  const m = L.months, y = m.v.length > 12 ? m.v[m.v.length - 13] : null, now = m.v[m.v.length - 1];
+  return [h("h2", {}, `Trading: about ${usd(L.adv)} a day, more than ${L.pr.adv ?? "–"}% of companies here`),
+    h("div", {class: "tiles"}, tile(usd(L.adv), "traded on a typical day, last 3 months"), tile(L.turn ? pct(L.turn, 2) : "–", `of the company changes hands a day${rank("turn", "more")}`),
+      tile(small(L.impact), `typical price move for each $1M traded${rank("impact", "smaller")}`), tile(has(L.rel) ? mult(L.rel) : "–", "this month's trading against the past year's")),
+    L.quiet > .05 ? h("p", {class: "note"}, `No trades on ${pct(L.quiet, 0)} of the last 3 months' trading days.`) : "",
+    h("div", {class: "two"}, box("Buying or selling a block", "At a fifth of each day's trading", table(["Order", "Share of a day", "Days", "Likely price move"],
+      sizes.map(q => ["$" + big(q).replace(/\.0+(?=\D)/, ""), pct(q / L.adv, q / L.adv < .01 ? 2 : 0), q / (.2 * L.adv) < .1 ? "Under 0.1" : num(q / (.2 * L.adv), 1), small(move(q))]))),
+      box("Dollars traded on a typical day, by month", has(y) && has(now) ? `${usd(now)} this month, ${usd(y)} a year ago` : null,
+        chart({x: m.end, series: [{name: "Typical day", v: m.v, col: S1}], kind: "col", fmt: usd, lab: x => MON[+x.slice(5) - 1], full: x => day(x), name: "Dollars traded on a typical day, each month"}))),
+    how("Days: how long an order takes if it is never more than a fifth of each day's trading. Likely price move: how far the price tends to go against an order of that size, by the usual rule of thumb (a day's typical move times the square root of the order's share of a day's trading). The gap between the buying and selling price comes on top; daily prices can't show it.",
+      "Price move for each $1M: the average daily change divided by the dollars traded that day, over 3 months. The ranks are among the companies on this site. The chart shows the middle day of each month, so one busy day doesn't lift it.")];
+}
 function nearest() {
   if (!C.peers.length) return []; const k = C.financial ? [["pb", "Price to book", v => mult(v)], ["roe", "Return on equity", v => pct(v, 0)]] : [["evebitda", "EV / EBITDA", v => mult(v)], ["opm", "Operating margin", v => pct(v, 0)], ["roic", "Return on capital", v => pct(v, 0)]];
   const row = (p, me) => h("tr", {class: me ? "me" : ""}, h("td", {}, me ? p.t : h("a", {href: to(AT.tab === "all" ? "des" : AT.tab, "", p.t), title: p.name}, p.t)), h("td", {class: "l co"}, short(p.name)), h("td", {}, usd(p.cap)), h("td", {}, pe(p.pe, p.ey)), k.map(([z, , f]) => h("td", {}, f(p[z]))), h("td", {}, sgn(p.rev_g, 0)), h("td", {}, sgn(p.y1, 0)));
@@ -289,9 +306,9 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: market, rv: peers, cf: filings, all: full};
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...liquidity()], rv: peers, cf: filings, all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Nearest peers", nearest], ["Recent filings", filings], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Trading", liquidity], ["Nearest peers", nearest], ["Recent filings", filings], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),

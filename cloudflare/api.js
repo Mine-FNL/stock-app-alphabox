@@ -71,6 +71,11 @@ const SECTIONS = {
   prices: (ix, c, q) => { const n = Math.max(1, Math.min(c.px.end.length, toNum(q.get("days")) || 252)); return {ticker: c.t, note: "Total-return index (dividends reinvested, splits adjusted), daily closes.", prices: c.px.end.slice(-n).map((d, i) => ({date: d, total_return_index: round(c.px.v[c.px.v.length - n + i])}))}; },
   peers: (ix, c) => ({ticker: c.t, peer_group: c.group?.name ?? null, peers: (c.peers || []).map(p => ({ticker: p.t, name: p.name, market_cap_usd: p.cap, price_to_earnings: round(p.pe), ev_to_ebitda: round(p.evebitda), ev_to_sales: round(p.evsales), price_to_book: round(p.pb), revenue_growth_1y: round(p.rev_g), return_1y: round(p.y1), operating_margin: round(p.opm), return_on_capital: round(p.roic), return_on_equity: round(p.roe)}))}),
   filings: (ix, c) => ({ticker: c.t, sec_filings_url: c.sec, filings: (c.events || []).map(([date, items, flag, form = "8-K", url]) => ({date, form: {"13G": "SC 13G", "13D": "SC 13D", NT: "NT 10-K/10-Q", TO: "SC TO"}[form] || form, items, often_negative: !!flag, url: url || null}))}),
+  // how easily the shares trade (scripts/build_liquidity.py); the price move uses the square-root rule at a fifth of each day's trading
+  liquidity: (ix, c) => { const L = c.liq; if (!L) return {ticker: c.t, liquidity: null}; const move = q => c.m?.vol ? round(c.m.vol / Math.sqrt(252) * Math.sqrt(q / L.adv)) : null;
+    return {ticker: c.t, dollars_traded_a_day: L.adv, share_of_company_traded_a_day: L.turn, price_move_per_1m_traded: L.impact, this_month_vs_past_year: L.rel, share_of_days_without_trades: L.quiet,
+      percentile_among_companies: {dollars_traded: L.pr.adv, share_traded: L.pr.turn, price_move_per_1m: L.pr.impact}, monthly_dollars_traded_a_day: L.months.end.map((month, i) => ({month, dollars: L.months.v[i]})),
+      orders: [1e6, 1e7, 1e8].map(q => ({dollars: q, share_of_a_day: round(q / L.adv), days_at_20pct_of_volume: round(q / (.2 * L.adv)), likely_price_move: move(q)}))}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
 };
@@ -159,7 +164,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, liquidity, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
