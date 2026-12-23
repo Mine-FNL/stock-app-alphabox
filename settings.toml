@@ -6,3 +6,8 @@ server = "root@165.227.215.72"
 host = "165-227-215-72.sslip.io"
 # The app sits under this path: https://<host>/stocks/
 base = "/stocks"
+# The S3 bucket the raw data lives in (shared with the trading project, same layout: raw/<dataset>/<UTC time>/).
+bucket = "s3://trading-data-264663828013"
+region = "ap-northeast-1"
+# Cloudflare Pages: the separate website (scripts/deploy_cloudflare.sh), at https://<project>.pages.dev/ unless a custom domain is added
+cloudflare_project = "stock-app"

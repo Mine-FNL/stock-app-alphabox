@@ -136,7 +136,7 @@ def build(d: pd.DataFrame, funds: dict[str, pd.DataFrame], ff: pd.DataFrame, inf
 
 def main() -> None:
     d, src = stocks()
-    folder = newest("yahoo-funds/*/SPY.csv").parent
+    folder = newest("yahoo-risk-funds/*/SPY.csv").parent
     funds = {p.stem: pd.read_csv(p, parse_dates=["date"]).set_index("date") for p in sorted(folder.glob("*.csv"))}
     ffolder = newest("french-factors/*/*.zip").parent
     t = pd.read_parquet(TICKERS)

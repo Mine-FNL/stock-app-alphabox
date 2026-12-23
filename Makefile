@@ -1,9 +1,18 @@
 PY := .venv/bin/python
 
-.PHONY: setup fetch fetch-free data serve test deploy deploy-data
+.PHONY: setup pull ingest ingest-free fetch fetch-free data serve test deploy deploy-data cloudflare
 
 setup:            ## make the Python environment
 	python3 -m venv .venv && $(PY) -m pip install -q --upgrade pip && $(PY) -m pip install -q -r requirements.txt
+
+pull:             ## bring the raw data down from S3 (what the trading project and earlier ingests stored)
+	scripts/sync_s3.sh pull
+
+ingest: fetch     ## fetch everything, then store it on S3
+	scripts/sync_s3.sh push
+
+ingest-free: fetch-free  ## fetch the free sources, then store them on S3
+	scripts/sync_s3.sh push
 
 fetch: fetch-free ## everything: Sharadar (needs SHARADAR_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
@@ -29,3 +38,6 @@ deploy:           ## the pages, from git HEAD
 deploy-data:      ## both data sets
 	scripts/deploy.sh stock-data
 	scripts/deploy.sh risk-data
+
+cloudflare:       ## pages and both data sets to Cloudflare Pages, the separate website
+	scripts/deploy_cloudflare.sh

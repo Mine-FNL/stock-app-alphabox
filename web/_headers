@@ -1,0 +1,3 @@
+# Cloudflare Pages: revalidate on every visit, so a new deploy shows at once (the server's Caddy sends the same)
+/*
+  Cache-Control: no-cache

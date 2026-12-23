@@ -399,7 +399,7 @@ def load() -> tuple:
     for x in (px, dy, ev):
         x["date"] = pd.to_datetime(x["date"])
         x.sort_values(["ticker", "date"], inplace=True)
-    hedge = stockapp.newest("yahoo-funds/*/SPY.csv")
+    hedge = stockapp.newest("yahoo-risk-funds/*/SPY.csv")
     return t, f, px, dy, ev, pd.read_csv(hedge, parse_dates=["date"]).set_index("date").adj_close
 
 

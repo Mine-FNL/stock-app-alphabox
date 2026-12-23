@@ -1,7 +1,7 @@
 """Daily bars from Yahoo Finance (free, unofficial, through yfinance), for the funds and coins on the Portfolio Risk page and the
 S&P 500 fund every company is compared with.
 
-    fetch(tickers)   one CSV per ticker into raw/yahoo-funds/<UTC time>/: date,open,high,low,close,adj_close,volume,dividends
+    fetch(tickers)   one CSV per ticker into raw/yahoo-risk-funds/<UTC time>/: date,open,high,low,close,adj_close,volume,dividends
 """
 import pathlib
 
@@ -9,7 +9,7 @@ import pandas as pd
 
 import stockapp
 
-DATASET = "yahoo-funds"
+DATASET = "yahoo-risk-funds"
 COLS = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Adj Close": "adj_close", "Volume": "volume", "Dividends": "dividends"}
 FUNDS = ("ACWI AGG ARKK BIL BND BNDX BTC-USD CPER DBC DBMF DIA DVY EEM EFA EMB ETH-USD EWA EWC EWG EWJ EWT EWU EWY EWZ FXB FXE FXI FXY GDX "
          "GDXJ GLD GOVT HYG IAU IBB IBIT IEF IEFA IEI IEMG IJR INDA ITA ITB IVV IWB IWD IWF IWM IYR JEPI JEPQ JNK KBE KMLM KRE KWEB LQD MCHI "
