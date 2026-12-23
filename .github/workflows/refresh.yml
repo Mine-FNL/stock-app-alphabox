@@ -123,6 +123,11 @@ jobs:
           make data
           echo "Memory and disk after the build:"; free -h; df -h .
 
+      # A run can take half an hour; pages committed meanwhile must not be rolled back by this deploy (it once re-opened the
+      # Data page by deploying the pages from before its password). The deploy reads pages and the Worker from HEAD.
+      - name: Use the newest pages and Worker on main
+        run: git fetch --depth=1 origin main && git checkout --detach FETCH_HEAD
+
       - name: Deploy to Cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
