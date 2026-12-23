@@ -51,7 +51,7 @@ const PriceChart = (() => {
       live = chart;
       const up = css("--good"), down = css("--bad");
       const candles = chart.addSeries(L.CandlestickSeries, {upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false,
-                                                     priceFormat: {type: "custom", formatter: money, minMove: 0.0001}});
+                                                     priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});   // no label below 0: only the padding under the lowest bar goes there
       const volume = chart.addSeries(L.HistogramSeries, {priceFormat: {type: "custom", formatter: vol, minMove: 1}, priceLineVisible: false, lastValueVisible: false}, 1);
       const ma = [[50, css("--s1")], [200, css("--s2")]].map(([n, color]) => ({n, s: chart.addSeries(L.LineSeries, {color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false})}));
       try { chart.panes()[1].setHeight(90); } catch { /* older library: one pane */ }
