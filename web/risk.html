@@ -33,13 +33,40 @@ const tag = (kind, text) => h("td", {class: "l"}, (kind === "good" ? "✓ " : ki
 const goTab = (t, text) => h("a", {href: "#" + t}, text || TABS.find(z => z[0] === t)[1] + " →"), L = t => h("span", {class: "l"}, t), LC = t => h("td", {class: "l"}, t), WC = t => h("td", {class: "w l"}, t);
 
 // charts this page adds
-function bars(rows, names, fmt, label) {          // pairs of horizontal bars round a shared zero
-  const W = innerWidth < 560 ? 340 : 900, left = W < 400 ? 108 : 200, right = 58, rh = names.length > 1 ? 34 : 26, H = rows.length * rh + 8, all = rows.flatMap(r => r.v).filter(has), lo = Math.min(0, ...all), hi = Math.max(0, ...all), pad = lo < 0 ? 48 : 0, Xs = v => left + pad + (W - left - right - pad) * (v - lo) / (hi - lo || 1), svg = s("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label}), col = [S1, S2];
+function bars(rows, names, fmt, label, wide = 900, ink = S2) {          // pairs of horizontal bars round a shared zero
+  const W = innerWidth < 560 ? 340 : wide, left = W < 400 ? 108 : 200, right = 58, rh = names.length > 1 ? 34 : 26, H = rows.length * rh + 8, all = rows.flatMap(r => r.v).filter(has), lo = Math.min(0, ...all), hi = Math.max(0, ...all), pad = lo < 0 ? 48 : 0, Xs = v => left + pad + (W - left - right - pad) * (v - lo) / (hi - lo || 1), svg = s("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label}), col = [S1, ink];
   rows.forEach((r, i) => { const y = i * rh + 4, g = s("g", {}), max = W < 400 ? 17 : 27; g.append(s("rect", {x: 0, y, width: W, height: rh, fill: "transparent"}), s("text", {x: left - 8, y: y + rh / 2 + 4, "text-anchor": "end"}, r.n.length > max ? r.n.slice(0, max - 1) + "…" : r.n));
     r.v.forEach((v, j) => { if (!has(v)) return; const b = names.length > 1 ? 11 : 14, x0 = Xs(0), x1 = Xs(v), yy = y + (names.length > 1 ? 4 + j * 13 : 6), w = Math.abs(x1 - x0), q = Math.min(4, w), dir = v < 0 ? -1 : 1; g.append(s("path", {d: `M${x0} ${yy}H${x1 - dir * q}Q${x1} ${yy} ${x1} ${yy + Math.min(4, b / 2)}V${yy + b - Math.min(4, b / 2)}Q${x1} ${yy + b} ${x1 - dir * q} ${yy + b}H${x0}Z`, fill: col[j]}), s("text", {class: "v", x: x1 + dir * 5, y: yy + b - 1.5, "text-anchor": v < 0 ? "end" : "start", style: "font-size:11px"}, fmt(v))); });
     g.addEventListener("pointermove", ev => tipAt(ev, r.full || r.n, r.v.map((v, j) => [names[j], fmt(v), col[j]]))); g.addEventListener("pointerleave", tipOff); svg.append(g); });
   svg.append(s("line", {x1: Xs(0), x2: Xs(0), y1: 2, y2: H - 2, stroke: "var(--muted)"}));
   return h("div", {}, names.length > 1 && h("div", {class: "key"}, names.map((n, j) => { const i = h("i"); i.style.cssText = `background:${col[j]};height:10px`; return h("span", {}, i, n); })), svg);
+}
+// the whole portfolio as tiles: size is the share of what's held, colour is how much risk it carries for that size
+function squarify(items, x, y, w, h) {              // [{v}] largest first into a rectangle, as near to squares as they fit
+  const out = [], left = items.filter(z => z.v > 0); let total = R.sum(left.map(z => z.v));
+  while (left.length) {
+    const side = Math.min(w, h), k = w * h / total, worst = (n, t) => { const d = t * k / side; return Math.max(...[left[0], left[n - 1]].map(z => { const e = z.v * k / d; return Math.max(d / e, e / d); })); };
+    let n = 1, t = left[0].v; while (n < left.length && worst(n + 1, t + left[n].v) <= worst(n, t)) t += left[n++].v;
+    const d = n === left.length ? Math.max(w, h) : t * k / side; let at = 0;
+    for (const z of left.splice(0, n)) { const e = side * z.v / t; out.push(w >= h ? {z, x, y: y + at, w: d, h: e} : {z, x: x + at, y, w: e, h: d}); at += e; }
+    if (w >= h) { x += d; w -= d; } else { y += d; h -= d; } total -= t;
+  }
+  return out;
+}
+const HEAT = [[.5, "a", "Far less risk than its size"], [.8, "b", "Less"], [1.25, "c", "In line"], [2, "d", "More"], [Infinity, "e", "Far more"]];
+function map() {
+  const by = {}, spare = A.cash > .005 && !A.w.some(v => v < 0); A.H.forEach((x, i) => { if (A.w[i]) (by[A.meta[i][2]] ||= []).push({v: Math.abs(A.w[i]), i}); }); if (spare) by.Cash = [{v: A.cash, i: -1}];
+  const sets = Object.entries(by).map(([k, a]) => ({k, a: a.sort((p, q) => q.v - p.v), v: R.sum(a.map(z => z.v))})).sort((p, q) => q.v - p.v), hold = h("div", {class: "map"});
+  const tileOf = (z, w, hh) => {
+    const i = z.i, size = pct(z.v, z.v < .01 ? 1 : 0), name = i < 0 ? "Cash" : A.H[i].t, short = i >= 0 && A.w[i] < 0; if (i < 0) return h("div", {class: "cash", "aria-label": `Cash, ${size}`}, w > 44 && hh > 34 && [h("b", {}, name), h("span", {}, size)]);
+    const heat = A.share[i] / (z.v / A.gross), risk = pct(A.share[i], 0), big = Math.min(w / (name.length * .8), hh / 3.4), rows = [[short ? "of the account, short" : "of the account", size], ["of the risk", risk], ["volatility a year", pct(A.vols[i], 0)]], tip = ev => tipAt(ev, `${name} · ${A.meta[i][1]}`, rows);
+    const e = h("a", {class: HEAT.find(q => heat <= q[0])[1] + (short ? " short" : ""), href: A.meta[i][4] === "stock" ? "company.html#" + encodeURIComponent(name) : "#hold", "aria-label": `${name}${short ? ", short" : ""}: ${size} of the account, ${risk} of the risk`, onpointermove: tip, onpointerleave: tipOff, onblur: tipOff, onfocus: () => { const b = e.getBoundingClientRect(); tip({clientX: b.left, clientY: b.top + 20}); }},
+      big >= 9 && w > 26 && h("b", {style: `font-size:${Math.min(24, Math.max(11, big)).toFixed(0)}px`}, name), w > (short ? 66 : 52) && hh > 48 && h("span", {}, short ? size + " short" : size), w > 92 && hh > 66 && h("span", {}, risk + " of risk")); return e;
+  };
+  const draw = () => { const W = hold.clientWidth, H = hold.clientHeight; if (!W || !H) return; const put = (e, q, gap) => { e.style.cssText = `left:${q.x / W * 100}%;top:${q.y / H * 100}%;width:calc(${q.w / W * 100}% - ${gap}px);height:calc(${q.h / H * 100}% - ${gap}px)`; return e; };
+    hold.replaceChildren(...squarify(sets, 0, 0, W, H).flatMap(q => { const top = q.h > 60 && q.w > 60 ? 20 : 0; return [top ? put(h("div", {class: "sec"}, `${q.z.k} ${pct(q.z.v, 0)}`), {...q, h: top}, 4) : null, ...squarify(q.z.a, q.x, q.y + top, q.w - 3, q.h - top - 3).map(u => put(tileOf(u.z, u.w, u.h), u, 2))]; }).filter(Boolean)); };
+  let was = 0; new ResizeObserver(() => { if (Math.abs(hold.clientWidth - was) > 2) { was = hold.clientWidth; draw(); } }).observe(hold);
+  return h("div", {class: "box"}, hold, h("div", {class: "key heatkey"}, HEAT.map(q => h("span", {}, h("i", {class: q[1]}), q[2]))));
 }
 function histogram(r, cut, marks) {
   const W = innerWidth < 560 ? 340 : 900, H = 250, L_ = 40, B = 28, T = 46, lo = Math.min(...r), hi = Math.max(...r), step = [.0005, .001, .0025, .005, .01, .02, .05].find(x => (hi - lo) / x <= 60) || .1, a = Math.floor(lo / step), n = Math.ceil(hi / step) - a, c = new Array(n).fill(0); for (const v of r) c[Math.min(n - 1, Math.floor(v / step) - a)]++;
@@ -126,28 +153,33 @@ function findings() {
   const G = A.groups.find(g => g.at.length > 1); if (G) say(G.risk > .5, `${G.name} tend to move as one, and cause ${pct(G.risk, 0)} of the risk.`, "corr"); if (A.crash && A.crash.worst > A.crash.usual) say(A.crash.worst - A.crash.usual > .1, `In the market's worst months, the average correlation between holdings was ${num(A.crash.worst)}, against ${num(A.crash.usual)} at other times.`, "corr");
   const slow = A.days.filter(v => has(v)), mx = Math.max(0, ...slow); if (slow.length) say(mx > 5, mx < 1 ? "Every position could be sold inside a day at a fifth of normal trading." : `The slowest position would take ${Math.ceil(mx)} days to sell at a fifth of normal trading.`, "liq"); return f.sort((a, b) => b[0] - a[0]);
 }
-function problems() {
-  const n = []; if (P.unknown.length) n.push(`Not in the data, so left out: ${list(P.unknown)}. The weights below cover the rest only.`); if (A.left.length) n.push(`Too new to measure (under 126 days), so left out: ${list(A.left)}.`); n.push(...P.notes);
-  if (P.base === "given" && Math.abs(A.cash) > .005) n.push(A.cash > 0 ? `The weights add up to ${pct(A.net)}, so the other ${pct(A.cash)} counts as cash.` : `The weights add up to ${pct(A.net)}, so ${pct(-A.cash)} counts as borrowed at the Treasury bill rate.`); if (P.base === "gross") n.push("Longs and shorts nearly cancel, so weights are shares of their total size, not of the account's net value.");
-  if (A.filled > .005) n.push(`${pct(A.filled, 0)} of the window had no price because something hadn't started trading. Those days are simulated from its factor links plus its own past surprises, so treat the results as rougher.`); if (P.assumed) n.push(`Dollar figures assume an account of ${usd(P.value)}. Change it under Portfolio.`); return n;
+function problems() {                              // {top: something was left out or simulated, rest: how the paste was read}
+  const n = [], rest = []; if (P.unknown.length) n.push(`Not in the data, so left out: ${list(P.unknown)}. The weights below cover the rest only.`); if (A.left.length) n.push(`Too new to measure (under 126 days), so left out: ${list(A.left)}.`); rest.push(...P.notes);
+  if (P.base === "given" && Math.abs(A.cash) > .005) rest.push(A.cash > 0 ? `The weights add up to ${pct(A.net)}, so the other ${pct(A.cash)} counts as cash.` : `The weights add up to ${pct(A.net)}, so ${pct(-A.cash)} counts as borrowed at the Treasury bill rate.`); if (P.base === "gross") rest.push("Longs and shorts nearly cancel, so weights are shares of their total size, not of the account's net value.");
+  if (A.filled > .005) n.push(`${pct(A.filled, 0)} of the window had no price because something hadn't started trading. Those days are simulated from its factor links plus its own past surprises, so treat the results as rougher.`); if (P.assumed) rest.push(`Dollar figures assume an account of ${usd(P.value)}. Change it under Portfolio.`); return {top: n, rest};
 }
 const S = {
   sum() { const v = A.risk[st.conf], f = findings(), bad = f.filter(x => x[0]), c = pct(st.conf, 0), w = [...A.past].sort((a, b) => a.total - b.total)[0], notes = problems(), ratio = A.vol.lw / A.b.vol;
     const level = ratio < .75 ? `Less volatile than ${st.bench}` : ratio <= 1.15 ? `About as volatile as ${st.bench}` : `More volatile than ${st.bench}`;
-    const k = order(A.share)[0], big = order(A.w)[0], slow = A.days.filter(has), mx = slow.length ? Math.max(0, ...slow) : null, name = t => (TABS.find(z => z[0] === t) || [])[1];
-    // one card per question; it shows Review when any finding behind it is past its threshold
-    const card = (title, tabs, value, line) => { const n = f.filter(x => x[0] && tabs.includes(x[2])).length; return h("div", {class: "card"}, h("div", {class: "ch"}, h("span", {}, title), h("b", {class: n ? "look" : "fine"}, n ? `▲ Review${n > 1 ? ` (${n})` : ""}` : "✓ In range")), h("strong", {}, value), h("p", {}, line), h("div", {class: "go noprint"}, tabs.map(t => h("a", {href: "#" + t}, name(t) + " →")))); };
-    return [h("h1", {}, `${level}, ${bad.length ? `with ${bad.length} finding${ones(bad.length)} to review` : "and nothing past its thresholds"}`), h("p", {class: "muted"}, `${A.H.length} holding${ones(A.H.length)} · ${usd(P.value)} · daily returns from ${when(A.a)} to ${when(IX.dates.length - 1)}, against ${st.bench}.`),
-      notes.length > 0 && h("div", {class: "note"}, notes.map(x => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, x))),
-      h("div", {class: "cards"},
-        card("How much it moves", ["fac"], pct(A.vol.lw), `volatility a year; ${st.bench} ${pct(A.b.vol)}. Beta ${num(A.b.beta)}.`),
-        card("A bad day", ["var"], money(v.hist.var), `1-day VaR, ${c} (${loss(v.hist.var)}). Beyond it, ${money(v.hist.es)} on average.`),
-        card("In a crisis", ["stress", "past"], sgn(w.total), `in ${w.n}. Max drawdown ${pct(A.rec.path.worst)} since ${day(date(A.from).slice(0, 7))}.`),
-        card("Where the risk comes from", ["parts", "corr"], A.H.length > 1 ? `${A.H[k].t} ${pct(A.share[k], 0)}` : A.H[0].t, A.H.length > 1 ? `of the risk, from ${pct(Math.abs(A.w[k]), 0)} of the account.` : "is the only holding."),
-        card("Diversification", ["hold"], num(A.names, 1), `equal-sized holdings it behaves like. Largest: ${A.H[big].t} at ${pct(Math.abs(A.w[big]), 0)}.`),
-        card("Selling out", ["liq"], mx == null ? "–" : mx < 1 ? "Under a day" : `${Math.ceil(mx)} day${ones(Math.ceil(mx))}`, "for the slowest position, at a fifth of normal trading.")),
+    const k = order(A.share)[0], slow = A.days.filter(has), mx = slow.length ? Math.max(0, ...slow) : null, name = t => (TABS.find(z => z[0] === t) || [])[1];
+    // one number per question; ▲ when any finding behind it is past its threshold
+    const key = (title, tabs, value, line) => { const n = f.filter(x => x[0] && tabs.includes(x[2])).length; return h("a", {href: "#" + tabs[0], "aria-label": `${title}: ${value} ${line}${n ? ", worth a look" : ""}`}, h("span", {}, title, n > 0 && h("i", {title: "Past its rule of thumb"}, "▲")), h("strong", {}, value), h("small", {}, line)); };
+    const own = [...A.past].sort((a, b) => a.total - b.total).slice(0, 5), grow = r => { let g = P.value; return Array.from(r, x => g *= 1 + x); }, mine = grow(A.win), theirs = grow(A.b.full.slice(A.a)), part = Math.abs(A.w[k]);
+    return [h("h1", {}, `${level}, ${bad.length ? `with ${bad.length} finding${ones(bad.length)} to review` : "and nothing past its thresholds"}`), h("p", {class: "muted"}, `${A.H.length} holding${ones(A.H.length)} · ${usd(P.value)} · ${when(A.a)} to ${when(IX.dates.length - 1)}`),
+      notes.top.length > 0 && h("div", {class: "note"}, notes.top.map(x => h("p", {class: "small", style: "margin:3px 0;max-width:none"}, x))),
+      h("div", {class: "keys"},
+        key("Volatility", ["fac"], pct(A.vol.lw), `a year; ${st.bench} ${pct(A.b.vol)}`),
+        key("A bad day", ["var"], neg("-" + money(v.hist.var)), `1 day in ${Math.round(1 / (1 - st.conf))} is worse`),
+        key("Worst crisis", ["stress", "past"], sgn(w.total, 0), w.n),
+        key("Diversification", ["parts", "corr", "hold"], num(A.names, 1), `effective holdings, of ${A.H.length} held`),
+        key("Time to sell", ["liq"], mx == null ? "–" : mx < 1 ? "Under a day" : `${Math.ceil(mx)} day${ones(Math.ceil(mx))}`, "for the slowest position")),
+      h("h2", {}, A.H.length > 1 ? `${A.H[k].t} is ${pct(part, 0)} of the account and ${pct(A.share[k], 0)} of the risk` : `${A.H[0].t} is the only holding`), h("p", {class: "muted"}, "Bigger tile, bigger holding. Orange carries more risk than its size, blue less."), map(),
+      h("div", {class: "two"},
+        box(`Today's mix would have turned ${usd(P.value)} into ${usd(mine.at(-1))}`, `Same weights throughout, against ${st.bench}.`, timeline(mine, A.a, {w: 560, h: 240, label: "This portfolio", more: [{name: st.bench, v: theirs, col: "var(--muted)"}], fmt: usd, name: `Growth of ${usd(P.value)} against ${st.bench}`})),
+        box("Its five worst crises", `What today's mix would have returned, against ${st.bench}.`, bars(own.map(x => ({n: cap(x.n.replace(/^the /, "").replace(/, when.*/, "").replace(/, .*/, "")), full: cap(x.n), v: [x.total, x.b]})), ["This portfolio", st.bench], z => pct(z, 0), "Return in the five worst past episodes", 560, "var(--muted)"))),
       h("h2", {}, bad.length ? "Look at these first" : "Nothing past its thresholds"), bad.length > 0 && h("div", {class: "box"}, [...bad.filter((x, i) => bad.findIndex(y => y[2] === x[2]) === i), ...bad.filter((x, i) => bad.findIndex(y => y[2] === x[2]) !== i)].slice(0, 3).map(([, t, tab]) => h("div", {class: "flag top"}, h("b", {class: "look"}, "▲ " + (name(tab) || "")), h("a", {href: "#" + tab}, t)))),
       h("details", {class: "box", open: location.hash === "#all" || null}, h("summary", {}, h("b", {}, `All ${f.length} checks`)), f.map(([b, t, tab]) => h("div", {class: "flag"}, h("b", {class: b ? "look" : "fine"}, b ? "▲ Review" : "✓ In range"), h("a", {href: "#" + tab}, t)))),
+      notes.rest.length > 0 && h("details", {}, h("summary", {}, "How your holdings were read"), notes.rest.map(x => h("p", {}, x))),
       how("▲ marks a number past its rule of thumb (see Methodology). It flags, it doesn't judge.")]; },
   hold() { const o = order(A.w), T = IX.market, sec = Object.entries(A.sect).sort((a, b) => Math.abs(b[1].w) - Math.abs(a[1].w)), longs = R.sum(A.w.filter(v => v > 0)), shorts = Math.abs(R.sum(A.w.filter(v => v < 0))), stocks = R.sum(Object.values(A.sect).map(v => v.stock));
     return [h("h2", {}, `${A.H.length} holdings that behave, by size, like ${num(A.names, 1)} equal ones`), h("div", {class: "tiles"}, tile(pct(longs), "long"), tile(pct(shorts), "short"), tile(pct(A.net), "net"), tile(pct(A.gross), "gross exposure"), tile(pct(A.cash), A.cash < 0 ? "borrowed" : "cash"), tile(num(A.names, 1), "equal-sized holdings it compares to")),

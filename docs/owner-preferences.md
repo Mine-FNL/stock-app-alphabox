@@ -81,6 +81,8 @@ and add the answer here afterwards. All dates are 2026.
   (12-18).
 - **Several portfolios, compared side by side,** including after changes ("i want to ability to compare portfolios if i make
   changes to them", 12-23); an overview first with grouped detail tabs (12-23).
+- **Overview is a bird's eye view** ("I want something easier to see birds eye view, for Overview", 12-23): pictures before words. One
+  strip of key numbers, the holdings as tiles (size: share of the account, colour: risk for that size), then two small charts.
 - **The portfolio never leaves the browser.**
 - **Longer-term direction** (12-19, said of the trading project's stack): exploratory research → risk management → portfolio
   monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two.
