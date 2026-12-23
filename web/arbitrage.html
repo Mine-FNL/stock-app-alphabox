@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arbitrage · AlphaBox</title>
+<meta name="description" content="The same company on different exchanges: how far each US listing sits from its other listings, in dollars, and how unusual that is.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>tr.arow{cursor:pointer}tr.arow:hover td,tr.arow.on td{background:var(--soft)}td.detail{padding:12px 14px 18px;white-space:normal;text-align:left}td.detail>div{position:sticky;left:14px;width:min(1100px,calc(100vw - 110px))}@media(max-width:560px){td.detail>div{width:calc(100vw - 70px)}}</style>
+</head>
+<body><main>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="arbitrage.html" aria-current="page">Arbitrage</a><a href="risk.html">Portfolio risk</a></nav></div>
+<div id="page"><p class="muted">Loading the cross-listed companies…</p></div>
+</main><div id="tip" hidden></div>
+<script src="ui.js"></script>
+<script>
+"use strict";
+// The same company on two exchanges (scripts/build_arbitrage.py writes stock-data/arb.json): the US share's price against the other
+// listing's, in dollars at that day's exchange rate. The address holds the group shown and the pair opened: #group/US/OTHER.
+let D = null;
+const G = {all: "All"}, bp = v => has(v) ? v / 1e4 : null, gap = v => sgn(v, 1);
+const words = z => !has(z) ? "" : Math.abs(z) >= 2 ? (z > 0 ? "far above usual" : "far below usual") : Math.abs(z) >= 1 ? (z > 0 ? "above usual" : "below usual") : "about usual";
+const state = () => { const [g, us, other] = location.hash.slice(1).split("/").map(x => { try { return decodeURIComponent(x); } catch { return ""; } }); return {g: g in G || (D && g in D.groups) ? g : "all", us, other}; };
+const short = n => n.length > 26 ? n.slice(0, 25).trim() + "…" : n;
+const key = r => r.us + "/" + r.other, link = (g, r) => "#" + [g, ...(r ? [r.us, r.other] : [])].map(encodeURIComponent).join("/");
+const ratioText = r => { const n = r.ratio >= 1 ? num(r.ratio, r.ratio % 1 ? 2 : 0) : `1/${Math.round(1 / r.ratio)}`; return r.ratio_how === "unclear" ? "unclear" : n + (r.ratio_how === "from prices" ? "*" : ""); };
+
+function detail(r) {
+  const days = D.days, v = r.gap.map(bp), first = v.findIndex(has), x = days.slice(first), y = v.slice(first);
+  const lab = z => MON[z.slice(5, 7) - 1] + " " + z.slice(2, 4);
+  const who = `${r.us} in New York`, there = `${r.other} in ${r.exchange}`;
+  const what = r.ratio_how === "unclear"
+    ? `The share ratio between ${r.us} and ${r.other} doesn't fit the prices (they say about ${num(r.implied, 3)} ${r.other} shares to one ${r.us}), so this measures the gap against its own usual level, not against a fair price.`
+    : `One ${r.us} share is ${ratioText(r).replace("*", "")} ${r.other} share${r.ratio === 1 ? "" : "s"}${r.ratio_how === "from prices" ? " (worked out from the prices, which sit on that round number)" : ""}.`;
+  const now = `On ${day(r.on)} ${r.us} closed ${r.now >= 0 ? "above" : "below"} ${r.other} by ${pct(Math.abs(r.now), 1)}, against a usual ${gap(r.usual)} over the past year: ${words(r.z)}` + (has(r.z) ? ` (${num(Math.abs(r.z), 1)} times its typical day-to-day spread ${r.z >= 0 ? "above" : "below"} it).` : ".");
+  const cut = r.differ ? `Figures start after ${day(r.differ)}: before then Yahoo and Sharadar disagree on ${r.us}'s price, which means a corporate action (a spin-off or special dividend) was adjusted for differently, so the older gap can't be trusted.`
+    : r.step ? `Figures start on ${day(r.step)}, when the share ratio changed (a split or a new ADR ratio).` : "";
+  return h("div", {},
+    h("p", {class: "sum"}, now),
+    h("div", {class: "box"}, h("h3", {}, `How far ${r.us} sits from ${r.other}, in dollars`), h("div", {class: "muted small"}, "Above zero, the US share costs more than the other listing; the dashed line is the usual level over the past year"),
+      chart({x, lab, full: day, series: [{name: "Gap", v: y, col: S1}], ref: ["Usual", r.usual], fmt: z => pct(z, 1), tip: z => sgn(z, 2), zero: true, w: 900, name: `Gap between ${r.us} and ${r.other}`})),
+    h("p", {class: "small"}, what, " ", r.note ? r.note + ". " : "", cut),
+    h("p", {class: "small muted"}, `Closes: ${who} on ${day(r.last_us)}, ${there} on ${day(r.last_other)}. The two move together week to week with a correlation of ${num(r.corr, 2)}. `,
+      r.bad_prints ? `${r.bad_prints} one-day bad price${r.bad_prints === 1 ? " was" : "s were"} dropped. ` : "",
+      r.name ? h("a", {href: "company.html#" + encodeURIComponent(r.us)}, `Open ${r.us}'s research sheet →`) : ""));
+}
+
+function draw() {
+  const at = state(), rows = D.pairs.filter(r => at.g === "all" || r.group === at.g).sort((a, b) => Math.abs(b.z ?? 0) - Math.abs(a.z ?? 0));
+  const all = D.pairs, far = all.filter(r => has(r.z) && Math.abs(r.z) >= 2), wide = all.filter(r => r.ratio_how !== "unclear").sort((a, b) => Math.abs(b.now) - Math.abs(a.now))[0];
+  const odd = all.slice().sort((a, b) => Math.abs(b.z ?? 0) - Math.abs(a.z ?? 0))[0];
+  const seg = h("div", {class: "seg"}, Object.entries({...G, ...D.groups}).map(([k, n]) => h("button", {type: "button", "aria-pressed": String(k === at.g), onclick: () => { location.hash = link(k); }}, `${k === "all" ? "All" : n} (${k === "all" ? all.length : all.filter(r => r.group === k).length})`)));
+  const head = ["Company", h("span", {class: "l"}, "Other listing"), "Shares in one US share", "Gap now", "Usual gap", "Now against usual", "Usual range", "Closes"].map(x => h("th", {class: typeof x === "string" && x === "Company" ? "l" : null}, x));
+  const body = [];
+  for (const r of rows) {
+    const open = at.us === r.us && at.other === r.other;
+    body.push(h("tr", {class: "arow" + (open ? " on" : ""), tabindex: 0, "aria-expanded": String(open), onclick: () => { location.hash = open ? link(at.g) : link(at.g, r); }, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }},
+      h("td", {class: "l"}, h("b", {}, r.us), h("span", {class: "muted small", title: r.name || ""}, " " + short(r.name || ""))),
+      h("td", {class: "l"}, r.other, h("span", {class: "muted small"}, " " + r.exchange)),
+      h("td", {}, ratioText(r)), h("td", {class: tone(r.now)}, r.ratio_how === "unclear" ? "–" : gap(r.now)), h("td", {}, r.ratio_how === "unclear" ? "–" : gap(r.usual)),
+      h("td", {class: Math.abs(r.z ?? 0) >= 2 ? "best" : null}, has(r.z) ? `${Math.abs(r.z) < .05 ? "" : r.z > 0 ? "+" : "−"}${num(Math.abs(r.z), 1)} · ${words(r.z)}` : "–"),
+      h("td", {class: "small"}, r.ratio_how === "unclear" ? "–" : `${gap(r.lo)} to ${gap(r.hi)}`),
+      h("td", {class: "small"}, r.last_other < r.last_us ? `${day(r.on)}` : day(r.on))));
+    if (open) body.push(h("tr", {}, h("td", {class: "detail", colspan: 8}, detail(r))));
+  }
+  const left = D.left_out.length ? [h("h3", {}, `Left out: ${D.left_out.length}`), h("ul", {}, D.left_out.map(r => h("li", {}, h("b", {}, `${r.us} / ${r.other}`), `: ${r.why}.`)))] : [h("p", {}, "Every pair passed the checks this time.")];
+  const unclear = all.filter(r => r.ratio_how === "unclear"), guessed = all.filter(r => r.ratio_how === "from prices"), cut = all.filter(r => r.differ || r.step);
+  $("page").replaceChildren(
+    h("h1", {}, "Arbitrage: one company, two exchanges"),
+    h("p", {class: "muted"}, `${all.length} companies whose shares trade in New York and somewhere else: ADRs and their home shares, companies listed in New York and Toronto, and dual-listed companies. Each row asks how far the US share sits from the other listing once both are in dollars. Prices to ${day(D.prices_to)}.`),
+    h("div", {class: "tiles"}, tile(String(far.length), `gap${far.length === 1 ? "" : "s"} far from usual (2 or more typical spreads)`),
+      odd && tile(odd.us, `most unusual today: ${gap(odd.now)} against a usual ${gap(odd.usual)}`), wide && tile(wide.us, `widest gap today, ${gap(wide.now)} against ${wide.other}`)),
+    h("p", {class: "note"}, "Markets close hours apart and the exchange rate is a daily one, so a gap at the close is a reason to look, not money on the table. Some gaps last for good reasons: depositary fees, taxes, limits on foreign owners (India, Taiwan), or shares that can't be swapped freely. This describes prices; it is not advice."),
+    seg,
+    h("div", {class: "scroll"}, h("table", {}, h("thead", {}, h("tr", {}, head)), h("tbody", {}, body))),
+    how("Gap now: how far the US share's close sits above (+) or below (−) the other listing's close, converted to dollars at that day's rate and multiplied by the shares in one US share. Usual gap: its median over the past year. Now against usual: today's gap less the usual one, in typical day-to-day spreads; 2 or more is rare. Usual range: where the gap spent 90% of the past year. Tap a row for its two-year history.",
+      "Shares in one US share: the depositary bank's ratio. * means none was on file and the prices sit on that round number. \"Unclear\" means the prices don't fit any ratio we hold, so that row shows only how far it is from its own usual level.",
+      "Asian markets close before New York opens, so on a day of big news the US share can move after the home market has shut: that shows as a one-day gap that closes the next day."),
+    h("h2", {}, "How the figures are checked"),
+    h("ul", {class: "small"},
+      h("li", {}, "Both listings need prices within the last few days and about six months in common."),
+      h("li", {}, "The two must move together week to week (correlation of at least 0.5 over the past year); otherwise one is probably a different share."),
+      h("li", {}, `Every US price from Yahoo is checked against Sharadar's, the paid source the rest of the site uses, which also fills days Yahoo lacks. Where they disagree, a corporate action was adjusted for differently, so the pair starts after the last such day${cut.length ? ` (${cut.map(r => r.us).join(", ")})` : ""}.`),
+      h("li", {}, "A lasting jump in the ratio (a split or a new ADR ratio) starts the pair after it; a one-day move of 25% or more that reverses the next day is dropped as a bad price. Smaller one-day gaps stay: they're mostly news that broke after the other market closed."),
+      h("li", {}, `The stated ratio must fit the prices within 25%${unclear.length ? `; it doesn't for ${unclear.map(r => r.us).join(", ")}, so those show only against their usual level` : ""}${guessed.length ? `. No ratio is on file for ${guessed.map(r => r.us).join(", ")}: the prices sit within 1.5% of a round one, which is used` : ""}.`)),
+    ...left,
+    h("p", {class: "small muted"}, "Not shown yet: ETFs against the value of what they hold. Yahoo's figure for that doesn't say which day it's from (for some funds it's today's, for others yesterday's), which would show false premiums, so it waits for the fund companies' own daily figures."));
+  const o = document.querySelector("tr.arow.on"); if (o) o.scrollIntoView({block: "nearest"});
+}
+fetch("stock-data/arb.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => { D = x; addEventListener("hashchange", draw); draw(); })
+  .catch(() => $("page").replaceChildren(h("h1", {}, "Arbitrage"), h("p", {}, "The cross-listed prices haven't been built yet, or couldn't be loaded. Reload the page to try again.")));
+</script>
+</body></html>

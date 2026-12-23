@@ -7,7 +7,7 @@
 <listing.txt> is `aws s3 ls --recursive` of the DATASETS below under raw/. The rule is the builders'
 (stockapp.sharadar_parts and stockapp.newest): for each Sharadar table, the newest snapshot holding the whole market (<table>.zip,
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
-(requests.json "since" names it, files <table>-delta*); for Yahoo and French, the newest folder;
+(requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies) and French, the newest folder;
 for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
 every fetch's filings.jsonl.gz (stockapp/sec8k.py). Each Sharadar folder's
 requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
@@ -23,7 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "french-factors", "sec-nport", "sec-8k")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -70,7 +70,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "french-factors"):
+    for d in ("yahoo-risk-funds", "yahoo-crosslist", "french-factors"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]

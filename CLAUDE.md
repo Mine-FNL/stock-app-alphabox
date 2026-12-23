@@ -2,7 +2,7 @@
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
 a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Rankings** (every company
-by lens or measure), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
+by lens or measure), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -37,7 +37,7 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds). Each fetch is a new `<UTC time>/` folder, written once.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds) and `raw/yahoo-crosslist/` (the Arbitrage page's prices). Each fetch is a new `<UTC time>/` folder, written once.
   Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily` and `make ingest-free` fetch into
   `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
