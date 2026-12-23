@@ -33,8 +33,8 @@ const PriceChart = (() => {
   const look = () => ({layout: {background: {type: "solid", color: "transparent"}, textColor: css("--muted"), fontFamily: "Inter, system-ui, sans-serif", fontSize: 12, attributionLogo: true,
                                 panes: {separatorColor: css("--line"), separatorHoverColor: css("--line")}},
                        grid: {vertLines: {color: css("--line") + "80"}, horzLines: {color: css("--line") + "80"}},
-                       rightPriceScale: {borderColor: css("--line")}, timeScale: {borderColor: css("--line"), rightOffset: 4}});
-  const money = v => v == null ? "–" : v.toLocaleString("en-US", {minimumFractionDigits: v < 1 ? 4 : 2, maximumFractionDigits: v < 1 ? 4 : 2});
+                       rightPriceScale: {borderColor: css("--line")}, timeScale: {borderColor: css("--line"), rightOffset: 4, minBarSpacing: 0.05}});
+  const money = v => { if (v == null) return "–"; const d = v !== 0 && Math.abs(v) < 1 ? 4 : 2; return v.toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d}); };
   const vol = v => v == null ? "–" : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v));
 
   // ticker -> an element holding the chart and its controls; the chart is drawn once the bars and the library are in
