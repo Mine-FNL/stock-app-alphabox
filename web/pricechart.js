@@ -30,11 +30,6 @@ const PriceChart = (() => {
   // in a month's first week is labelled with the month: the library sometimes marks such a day where the month's own tick is hidden.
   const ymd = t => typeof t === "string" ? t.split("-").map(Number) : typeof t === "number" ? (d => [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()])(new Date(t * 1000)) : [t.year, t.month, t.day];
   const tick = (t, kind) => { const [y, m, d] = ymd(t); return kind === 0 ? String(y) : kind === 1 || (kind === 2 && d <= 7) ? MON[m - 1] : `${MON[m - 1]} ${d}`; };
-  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const look = () => ({layout: {background: {type: "solid", color: "transparent"}, textColor: css("--muted"), fontFamily: "Inter, system-ui, sans-serif", fontSize: 12, attributionLogo: true,
-                                panes: {separatorColor: css("--line"), separatorHoverColor: css("--line")}},
-                       grid: {vertLines: {color: css("--line") + "80"}, horzLines: {color: css("--line") + "80"}},
-                       rightPriceScale: {borderColor: css("--line")}, timeScale: {borderColor: css("--line"), rightOffset: 4, minBarSpacing: 0.05}});
   const money = v => { if (v == null) return "–"; const d = v !== 0 && Math.abs(v) < 1 ? 4 : 2; return v.toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d}); };
   const vol = v => v == null ? "–" : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v));
 
@@ -45,19 +40,25 @@ const PriceChart = (() => {
   // o.from: show from this date and leave the period buttons out (the page has its own); o.name: what to call it; o.small: a lower chart
   return function priceChart(t, o = {}) {
     live?.remove(); live = null;
-    const legend = h("div", {class: "pc-legend"}), area = h("div", {class: o.small ? "pc-area small-pc" : "pc-area"}, legend, h("p", {class: "muted"}, "Loading the chart…"));
+    const legend = h("div", {class: "pc-legend"}), area = h("div", {class: o.small ? "pc-area small-pc" : "pc-area"}, h("p", {class: "muted"}, "Loading the chart…"));
     const every = h("div", {class: "seg"}), span = h("div", {class: "seg"}), lines = h("div", {class: "seg"}), shape = h("div", {class: "seg"});
-    const root = h("div", {class: "box pc"}, h("div", {class: "pc-ctl"}, every, o.from ? null : span, lines, shape), area,
+    const root = h("div", {class: "box pc"}, h("div", {class: "pc-ctl"}, every, o.from ? null : span, lines, shape), legend, area,
                    h("div", {class: "muted small"}, "Prices adjusted for splits, not dividends. Chart by ", h("a", {href: "https://www.tradingview.com/", target: "_blank", rel: "noopener"}, "TradingView Lightweight Charts™"), "."));
     Promise.all([fetchBars(t), load()]).then(([daily, L]) => {
-      area.replaceChildren(legend);
+      area.replaceChildren();
+      // The market chart has its own dark palette, even in light mode.
+      const css = v => getComputedStyle(root.isConnected ? root : document.documentElement).getPropertyValue(v).trim();
+      const look = () => ({layout: {background: {type: "solid", color: "transparent"}, textColor: css("--muted"), fontFamily: "Inter, system-ui, sans-serif", fontSize: 12, attributionLogo: true,
+                                    panes: {separatorColor: css("--line"), separatorHoverColor: css("--line")}},
+                           grid: {vertLines: {color: css("--line") + "80"}, horzLines: {color: css("--line") + "80"}},
+                           rightPriceScale: {borderColor: css("--line")}, timeScale: {borderColor: css("--line"), rightOffset: 4, minBarSpacing: 0.05}});
       const chart = L.createChart(area, {...look(), autoSize: true, crosshair: {mode: L.CrosshairMode.Normal}});
       chart.applyOptions({timeScale: {tickMarkFormatter: tick}, localization: {timeFormatter: t => { const [y, m, d] = ymd(t); return `${d} ${MON[m - 1]} ${y}`; }}});
       live = chart;
       const up = css("--good"), down = css("--bad");
       const candles = chart.addSeries(L.CandlestickSeries, {upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false,
                                                      priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});   // no label below 0: only the padding under the lowest bar goes there
-      const plain = chart.addSeries(L.LineSeries, {color: css("--s1"), lineWidth: 2, priceLineVisible: false, visible: false, priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});
+      const plain = chart.addSeries(L.LineSeries, {color: css("--price-line"), lineWidth: 2, priceLineVisible: false, visible: false, priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});
       const index = chart.addSeries(L.LineSeries, {color: css("--s3"), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "S&P 500"});
       const volume = chart.addSeries(L.HistogramSeries, {priceFormat: {type: "custom", formatter: vol, minMove: 1}, priceLineVisible: false, lastValueVisible: false}, 1);
       const ma = [[50, css("--s1")], [200, css("--s2")]].map(([n, color]) => ({n, s: chart.addSeries(L.LineSeries, {color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false})}));
@@ -66,8 +67,10 @@ const PriceChart = (() => {
       const say = r => {
         if (!r) return legend.replaceChildren();
         const i = rows.findIndex(z => z.time === r.time), prev = rows[i - 1], ch = prev ? r.close / prev.close - 1 : null;
-        legend.replaceChildren(h("b", {}, o.name || t), " ", h("span", {class: "muted"}, r.time), "  O ", money(r.open), "  H ", money(r.high), "  L ", money(r.low), "  C ", money(r.close),
-          ch == null ? "" : h("span", {class: ch >= 0 ? "up" : "down"}, `  ${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%`), "  Vol ", vol(r.value),
+        const field = (key, value) => h("span", {}, h("span", {class: "muted"}, `  ${key} `), value);
+        legend.replaceChildren(h("span", {class: "pc-symbol"}, h("b", {}, o.name || t), " ", h("span", {class: "muted"}, r.time)),
+          field("O", money(r.open)), field("H", money(r.high)), field("L", money(r.low)), field("C", money(r.close)),
+          ch == null ? "" : h("span", {class: ch >= 0 ? "up" : "down"}, `  ${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%`), field("Vol", vol(r.value)),
           r.traded && Math.abs(r.traded / r.close - 1) > 1e-3 ? h("span", {class: "muted"}, `  (traded at ${money(r.traded)})`) : "");
       };
       const draw = () => {

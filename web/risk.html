@@ -7,13 +7,6 @@
 <meta name="description" content="Measure a portfolio's volatility, value at risk, factor exposures and stress tests.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<style>
-#tabs a.home{font-weight:600;color:var(--fg);margin-right:10px;border-right:1px solid var(--line);padding-right:16px}#tabs a.home:has(+ a.home){border-right:0;margin-right:0;padding-right:11px}
-#subtabs{display:flex;gap:6px;margin:10px 0 2px;overflow-x:auto}#subtabs a{flex:none;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:17px;background:var(--card);color:inherit;text-decoration:none}#subtabs a[aria-current]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:14px 0 22px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px;display:flex;flex-direction:column;gap:4px}.card .ch{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}.card .ch b{font-size:12px;white-space:nowrap}.card strong{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.card p{margin:0;font-size:13.5px;color:var(--muted)}.card .look{color:var(--bad)}.card .fine{color:var(--good)}.flag.top{grid-template-columns:150px 1fr}@media(max-width:560px){.flag.top{grid-template-columns:1fr;gap:2px}}.card .go{margin-top:auto;padding-top:8px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
-.book{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 14px}.book .add{border-style:dashed}.book a{font-size:14px;margin-left:6px}td.sw i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px;vertical-align:-1px}
-.every{margin-top:44px;border-top:1px solid var(--line);padding-top:12px}.every>summary{font-size:16px;font-weight:600}
-</style>
 </head>
 <body><main>
 <div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="risk.html" aria-current="page">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections" hidden></nav></div>
@@ -278,7 +271,7 @@ function exporter() {
 addEventListener("click", e => { document.querySelectorAll("details.menu[open]").forEach(m => { if (!m.contains(e.target)) m.open = false; }); }); addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach(m => { m.open = false; }); });
 function save() { const K = R.FACTORS, head = ["Ticker", "Name", "Group", "Weight", "Value", "Volatility", "Share of risk", "Share of worst-day loss", "Days to sell", ...K.map(k => "Exposure: " + FAC[k][0]), "Explained by factors"], rows = A.H.map((x, i) => [x.t, A.meta[i][1], A.meta[i][2], x.w, x.w * P.value, A.vols[i], A.share[i], A.tail[i], A.days[i], ...x.fit.b, x.fit.r2]); fileOf([head, ...rows], `portfolio-risk-${stamp()}.csv`); }
 function settings() {
-  return h("div", {class: "set noprint"}, chooser(), ...picks(),
+  return h("div", {class: "set settings noprint"}, chooser(), ...picks(),
     h("div", {class: "files"}, h("span", {class: "muted small", style: "align-self:center"}, `${A.H.length} position${ones(A.H.length)} · ${usd(P.value)}`), h("a", {class: "btn", href: "#portfolio"}, "Edit portfolio"), exporter()));
 }
 const chooser = () => { if (used().length < 2 && !(used().length === 1 && !cur().text)) return null; const e = h("select", {onchange: ev => open(ev.target.value)}, book.list.filter(p => p.text || p === cur()).map(p => h("option", {value: p.id}, p.name))); e.value = book.cur; return h("label", {}, "Portfolio", e); };
@@ -302,15 +295,17 @@ function portfolio() {
   const c = cur(), name = h("input", {class: "field", value: c.name, "aria-label": "Portfolio name", maxlength: 60, onchange: e => { c.name = e.target.value.trim() || c.name; e.target.value = c.name; shelve(); portfolio(); }});
   const shelf = h("div", {class: "book seg", role: "group", "aria-label": "Your portfolios"}, book.list.map(p => h("button", {type: "button", "aria-pressed": String(p === c), onclick: () => p !== c && open(p.id, "#portfolio")}, p.name)), h("button", {type: "button", class: "add", onclick: fresh}, "+ New portfolio"), c.text && h("a", {href: "#compare"}, "Compare →"));
   $("page").replaceChildren(...[h("h1", {}, "Portfolio"), shelf,
+    h("div", {class: "portfolio-layout"}, h("div", {class: "box holdings"},
     h("div", {class: "set"}, h("label", {}, "Name", name), (book.list.length > 1 || c.text) && h("button", {class: "btn", type: "button", style: "align-self:end", onclick: drop}, "Delete portfolio")),
     A ? h("p", {class: "muted"}, `${A.H.length} position${ones(A.H.length)} · ${usd(P.value)} · `, h("a", {href: "#sum"}, "View analysis →")) : h("p", {}, "Paste holdings, import a file, or start from a sample. Shares, dollars or weights; negative for shorts."),
     notice && h("p", {class: "note", role: "alert"}, notice.join(" ")),
     h("h2", {}, "Holdings"), t,
-    h("div", {class: "set"}, h("button", {class: "btn main", type: "button", onclick: () => start(t.value)}, A ? "Update analysis" : "Analyse"), A && h("button", {class: "btn", type: "button", onclick: () => tryIt(t.value)}, source(c) ? `Compare with ${source(c).name}` : "Compare changes"), h("button", {class: "btn", type: "button", onclick: () => picker.click()}, "Import a file"), h("button", {class: "btn", type: "button", onclick: () => fileOf([["Ticker", "Shares"], ["AAPL", 10], ["SPY", 5], ["CASH", 1000]], "portfolio-template.csv")}, "Download a template"), A && exporter()),
-    A && h("p", {class: "muted small"}, source(c) ? `This is a changed copy of ${source(c).name}, which stays as it was.` : "Compare changes saves your edits as a copy and shows it beside this portfolio, which stays as it is. Update analysis changes this portfolio itself."),
-    h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, "Samples"), Object.entries(SAMPLES).map(([n, x]) => h("button", {class: "btn", type: "button", onclick: () => sample(n, x)}, n))),
+    h("div", {class: "set"}, h("button", {class: "btn main", type: "button", onclick: () => start(t.value)}, glyph("chart"), A ? "Update analysis" : "Analyse"), A && h("button", {class: "btn", type: "button", onclick: () => tryIt(t.value)}, source(c) ? `Compare with ${source(c).name}` : "Compare changes"), h("button", {class: "btn", type: "button", onclick: () => picker.click()}, glyph("upload"), "Import a file"), h("button", {class: "btn", type: "button", onclick: () => fileOf([["Ticker", "Shares"], ["AAPL", 10], ["SPY", 5], ["CASH", 1000]], "portfolio-template.csv")}, glyph("download"), "Download a template"), A && exporter()),
+    A && h("p", {class: "muted small"}, source(c) ? `This is a changed copy of ${source(c).name}, which stays as it was.` : "Compare changes saves your edits as a copy and shows it beside this portfolio, which stays as it is. Update analysis changes this portfolio itself.")),
+    h("div", {class: "box samples"}, h("h2", {}, "Samples"), Object.entries(SAMPLES).map(([n, x]) => h("button", {class: "btn", type: "button", onclick: () => sample(n, x)},
+      glyph({"60/40": "portfolio", "Big technology": "Technology", "Twenty stocks": "layers", "Longs and shorts": "exchange", "Spread out": "globe"}[n]), n)))),
     A && [h("h2", {}, "Account"), account()],
-    h("p", {class: "muted small"}, "Your portfolios stay in this browser.")].flat(3).filter(Boolean));
+    h("p", {class: "muted small privacy"}, glyph("lock"), "Your portfolios stay in this browser.")].flat(3).filter(Boolean));
 }
 function trade() { tipOff(); nav("trade"); document.title = "Test a trade · " + APP; $("page").replaceChildren(...[settings(), h("h1", {}, "Test a trade"), h("p", {class: "muted"}, `How buying, selling or shorting one position would change the risk of ${cur().name}.`), ...S.add()].flat(3).filter(Boolean)); }
 function route() { if (location.hash === "#compare" && used().length > 0) compare(); else if (A && location.hash === "#trade") trade(); else if (!A || location.hash === "#portfolio") portfolio(); else show(); }

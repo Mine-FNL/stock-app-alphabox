@@ -8,6 +8,48 @@ function h(tag, props, ...kids) {
   e.append(...kids.flat().filter(x => x != null && x !== false)); return e;
 }
 function s(tag, at, text) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text != null) e.textContent = text; return e; }
+
+// Decorative line icons. Labels and shortcuts stay in text.
+const ICONS = {
+  research: "M4 3h5q1 0 1 1v6q0 1-1 1H4q-1 0-1-1V4q0-1 1-1zm11 0h5q1 0 1 1v3q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1zM4 15h5q1 0 1 1v4q0 1-1 1H4q-1 0-1-1v-4q0-1 1-1zm11-3h5q1 0 1 1v7q0 1-1 1h-5q-1 0-1-1v-7q0-1 1-1z",
+  rankings: "M3 20V10h6v10m0 0V4h6v16m0 0V13h6v7M2 20h20",
+  portfolio: "M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8z",
+  calendar: "M7 3v4m10-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+  search: "M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0zM16 16l5 5",
+  rising: "M5 19 19 5M6 5h13v13",
+  falling: "M5 5l14 14M6 19h13V6",
+  layers: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+  chart: "M3 3v17h18M7 14l4-4 3 3 6-7",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2",
+  exchange: "M3 8h18l-5-5M21 16H3l5 5",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 12h18M12 3a15 15 0 0 0 0 18 15 15 0 0 0 0-18Z",
+  check: "m5 12 4.5 4.5L19 7",
+  question: "M9 9a3 3 0 1 1 4 2.8q-1 .45-1 2.2M12 17h.01M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
+  "Basic Materials": "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
+  "Communication Services": "M8 8a6 6 0 0 0 0 8M4.8 4.7a10 10 0 0 0 0 14.6M16 8a6 6 0 0 1 0 8m3.2-11.3a10 10 0 0 1 0 14.6M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 14v7",
+  "Consumer Cyclical": "M5 7h14l1.2 13H3.8zM9 10V6a3 3 0 1 1 6 0v4",
+  "Consumer Defensive": "M2 4h3l2.5 12H19l2-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M19 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  Energy: "M13 2 4 14h7l-1 8 10-13h-8z",
+  "Financial Services": "M2 8l10-5 10 5H2zM5 11v7m4.7-7v7m4.6-7v7m4.7-7v7M2 21h20",
+  Healthcare: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+  Industrials: "M3 21V4h4l1 8 6-4v4l7-4v13zM7 17h1m3 0h1m3 0h1",
+  "Real Estate": "m2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9",
+  Technology: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+  Utilities: "M9 17c0-3-4-3.6-4-8a7 7 0 1 1 14 0c0 4.4-4 5-4 8H9zm1 4h4m-2-4v-5l-2-2m2 2 2-2",
+  star: "M12 3l2.8 5.7 6.3.9-4.55 4.45 1.07 6.25L12 17.35 6.38 20.3l1.07-6.25L2.9 9.6l6.3-.9z",
+  filters: "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0zm8 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0z",
+  report: "M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  upload: "M12 15V3m-5 5 5-5 5 5M4 16v4h16v-4",
+  print: "M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11.5h1",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"
+};
+function glyph(name) {
+  if (!Object.hasOwn(ICONS, name)) return null;
+  const icon = s("svg", {class: "glyph", viewBox: "0 0 24 24", "aria-hidden": true});
+  icon.append(s("path", {d: ICONS[name]}));
+  return icon;
+}
 const has = v => v != null && isFinite(v), neg = t => String(t).replace(/^-(?=0(\.0*)?$)/, "").replace(/^-/, "−");
 const pct = (v, d = 1) => has(v) ? neg((100 * v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d})) + "%" : "–";
 const flat = (v, d) => Math.abs(100 * v) < .5 * 10 ** -d, sgn = (v, d = 1) => has(v) ? flat(v, d) ? pct(0, d) : (v > 0 ? "+" : "") + pct(v, d) : "–";
@@ -83,7 +125,15 @@ const APP = "AlphaBox";
   if (!wl) { wl = h("a", {href: "watchlist.html"}, "Watchlist"); const r = nav.querySelector('a[href="company.html"]'); r ? r.after(wl) : nav.append(wl); }
   let watched = []; try { watched = JSON.parse(localStorage.getItem("research-watch")) || []; } catch {}
   if (watched.length && !wl.hasAttribute("aria-current")) document.head.append(h("script", {src: "watchlist.js", onload: () => WATCH.badge(wl)}));
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "risk.html": "portfolio"};
+  for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
+  const find = document.querySelector(".find");
+  if (find) {
+    find.prepend(glyph("search"));
+    find.append(h("kbd", {"aria-hidden": "true"}, "/"));
+    $("keys").replaceChildren(glyph("question"));
+  }
   const stamp = h("span", {class: "asof"}); nav.append(stamp);
-  fetch("stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { if (x && x.prices) stamp.textContent = "Prices as of " + day(x.prices); }).catch(() => {});
+  fetch("stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { if (x && x.prices) stamp.append(glyph("calendar"), h("span", {}, "Prices as of ", h("time", {datetime: x.prices}, day(x.prices)))); }).catch(() => {});
   document.querySelector("main").after(h("footer", {class: "site"}, h("b", {}, APP), h("span", {}, `© ${new Date().getFullYear()}`)));
 })();

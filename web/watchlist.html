@@ -7,11 +7,15 @@
 <meta name="description" content="Your watchlist: what changed since your last visit, how each company has moved, and its recent filings.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<style>.wnews{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:12px;margin:8px 0}.wnews .box{margin:0}.wnews h3{margin:0 0 6px}.wnews ul{margin:0;padding-left:18px}.wnews li{margin:4px 0;font-size:14px}.wnews li.bad{color:var(--bad)}.wnews li.bad .muted{color:inherit;opacity:.75}td .icon{min-width:30px;min-height:30px;font-size:13px}</style>
 </head>
 <body><main>
-<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="watchlist.html" aria-current="page">Watchlist</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav><div class="row"><div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div><div id="who"></div><button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button></div></div>
-<div id="page"></div>
+<div class="bar0">
+  <nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="watchlist.html" aria-current="page">Watchlist</a><a href="rankings.html">Rankings</a><a href="risk.html">Portfolio risk</a></nav>
+  <div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div>
+  <div id="who"></div>
+  <button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button>
+</div>
+<div id="page" class="watchlist"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
 <script src="find.js"></script>

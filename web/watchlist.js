@@ -69,7 +69,7 @@ const WATCH = (() => {
       if (kept && kept.key === key) n = kept.n;
       else if (seen && seen.data === dataKey(ix)) n = 0;      // nothing has arrived since the page was last opened
       else { const b = baseFor(ix, seen); n = (await load(w)).reduce((s, c) => s + news(c, b, ix).length, 0); write("watch-count", {key, n}); }
-      if (n) a.append(h("span", {class: "nb", style: "display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:var(--s1);color:#fff;font-size:11.5px;font-weight:600;line-height:16px"}, `${n} new`));
+      if (n) a.append(h("span", {class: "nb"}, `${n} new`));
       a.setAttribute("aria-label", n ? `Watchlist, ${n} new` : "Watchlist");
     } catch {}
   }
@@ -84,7 +84,7 @@ const WATCH = (() => {
     const P = $("page"), title = h("h1", {}, "Watchlist");
     document.title = "Watchlist · " + APP;
     let w = list();
-    if (!w.length) return P.replaceChildren(title, h("p", {}, "Your watchlist is empty. Open a company on ", h("a", {href: "company.html"}, "Research"), " and press ☆ Add to watchlist. It shows here, with what changed since your last visit: new filings and accounts, big price moves, lens scores that moved, and new warnings."), h("p", {class: "muted small"}, "The watchlist and your notes stay in this browser."));
+    if (!w.length) return P.replaceChildren(title, h("div", {class: "box watch-empty"}, glyph("star"), h("h2", {}, "Your watchlist is empty."), h("p", {}, "Open a company on ", h("a", {href: "company.html"}, "Research"), " and press ☆ Add to watchlist. It shows here, with what changed since your last visit: new filings and accounts, big price moves, lens scores that moved, and new warnings.")), h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist and your notes stay in this browser."));
     P.replaceChildren(title, h("p", {class: "muted"}, "Loading…"));
     let ix, cs;
     try { ix = await index(); cs = await load(w); } catch { return P.replaceChildren(title, h("p", {}, "Couldn't load the data. Reload the page to try again.")); }
@@ -101,7 +101,7 @@ const WATCH = (() => {
         ...whatsNew(shown, base, ix), ...companies(shown, since, notes, t => { w = w.filter(x => x !== t); write("research-watch", w); stamp(ix, w); draw(); }),
         missing.length ? h("p", {class: "muted small"}, `No data now for ${missing.join(", ")}.`) : "",
         ...filings(shown, ix),
-        h("p", {class: "muted small"}, "The watchlist, your notes and what you've seen stay in this browser, so another device keeps its own."));
+        h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist, your notes and what you've seen stay in this browser, so another device keeps its own."));
     };
     draw();
   }
@@ -138,7 +138,7 @@ const WATCH = (() => {
   function filings(cs, ix) {
     const from = back(ix.prices, 90), rows = cs.flatMap(c => (c.events || []).filter(e => e[0] >= from).map(e => [e, c])).sort((a, b) => b[0][0].localeCompare(a[0][0]));
     if (!rows.length) return [h("h2", {}, "Recent filings"), h("p", {class: "muted"}, `None from your companies since ${day(from)}.`)];
-    const hold = h("div", {}), draw = all => hold.replaceChildren(
+    const hold = h("div", {class: "filings"}), draw = all => hold.replaceChildren(
       table(["Filed", h("span", {class: "l"}, "Company"), h("span", {class: "l"}, "Form"), h("span", {class: "l"}, "What it says")],
         (all ? rows : rows.slice(0, 15)).map(([e, c]) => [day(e[0]), h("td", {class: "l"}, link(c.t)), h("td", {class: "l"}, FORM[e[3]] || e[3]), h("td", {class: "w l" + (e[2] ? " down" : "")}, e[1].join(", "))])),
       !all && rows.length > 15 ? h("p", {}, h("button", {class: "btn", type: "button", onclick: () => draw(true)}, `Show all ${rows.length}`)) : "");
