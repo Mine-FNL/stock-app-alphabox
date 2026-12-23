@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-free fetch fetch-free data serve test deploy deploy-data cloudflare
+.PHONY: setup pull ingest ingest-free fetch fetch-free data serve test cloudflare redirect
 
 setup:            ## make the Python environment
 	python3 -m venv .venv && $(PY) -m pip install -q --upgrade pip && $(PY) -m pip install -q -r requirements.txt
@@ -32,12 +32,9 @@ serve:            ## run it locally on http://localhost:8800/
 test:
 	$(PY) -m pytest -q tests
 
-deploy:           ## the pages, from git HEAD
-	scripts/deploy.sh pages
 
-deploy-data:      ## both data sets
-	scripts/deploy.sh stock-data
-	scripts/deploy.sh risk-data
-
-cloudflare:       ## pages and both data sets to Cloudflare, the separate website
+cloudflare:       ## pages and both data sets to Cloudflare, the website
 	scripts/deploy_cloudflare.sh
+
+redirect:         ## make the old server address (<server>/stocks/) send visitors to the Cloudflare site
+	scripts/redirect.sh

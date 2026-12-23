@@ -1,13 +1,11 @@
-# Where the app is served. scripts/deploy.sh reads this; change it here only.
-# server: the ssh target (root, or a user that can sudo without a password).
-# host:   the site's name for HTTPS. Only used on a fresh server, where server/setup.sh writes the Caddyfile;
-#         a name like 1-2-3-4.sslip.io works without buying a domain.
+# The website is on Cloudflare (cloudflare_project, below). The old server address, <server>/<base>/, only redirects there
+# (scripts/redirect.sh installs it). Change cloudflare_url here when the site gets its own domain, then run make redirect.
 server = "root@165.227.215.72"
-host = "165-227-215-72.sslip.io"
-# The app sits under this path: https://<host>/stocks/
 base = "/stocks"
+cloudflare_url = "https://stock-app.tmp-r-9-u-y0.workers.dev"
+
 # The S3 bucket the raw data lives in (shared with the trading project, same layout: raw/<dataset>/<UTC time>/).
 bucket = "s3://trading-data-264663828013"
 region = "ap-northeast-1"
-# Cloudflare: the separate website (scripts/deploy_cloudflare.sh), a Worker of this name at https://<name>.<account subdomain>.workers.dev/
+# Cloudflare: the website (scripts/deploy_cloudflare.sh), a Worker of this name at https://<name>.<account subdomain>.workers.dev/
 cloudflare_project = "stock-app"
