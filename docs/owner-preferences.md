@@ -16,6 +16,8 @@ and add the answer here afterwards. All dates are 2026.
 - **Cost-aware:** asks what a change costs or risks before committing to it ("i would be ok with pulling all of the data just
   prefer to know if the indexing process makes it more expensive or what other issues that could arise", 12-23). Stay on free
   plans (Cloudflare free, GitHub Actions); Sharadar is the one paid source.
+- **Data jobs never hold up a page change** ("i want to make sure any data related jobs do not block UI change", 12-23). A push
+  deploys the pages on its own (`deploy.yml`); never put it in the refresh's queue or make it build data.
 - **Avoid scope creep, but cover the basics** ("i want to avoid scope creep but i do want the basics", 12-23, on bonds and share
   classes).
 - **Keep everything up to date across repos:** pull every related repo before working ("i want to make sure it's pulling the
