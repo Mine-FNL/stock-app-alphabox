@@ -1,4 +1,5 @@
-// The lookup page's price chart: daily, weekly or monthly candles with volume and two moving averages, drawn by TradingView's
+// The price chart on every page that shows one price: daily, weekly or monthly candles (or a line, if the reader picks it) with volume,
+// two moving averages and the S&P 500 to compare with, drawn by TradingView's
 // Lightweight Charts (lightweight-charts.js, Apache 2.0; loaded the first time a chart is shown). Bars come from
 // stock-data/ohlc/<ticker>.json (scripts/build_stock_pages.py, ohlc()): prices adjusted for splits, not dividends.
 "use strict";
@@ -37,12 +38,16 @@ const PriceChart = (() => {
   const money = v => { if (v == null) return "–"; const d = v !== 0 && Math.abs(v) < 1 ? 4 : 2; return v.toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d}); };
   const vol = v => v == null ? "–" : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v));
 
-  // ticker -> an element holding the chart and its controls; the chart is drawn once the bars and the library are in
-  return function priceChart(t) {
+  const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };     // choices kept for every chart
+  const INDEX = "SPY";                                     // the S&P 500, as the fund that tracks it
+
+  // ticker -> an element holding the chart and its controls; the chart is drawn once the bars and the library are in.
+  // o.from: show from this date and leave the period buttons out (the page has its own); o.name: what to call it; o.small: a lower chart
+  return function priceChart(t, o = {}) {
     live?.remove(); live = null;
-    const legend = h("div", {class: "pc-legend"}), area = h("div", {class: "pc-area"}, legend, h("p", {class: "muted"}, "Loading the chart…"));
-    const every = h("div", {class: "seg"}), span = h("div", {class: "seg"}), lines = h("div", {class: "seg"});
-    const root = h("div", {class: "box pc"}, h("div", {class: "pc-ctl"}, every, span, lines), area,
+    const legend = h("div", {class: "pc-legend"}), area = h("div", {class: o.small ? "pc-area small-pc" : "pc-area"}, legend, h("p", {class: "muted"}, "Loading the chart…"));
+    const every = h("div", {class: "seg"}), span = h("div", {class: "seg"}), lines = h("div", {class: "seg"}), shape = h("div", {class: "seg"});
+    const root = h("div", {class: "box pc"}, h("div", {class: "pc-ctl"}, every, o.from ? null : span, lines, shape), area,
                    h("div", {class: "muted small"}, "Prices adjusted for splits, not dividends. Chart by ", h("a", {href: "https://www.tradingview.com/", target: "_blank", rel: "noopener"}, "TradingView Lightweight Charts™"), "."));
     Promise.all([fetchBars(t), load()]).then(([daily, L]) => {
       area.replaceChildren(legend);
@@ -52,26 +57,33 @@ const PriceChart = (() => {
       const up = css("--good"), down = css("--bad");
       const candles = chart.addSeries(L.CandlestickSeries, {upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineVisible: false,
                                                      priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});   // no label below 0: only the padding under the lowest bar goes there
+      const plain = chart.addSeries(L.LineSeries, {color: css("--s1"), lineWidth: 2, priceLineVisible: false, visible: false, priceFormat: {type: "custom", formatter: v => v < 0 ? "" : money(v), minMove: 0.0001}});
+      const index = chart.addSeries(L.LineSeries, {color: css("--s3"), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "S&P 500"});
       const volume = chart.addSeries(L.HistogramSeries, {priceFormat: {type: "custom", formatter: vol, minMove: 1}, priceLineVisible: false, lastValueVisible: false}, 1);
       const ma = [[50, css("--s1")], [200, css("--s2")]].map(([n, color]) => ({n, s: chart.addSeries(L.LineSeries, {color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false})}));
-      try { chart.panes()[1].setHeight(90); } catch { /* older library: one pane */ }
-      let rows = [], at = "D", showMa = true;
+      try { chart.panes()[1].setHeight(o.small ? 50 : 90); } catch { /* older library: one pane */ }
+      let rows = [], at = "D", showMa = true, versus = null;           // versus: the S&P 500's bars while it is shown
       const say = r => {
         if (!r) return legend.replaceChildren();
         const i = rows.findIndex(z => z.time === r.time), prev = rows[i - 1], ch = prev ? r.close / prev.close - 1 : null;
-        legend.replaceChildren(h("b", {}, t), " ", h("span", {class: "muted"}, r.time), "  O ", money(r.open), "  H ", money(r.high), "  L ", money(r.low), "  C ", money(r.close),
+        legend.replaceChildren(h("b", {}, o.name || t), " ", h("span", {class: "muted"}, r.time), "  O ", money(r.open), "  H ", money(r.high), "  L ", money(r.low), "  C ", money(r.close),
           ch == null ? "" : h("span", {class: ch >= 0 ? "up" : "down"}, `  ${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)}%`), "  Vol ", vol(r.value),
           r.traded && Math.abs(r.traded / r.close - 1) > 1e-3 ? h("span", {class: "muted"}, `  (traded at ${money(r.traded)})`) : "");
       };
       const draw = () => {
         rows = group(daily, at);
         candles.setData(rows.map(({time, open, high, low, close}) => ({time, open, high, low, close})));
+        plain.setData(rows.map(r => ({time: r.time, value: r.close})));
+        const first = rows[0].time;
+        index.setData(versus ? group(versus, at).filter(r => r.time >= first).map(r => ({time: r.time, value: r.close})) : []);
         volume.setData(rows.map(r => ({time: r.time, value: r.value ?? 0, color: (r.close >= r.open ? up : down) + "80"})));
-        for (const m of ma) { m.s.setData(showMa ? average(rows, m.n) : []); }
+        for (const m of ma) { m.s.setData(showMa && !versus ? average(rows, m.n) : []); }
         say(rows[rows.length - 1]);
       };
       const zoom = k => {
-        const end = rows[rows.length - 1].time, months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60}[k];
+        const end = rows[rows.length - 1].time;
+        if (o.from) return chart.timeScale().setVisibleRange({from: o.from, to: end});
+        const months = {"3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60}[k];
         if (!months) return chart.timeScale().fitContent();
         const d = new Date(end + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - months);
         chart.timeScale().setVisibleRange({from: iso(+d), to: end});
@@ -81,13 +93,21 @@ const PriceChart = (() => {
       let range = "1Y";
       seg(every, ["D", "W", "M"], k => { at = k; draw(); zoom(range); }, "D");
       seg(span, ["3M", "6M", "1Y", "3Y", "5Y", "All"], k => { range = k; zoom(k); }, "1Y");
-      lines.append(h("button", {type: "button", "aria-pressed": "true", title: "Moving averages of 50 and 200 bars",
-        onclick: ev => { showMa = !showMa; ev.currentTarget.setAttribute("aria-pressed", String(showMa)); draw(); }}, "MA 50 / 200"));
+      const mas = h("button", {type: "button", "aria-pressed": "true", title: "Moving averages of 50 and 200 bars",
+        onclick: ev => { showMa = !showMa; ev.currentTarget.setAttribute("aria-pressed", String(showMa)); draw(); }}, "MA 50 / 200");
+      lines.append(mas);
       // a log scale gives equal percentage moves equal height, so early years stay readable; the choice is kept for every chart
-      let log = false; try { log = localStorage.getItem("price-log") === "1"; } catch {}
-      const scale = () => candles.priceScale().applyOptions({mode: log ? L.PriceScaleMode.Logarithmic : L.PriceScaleMode.Normal});
-      lines.append(h("button", {type: "button", "aria-pressed": String(log), title: "Log price scale: equal percentage moves take equal height",
-        onclick: ev => { log = !log; ev.currentTarget.setAttribute("aria-pressed", String(log)); scale(); try { localStorage.setItem("price-log", log ? "1" : "0"); } catch {} }}, "Log scale"));
+      let log = kept("price-log") === "1";
+      const scale = () => { mas.disabled = logs.disabled = !!versus; candles.priceScale().applyOptions({mode: versus ? L.PriceScaleMode.Percentage : log ? L.PriceScaleMode.Logarithmic : L.PriceScaleMode.Normal}); };     // against the S&P 500 the scale is percent, and averages in dollars mean nothing
+      const logs = h("button", {type: "button", "aria-pressed": String(log), title: "Log price scale: equal percentage moves take equal height",
+        onclick: ev => { log = !log; ev.currentTarget.setAttribute("aria-pressed", String(log)); scale(); kept("price-log", log ? "1" : "0"); }}, "Log scale");
+      lines.append(logs);
+      if (t !== INDEX) lines.append(h("button", {type: "button", "aria-pressed": "false", title: "Add the S&P 500; both then show percent change from the left edge, without dividends",
+        onclick: ev => { const b = ev.currentTarget; if (versus) { versus = null; b.setAttribute("aria-pressed", "false"); scale(); draw(); return; }
+          b.disabled = true; fetchBars(INDEX).then(r => { versus = r; b.setAttribute("aria-pressed", "true"); if (live === chart) { scale(); draw(); } }).catch(e => { console.error(e); b.textContent = "S&P 500 didn't load"; }).finally(() => { b.disabled = false; }); }}, "vs S&P 500"));
+      const form = k => { candles.applyOptions({visible: k !== "Line"}); plain.applyOptions({visible: k === "Line"}); };
+      const first = kept("price-shape") === "Line" ? "Line" : "Candles";
+      seg(shape, ["Candles", "Line"], k => { form(k); kept("price-shape", k); }, first); form(first);
       scale();
       draw(); zoom(range);
       chart.subscribeCrosshairMove(p => say(p.time ? rows.find(r => r.time === (typeof p.time === "string" ? p.time : iso(Date.UTC(p.time.year, p.time.month - 1, p.time.day)))) : rows[rows.length - 1]));

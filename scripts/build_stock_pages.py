@@ -402,6 +402,15 @@ def read(c: dict) -> dict:
     return {"good": good, "bad": bad}
 
 
+def index_bars(dest: pathlib.Path, write, last: str = "9999") -> None:
+    """The S&P 500's bars, as the fund SPY from Yahoo (Sharadar's price table has no funds), in the same form as a company's, up to
+    the last day the companies have (Yahoo also gives the day still trading)."""
+    p = pd.read_csv(stockapp.newest("yahoo-risk-funds/*/SPY.csv")).dropna(subset=["open", "high", "low", "close"])
+    p = p[p.date <= last]
+    d, r = pd.to_datetime(p.date), lambda k: p[k].round(2).tolist()
+    write(dest / "SPY.json", {"d0": str(d.iloc[0])[:10], "d": [0] + d.diff().dt.days.iloc[1:].astype(int).tolist(), "o": r("open"), "h": r("high"), "l": r("low"), "c": r("close"), "u": r("close"), "v": p.volume.fillna(0).astype(int).tolist()})
+
+
 def write_bars(dest: pathlib.Path, tickers: set[str], write) -> int:
     """Each company's daily bars for the price charts (stock-data/ohlc/<ticker>.json), every day Sharadar has: open, high, low and
     close as Sharadar gives them (adjusted for splits, not dividends, like most charting sites), volume, and closeunadj, the price
@@ -508,6 +517,7 @@ def main() -> None:
         write(out / "g" / f"{k}.json", g)
     (out / "ohlc").mkdir()
     write_bars(out / "ohlc", {k for k in all_ if not only or k in only}, write)      # every day Sharadar has (extract.py bars)
+    index_bars(out / "ohlc", write, now["day"])
     write(out / "ranks.json", rank_table(all_))
     # another class of the same share (GOOG, BRK.A) opens the class that carries the accounts
     alias = {}

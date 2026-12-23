@@ -43,7 +43,7 @@ const RESEARCH = (() => {
         h("div", {class: "tiles"}, tile(sgn(spy), `S&P 500, ${SPAN[k].toLowerCase()}, with dividends`), sec.length && tile(sec[0][0].name, `best sector, ${sgn(sec[0][1])}`), sec.length && tile(sec[sec.length - 1][0].name, `worst sector, ${sgn(sec[sec.length - 1][1])}`),
           fac.length && tile(LENS[fac[0][0]][0], `factor doing best, ${pts(fac[0][1])}`), big.length && tile(pct(ahead, 0), `of companies over $2B are up over a year`), has(pe) && pe > 0 && tile(mult(pe, 1), "price to earnings, companies over $2B together")),
         h("div", {class: "two"},
-          box(`S&P 500 since ${day(PF.dates[a])}`, null, chart({x: PF.dates.slice(a), lab: k === "1M" || k === "3M" ? z => +z.slice(8) + " " + MON[z.slice(5, 7) - 1] : lab, full: day, series: [{name: "S&P 500", v: PF.spy.slice(a).map(v => v / PF.spy[a] - 1), col: S1}], fmt: z => pct(z, 0), tip: z => sgn(z), zero: true, w: 560, name: "S&P 500 return over the period"})),
+          h("div", {}, h("h3", {}, `S&P 500 since ${day(PF.dates[a])}`), PriceChart("SPY", {from: PF.dates[a], name: "S&P 500 fund (SPY)", small: true})),
           box("Sectors", "weighted by market value", table(["", "Return", "Against the S&P 500"], sec.map(([x, v]) => [h("td", {class: "l"}, x.name), colored(v), h("td", {}, pts(v - spy))])))),
         fac.length > 0 && box("Factors", "the best-scoring fifth of companies over $2B less the worst fifth, picked each quarter from what was known then",
           table(["", "Best fifth less worst", ""], fac.map(([z, v]) => [h("td", {class: "l"}, LENS[z][0]), h("td", {class: tone(v)}, pts(v)), h("td", {class: "l muted small"}, v > 0 ? "working" : "not working")]))),
