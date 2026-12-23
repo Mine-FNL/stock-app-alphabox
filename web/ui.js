@@ -75,7 +75,7 @@ function switcher(names, draw) { const hold = h("div", {}), seg = h("div", {clas
 (() => { const bar = document.querySelector("nav.app"); if (!bar || bar.querySelector('a[href="data.html"]')) return; const here = /\/data(\.html)?$/.test(location.pathname); bar.append(h("a", {href: "data.html", ...(here ? {"aria-current": "page"} : {})}, "Data")); })();
 
 // Site frame on every page: name and mark in the nav bar, one "prices as of" stamp, and a footer
-const APP = "Stock App";
+const APP = "Ballast";
 (() => {
   const nav = document.querySelector("nav.app"); if (!nav) return;
   nav.prepend(h("a", {class: "brand", href: "./", "aria-label": APP + " home"}, h("img", {src: "favicon.svg", alt: ""}), APP));
