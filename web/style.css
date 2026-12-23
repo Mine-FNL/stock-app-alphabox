@@ -459,10 +459,11 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .filters .set:first-child { margin-top: 0 }
 .filters .actions { border-top: 1px solid var(--line); padding-top: 18px; gap: 10px }
 .actions .field { margin-left: auto; width: 200px }
+.filters .measure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(128px, 21%) minmax(128px, 21%) 40px }
+.filters select { overflow: hidden; text-overflow: ellipsis }
 .measure .field { width: 100% }
 @media (min-width: 821px) {
   .filters .set:first-child { display: grid; grid-template-columns: 1fr 1.4fr 1fr }
-  .filters .measure { display: grid; grid-template-columns: 1fr minmax(128px, 21%) minmax(128px, 21%) 40px }
 }
 .results p { max-width: none }
 .results td:first-child a { display: inline-block; min-width: 60px; font-weight: 640 }
@@ -696,7 +697,6 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
   .rank-name span { display: block; margin-top: 6px; font-size: 15px; border: 0; padding: 0 }
   .filters .set:first-child { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)) }
   .filters .set:first-child label:last-child { grid-column: 1/-1 }
-  .measure label:first-child { flex: 1 1 180px }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)) }
 }
 @media (max-width: 780px) {
@@ -763,7 +763,7 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
   table:has(kbd) tbody tr { grid-template-columns: 49px 1fr; row-gap: 1px; padding-block: 11px }
   table:has(kbd) td:nth-child(2) { font-weight: 590 }
   table:has(kbd) td:last-child { grid-column: 2; font-size: 13px; color: var(--muted) }
-  .filters .measure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; row-gap: 8px }
+  .filters .measure { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; row-gap: 8px }
   .measure label:first-child { grid-column: 1/-1 }
   .holdings .set:has(.main) { display: grid; grid-template-columns: 1fr }
   .holdings .menu, .holdings .menu .btn { width: 100% }
