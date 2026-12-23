@@ -119,6 +119,7 @@ const APP = "AlphaBox";
 (() => {
   const nav = document.querySelector("nav.app"); if (!nav) return;
   nav.prepend(h("a", {class: "brand", href: "./", "aria-label": APP + " home"}, h("img", {src: "favicon.svg", alt: ""}), APP));
+  if (/-staging\./.test(location.hostname)) { nav.querySelector(".brand").append(h("span", {class: "staging", title: "A trial copy, not the live site"}, "Staging")); document.title = "Staging · " + document.title; }
   nav.querySelectorAll('a[href="./"]:not(.brand)').forEach(a => { a.textContent = "Market Overview"; });      // the first page, whatever a page's own HTML calls it
   // the Watchlist tab after Research, on pages whose own HTML doesn't list it; with a watchlist, the count of what's new (watchlist.js)
   let wl = nav.querySelector('a[href="watchlist.html"]');

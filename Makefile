@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k fetch fetch-free data serve test cloudflare redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment
 	python3 -m venv .venv && $(PY) -m pip install -q --upgrade pip && $(PY) -m pip install -q -r requirements.txt
@@ -29,14 +29,16 @@ ingest-8k:        ## new 8-K filings from the SEC, with the words of the "other 
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
-fetch-free:       ## Yahoo funds and French factors only
+fetch-free:       ## Yahoo funds and cross-listed companies, and French factors
 	$(PY) scripts/fetch.py funds
+	$(PY) scripts/fetch.py crosslist
 	$(PY) scripts/fetch.py factors
 
 data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_performance.py
+	$(PY) scripts/build_arbitrage.py
 	$(PY) scripts/build_debt.py
 	$(PY) scripts/build_risk_data.py
 	$(PY) scripts/build_status.py
@@ -51,6 +53,9 @@ test:
 cloudflare:       ## pages and both data sets to Cloudflare, the website
 	scripts/deploy_cloudflare.sh
 	scripts/runs.sh add ok "deployed by hand"
+
+staging:          ## the same to the staging Worker (<project>-staging, behind the Data password), to try pages before they go live
+	scripts/deploy_cloudflare.sh --staging
 
 redirect:         ## make the old server address (<server>/stocks/; needs REDIRECT_SERVER=user@host) send visitors to the Cloudflare site
 	scripts/redirect.sh
