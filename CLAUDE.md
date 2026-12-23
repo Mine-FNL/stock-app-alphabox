@@ -50,7 +50,7 @@ what an agent must know before changing anything.
 - **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `NASDAQ_DATA_LINK_API_KEY`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
-  three raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
+  four raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
   file and the user's inline policy the same.
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.
