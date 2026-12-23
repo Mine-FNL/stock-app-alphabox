@@ -61,7 +61,7 @@ const RESEARCH = (() => {
     return [h("h2", {}, `Your watchlist: ${list.length} compan${list.length === 1 ? "y" : "ies"}`), table(["Company", h("span", {class: "l"}, "Industry"), "Market value", "1 year", ...L.map(z => LENS[z][0]), h("span", {class: "l"}, "Your note")],
       list.map(t => { const r = RK && RK.by.get(t), x = row(t) || []; return [h("td", {class: "l"}, h("a", {href: to("des", "", t)}, t), w.includes(t) ? " ★" : ""), h("td", {class: "l small"}, r ? get(r, "industry") : x[2] || ""), usd(r ? get(r, "cap") : x[3]),
         r ? colored(get(r, "y1")) : "–", ...L.map(z => r && has(get(r, z + "_peer")) ? get(r, z + "_peer") : "–"), h("td", {class: "l small muted"}, n[t] ? n[t].text.slice(0, 90) + (n[t].text.length > 90 ? "…" : "") : "")]; })),
-      h("p", {class: "muted small"}, "Scores are percentiles against the company's industry; 100 is best.")];
+      h("p", {class: "muted small"}, "Scores are percentiles against the company's industry; 100 is best. ", list.length > 1 ? h("a", {href: compareTo(list.slice(0, TMAX))}, `Compare ${list.length > TMAX ? `the first ${TMAX}` : "them"} side by side →`) : "")];
   }
 
   // the screener: any measure between two values, by sector, industry and size; the address holds the screen
@@ -82,7 +82,7 @@ const RESEARCH = (() => {
       hit.sort((a, b) => { const x = get(a, S.o), y = get(b, S.o); return !has(x) ? 1 : !has(y) ? -1 : S.d ? y - x : x - y; });
       const cols = [...new Set([...S.f.map(x => x[0]), S.o].filter(k => k !== "cap"))];
       const head = (k, n) => { const e = h("th", {}, h("button", {type: "button", class: "sort", onclick: () => { S.d = S.o === k ? !S.d : true; S.o = k; keep(); results(); }}, n + (S.o === k ? (S.d ? " ↓" : " ↑") : ""))); return e; };
-      res.replaceChildren(h("p", {class: "muted"}, `${hit.length.toLocaleString("en-US")} compan${hit.length === 1 ? "y matches" : "ies match"}${hit.length > 200 ? "; the first 200 are shown" : ""}.`),
+      res.replaceChildren(h("p", {class: "muted"}, `${hit.length.toLocaleString("en-US")} compan${hit.length === 1 ? "y matches" : "ies match"}${hit.length > 200 ? "; the first 200 are shown" : ""}. `, hit.length > 1 ? h("a", {href: compareTo(hit.slice(0, TMAX).map(r => get(r, "t")))}, `Compare the top ${Math.min(TMAX, hit.length)} side by side →`) : ""),
         h("div", {class: "scroll"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {class: "l"}, "Company"), h("th", {class: "l"}, "Industry"), head("cap", "Market value"), ...cols.map(k => head(k, byK[k][1])))),
           h("tbody", {}, hit.slice(0, 200).map(r => h("tr", {}, h("td", {class: "l"}, h("a", {href: to("des", "", get(r, "t"))}, get(r, "t")), h("span", {class: "muted small"}, " " + get(r, "name"))), h("td", {class: "l small"}, get(r, "industry")), h("td", {}, usd(get(r, "cap"))), ...cols.map(k => h("td", {}, fmt(k, get(r, k)))))))))) ;
     };
@@ -124,12 +124,60 @@ const RESEARCH = (() => {
   function home() {
     const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"], top = h("div", {}), rest = h("div", {});
     const fill = () => { top.replaceChildren(...(PF ? [market()] : [])); rest.replaceChildren(...watchlist(),
-      h("h2", {}, "Screens"), h("div", {class: "chips"}, PRESETS.map(([n, p]) => h("a", {href: "#:screen?" + p}, n)), saved().map(([n, p]) => h("a", {href: "#:screen?" + p}, "★ " + n)), h("a", {href: "#:screen?c=2e9&o=cap"}, "Build your own →")),
+      h("h2", {}, "Screens"), h("div", {class: "chips"}, PRESETS.map(([n, p]) => h("a", {href: "#:screen?" + p}, n)), saved().map(([n, p]) => h("a", {href: "#:screen?" + p}, "★ " + n)), h("a", {href: "#:screen?c=2e9&o=cap"}, "Build your own →"), h("a", {href: "#:compare"}, "Compare companies →")),
       ...filed(), h("h2", {}, "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
     fill(); Promise.allSettled([loadRK(), loadPF()]).then(() => { if (!C && !location.hash.startsWith("#:")) fill(); });
     return [h("h1", {}, "Research"), h("div", {class: "chips"}, h("span", {class: "muted small", style: "align-self:center"}, r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t))), top, rest];
   }
 
-  function route(hash) { if (hash.startsWith("#:screen")) return [screener(hash.slice(hash.indexOf("?") + 1 || hash.length))]; return null; }
-  return {home, route, star, note, loadRK};
+
+  // companies side by side: the same figures in columns, the best in each row marked, and their returns on one chart
+  const TMAX = 5, files = new Map();
+  const company = t => { if (!files.has(t)) files.set(t, fetch(DATA + encodeURIComponent(t) + ".json").then(r => { if (!r.ok) throw new Error(t); return r.json(); }).catch(e => { files.delete(t); throw e; })); return files.get(t); };
+  const real = t => { const u = t.trim().toUpperCase(), a = IX.alias[u] || u; if (row(a)) return a; const hit = tickers(u)[0]; return hit && f(hit[0]) === f(u) ? IX.alias[hit[0]] || hit[0] : null; };      // BRK-B finds BRK.B
+  const pick = list => [...new Set(list.filter(Boolean).map(real).filter(Boolean))].slice(0, TMAX);
+  const compareTo = (ts, y) => "#:compare?t=" + ts.map(encodeURIComponent).join(",") + (y && y !== "1y" ? "&y=" + y : "");
+  function compareLink(c) { const ts = [c.t, ...(c.peers || []).map(p => p.t)].filter(row).slice(0, 4); return h("a", {class: "icon", href: compareTo(ts), style: "padding:0 12px;display:inline-flex;align-items:center;text-decoration:none;color:inherit"}, "Compare"); }
+  function compare(q) {
+    const p = new URLSearchParams(q), out = h("div", {}); let T = pick((p.get("t") || "").split(",")), y = ["1y", "3y", "5y"].includes(p.get("y")) ? p.get("y") : "1y";
+    document.title = "Compare companies · " + APP;
+    const go = () => { history.replaceState(null, "", compareTo(T, y)); draw(); };
+    const money = (c, v) => c.currency === "USD" ? usd(v) : has(v) ? big(v) + " " + c.currency : "–";
+    // [label, value of a company, how to show it, which way is better: 1 higher, -1 lower, 0 neither]
+    const M = k => c => c.m[k], X = k => c => c.x[k], met = k => [IX.metrics[k][1], M(k), FMT[IX.metrics[k][2]] || (v => num(v)), IX.metrics[k][3] ? 1 : -1];
+    const ROWS = [["The company", [["Industry", c => c.industry, v => v || "–", 0], ["Market value", c => c.cap, usd, 0], ["Price", c => c.close, v => num(v), 0],
+        ["Return over 1 year", c => (c.returns["1y"] || [])[0], v => sgn(v), 1], ["Return over 3 years", c => (c.returns["3y"] || [])[0], v => sgn(v), 1], ["Return over 5 years", c => (c.returns["5y"] || [])[0], v => sgn(v), 1]]],
+      ["Factor scores against its industry (100 is best)", Object.keys(LENS).map(z => [LENS[z][0], c => (c.lens[z] || [])[0], v => has(v) ? String(v) : "–", 1])],
+      ["Valuation", [["Price / earnings", X("pe"), v => mult(v), -1], ["EV / EBITDA", X("evebitda"), v => mult(v), -1], ["EV / sales", X("evsales"), v => mult(v), -1], ["Price / book", X("pb"), v => mult(v), -1], ["Price / free cash flow", X("pfcf"), v => mult(v), -1], met("ey"), met("fcfy")]],
+      ["The business", [["Revenue, last 12 months", c => c.inp.rev, null, 0], met("rev_g"), met("rev_c3"), met("opm"), met("roic"), met("roe"), met("gpa")]],
+      ["Balance sheet and payout", [["Net debt", X("netdebt"), null, 0], met("lev"), met("divy"), met("bby")]],
+      ["Risk", [met("vol"), [IX.metrics.beta[1], M("beta"), v => num(v), 0], met("dd")]]];
+    const draw = () => {
+      const add = h("input", {class: "field", placeholder: "Add a ticker", "aria-label": "Add a company", autocapitalize: "characters", style: "width:160px", onkeydown: e => { if (e.key === "Enter") put(); }});
+      const put = () => { const hit = tickers(add.value)[0]; if (hit && T.length < TMAX) { T = pick([...T, hit[0]]); go(); } };
+      const head = [h("h1", {}, "Compare companies"), h("div", {class: "chips"}, T.map(t => h("span", {class: "saved"}, h("a", {href: to("des", "", t)}, t), h("button", {type: "button", class: "x", "aria-label": `Remove ${t}`, onclick: () => { T = T.filter(x => x !== t); go(); }}, "×"))),
+        T.length < TMAX && [add, h("button", {class: "btn", type: "button", onclick: put}, "Add")])];
+      if (T.length < 2) { out.replaceChildren(...head, h("p", {class: "muted"}, `Add two to ${TMAX} companies. On any company's page, Compare starts with its closest peers.`)); return; }
+      out.replaceChildren(...head, h("p", {class: "muted"}, "Loading…"));
+      Promise.all(T.map(company)).then(cs => {
+        if (location.hash.slice(0, 10) !== "#:compare?" || cs.map(c => c.t).join() !== T.join()) return;
+        const lines = [], at = c => { const i = c.px.end.findIndex(d => d >= (y === "1y" ? ago(1) : y === "3y" ? ago(3) : ago(5))); return i < 0 ? 0 : i; };
+        const from = cs.map(c => c.px.end[at(c)]).sort().pop(), days = cs[0].px.end.filter(d => d >= from), by = cs.map(c => new Map(c.px.end.map((d, i) => [d, c.px.v[i]])));
+        cs.forEach((c, j) => { const base = by[j].get(days[0]); lines.push({name: c.t, v: days.map(d => has(by[j].get(d)) && base ? by[j].get(d) / base - 1 : null), col: INK[j]}); });
+        const rows = ROWS.flatMap(([title, list]) => [h("tr", {class: "group"}, h("th", {class: "l", colspan: cs.length + 1}, title)), ...list.map(([n, get_, fmt, dir]) => {
+          const v = cs.map(c => { try { return get_(c); } catch { return null; } }), nums = v.filter(has), best = dir && nums.length > 1 ? (dir > 0 ? Math.max(...nums) : Math.min(...nums)) : null;
+          return h("tr", {}, h("td", {class: "l"}, n), ...cs.map((c, j) => h("td", {class: has(best) && v[j] === best ? "best" : null}, fmt ? fmt(v[j]) : money(c, v[j]))));
+        })]);
+        const seg = h("div", {class: "seg"}, [["1y", "1 year"], ["3y", "3 years"], ["5y", "5 years"]].map(([k, n]) => h("button", {type: "button", "aria-pressed": String(k === y), onclick: () => { y = k; go(); }}, n)));
+        out.replaceChildren(...head, h("p", {class: "muted"}, `Figures as of ${day(IX.prices)}. The best in each row is in bold, where higher or lower is clearly better; peers in the same industry compare most fairly.`),
+          h("div", {class: "scroll"}, h("table", {class: "cmp"}, h("thead", {}, h("tr", {}, h("th", {}), ...cs.map(c => h("th", {}, h("a", {href: to("des", "", c.t)}, c.t), h("div", {class: "muted small", style: "font-weight:400"}, c.name))))), h("tbody", {}, rows))),
+          h("h2", {}, `Return with dividends since ${day(days[0])}`), seg, h("div", {class: "box"}, chart({x: days, lab, full: day, series: lines, fmt: z => pct(z, 0), tip: z => sgn(z), zero: true, w: 900, name: "Returns of the companies compared"})));
+      }).catch(e => { console.error(e); out.replaceChildren(...head, h("p", {}, `Couldn't load ${e.message || "a company"}. Check your connection, then try again.`)); });
+    };
+    draw(); return out;
+  }
+  const ago = n => { const t = new Date(IX.prices); t.setFullYear(t.getFullYear() - n); return t.toISOString().slice(0, 10); };
+  const INK = [S1, S2, S3, "#8e6cd1", "#c49a00"];
+  function route(hash) { if (hash.startsWith("#:compare")) return [compare(hash.slice(hash.indexOf("?") + 1 || hash.length))]; if (hash.startsWith("#:screen")) return [screener(hash.slice(hash.indexOf("?") + 1 || hash.length))]; return null; }
+  return {home, route, star, note, loadRK, compareLink};
 })();
