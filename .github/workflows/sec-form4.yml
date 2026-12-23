@@ -1,0 +1,70 @@
+# Insider trading (Form 4) from the SEC: the quarterly data sets of every Form 4, and each Form 4 filed since the newest of them
+# (stockapp/form4.py). Each run keeps what it fetched with the run (a week). Storing on S3 (raw/sec-form4/) comes once the AWS
+# policy and scripts/sync_s3.sh cover it; until then this is for trying the fetch.
+# Needs SEC_CONTACT (an email address, sent to the SEC only) and the AWS secrets (for the company list).
+name: Fetch insider trading (Form 4)
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Stop fetching single forms after this many minutes"
+        default: "10"
+
+concurrency:
+  group: sec-form4
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Restore the raw data from the last refresh
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Pull from S3 what's new since
+        run: scripts/sync_s3.sh pull
+
+      - name: Fetch the Form 4s
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: |
+          [ -n "$SEC_CONTACT" ] || { echo "SEC_CONTACT is not set"; exit 1; }
+          .venv/bin/python -c "import sys; sys.path.insert(0, '.'); from stockapp import form4; print(form4.fetch(float(sys.argv[1])))" "${{ inputs.minutes }}"
+
+      - name: Keep the fetch with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec-form4
+          path: data/raw/sec-form4/
+          retention-days: 7
+          if-no-files-found: ignore
