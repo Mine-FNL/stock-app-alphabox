@@ -103,6 +103,7 @@ fetch-free:       ## Yahoo funds and cross-listed companies, crypto stock listin
 data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
+	$(PY) scripts/build_market.py
 	$(PY) scripts/build_estimates.py
 	$(PY) scripts/build_news.py
 	$(PY) scripts/build_transcripts.py
