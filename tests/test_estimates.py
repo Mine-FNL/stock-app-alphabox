@@ -62,7 +62,9 @@ def fixture():
             {"quarter": {"fmt": "2026-09-30", "raw": 1790726400}, "epsActual": wrap(2.4), "epsEstimate": wrap(2.2), "epsDifference": wrap(.2), "surprisePercent": wrap(.0909)},
             {"quarter": {"fmt": "2026-06-30"}, "epsActual": wrap(-.4), "epsEstimate": wrap(-.5), "epsDifference": wrap(.1), "surprisePercent": wrap(.2)},
             {"quarter": {"fmt": "2015-09-30"}, "epsActual": wrap(1.0), "epsEstimate": wrap(1.0), "epsDifference": wrap(0), "surprisePercent": wrap(0)}]},
-        "calendarEvents": {"earnings": {"earningsDate": [1801170000], "isEarningsDateEstimate": True}},
+        "calendarEvents": {"earnings": {"earningsDate": [1801170000], "isEarningsDateEstimate": True},
+                           "exDividendDate": {"raw": EPOCH(2027, 1, 15, 0), "fmt": "2027-01-15"},
+                           "dividendDate": EPOCH(2027, 2, 3, 0)},
         "upgradeDowngradeHistory": {"history": [
             {"epochGradeDate": EPOCH(2026, 12, 1), "firm": "Firm A", "toGrade": "Buy", "fromGrade": "Hold", "action": "up",
              "priceTargetAction": "Announces", "currentPriceTarget": 120.0, "priorPriceTarget": 0.0},
@@ -84,6 +86,7 @@ def test_parse_full_record():
     assert r["cur"] == {"eps": "USD", "rev": "USD"}
     assert r["surp"] == [["2026-09-30", 2.4, 2.2, 0.0909], ["2026-06-30", -0.4, -0.5, 0.2]]      # old quarter dropped, newest first
     assert r["next"] == {"d": "2027-01-28", "t": "16:00", "est": True}                         # US Eastern date and time
+    assert r["exdiv"] == "2027-01-15" and r["div"] == "2027-02-03"                            # dates read in UTC
     assert r["ud"][0] == ["2026-12-01", "Firm A", "up", "Hold", "Buy", "Announces", 120.0, None]
     assert r["ud"][1][0] == "2026-11-20" and r["ud"][1][6:] == [125.0, 120.0]                 # a zero prior target is no target
 
@@ -116,6 +119,30 @@ def test_parse_missing_partial_and_stale():
                         "isEarningsDateEstimate": False}}
     assert estimates.next_earnings(cal, NOW) == {"d": "2027-02-10"}                             # midnight Eastern has no time
     assert estimates.next_earnings({"earnings": {"earningsDate": [EPOCH(2026, 1, 1)]}}, NOW) is None
+
+
+def test_parse_dividend_dates_formats_and_errors():
+    day = EPOCH(2027, 1, 15, 0)
+    assert estimates.iso_date(day) == "2027-01-15"                                             # midnight UTC stays that day
+    assert estimates.iso_date(day * 1000) == "2027-01-15"                                      # milliseconds
+    assert estimates.iso_date({"raw": day, "fmt": "x"}) == "2027-01-15"
+    assert estimates.iso_date({"fmt": "2027-01-15"}) == "2027-01-15"
+    assert estimates.iso_date("2027-01-15") == "2027-01-15"
+    assert estimates.iso_date("2027-01-15T13:30:00Z") == "2027-01-15"
+    assert estimates.iso_date("Jan 15, 2027") == "2027-01-15"
+    assert estimates.iso_date(str(day)) == "2027-01-15"
+    for bad in (None, True, False, 0, -1, float("nan"), float("inf"), "", "not a date", "2027-02-30",
+                "2027-13-01", {}, {"raw": None, "fmt": None}, 10 ** 20):
+        assert estimates.iso_date(bad) is None, bad
+    # calendar dates alone are useful data even without analyst estimates
+    r = estimates.parse({"calendarEvents": {"exDividendDate": day, "dividendDate": day + 19 * 86400}}, NOW)
+    assert r == {"exdiv": "2027-01-15", "div": "2027-02-03"}
+    r = estimates.parse({"financialData": {"targetMeanPrice": 50.0},
+                         "calendarEvents": {"exDividendDate": "nonsense", "dividendDate": None}}, NOW)
+    assert "exdiv" not in r and "div" not in r
+    # a non-dict calendarEvents doesn't stop parsing the rest
+    assert estimates.parse({"financialData": {"targetMeanPrice": 50.0}, "calendarEvents": "oops"}, NOW) == \
+        {"px": {"mean": 50.0, "median": None, "high": None, "low": None, "n": None}}
 
 
 def test_parse_surprise_fallback_and_change_limit():
@@ -202,8 +229,10 @@ def test_build_summary_and_site(tmp_path, monkeypatch):
     assert s["at"] == "2026-12-24" and s["px"]["mean"] == 120.0
     assert s["rat"]["now"] == [3, 4, 2, 1, 0] and s["rat"]["m1"] == [2, 5, 2, 1, 0] and s["rat"]["m3"] == [1, 5, 3, 1, 0] and "m2" not in s["rat"]
     assert len(s["ud"]) == 25 and s["surp"][0][0] == "2026-09-30"
+    assert s["exdiv"] == "2027-01-15" and s["div"] == "2027-02-03"
     assert be.summary(None) is None and be.summary({"fetched_at": "2026-12-24"}) is None
     assert be.summary({"fetched_at": "2026-12-24", "px": {"mean": 1.2345678}}) == {"at": "2026-12-24", "px": {"mean": 1.2346}}
+    assert be.summary({"fetched_at": "2026-12-24", "exdiv": "2027-01-15", "div": "nonsense"}) == {"at": "2026-12-24", "exdiv": "2027-01-15"}
 
     site = tmp_path / "site"
     site.mkdir()

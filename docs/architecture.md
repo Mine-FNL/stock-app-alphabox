@@ -23,7 +23,7 @@ is sent anywhere).
 |---|---|---|---|
 | Sharadar (Nasdaq Data Link) | TICKERS, SF1 (fundamentals), SEP (daily prices, OHLC and volume), DAILY (valuations), EVENTS (8-K items) | Full snapshot monthly; SEP and DAILY daily | Paid, about $69 a month, key `NASDAQ_DATA_LINK_API_KEY`. Accounts as first reported (ARQ/ART/ARY), never restated |
 | Yahoo Finance (`yfinance`) | Funds and coins for the risk page; cross-listed prices; fund facts for the 122 funds on the risk page | Weekly / each run | Unofficial; can break. Fund facts live in `raw/yahoo-funds/` |
-| Yahoo Finance estimates (`yfinance`) | Analyst estimates, ratings, price targets, revisions, next results dates and recent rating changes for US-listed companies | Twice weekly (Mon/Thu 05:30 UTC) | Unofficial; one quoteSummary request per ticker; one compact gzipped snapshot in `raw/yahoo-estimates/` |
+| Yahoo Finance estimates (`yfinance`) | Analyst estimates, ratings, price targets, revisions, next results dates, next ex-dividend and dividend payment dates and recent rating changes for US-listed companies | Twice weekly (Mon/Thu 05:30 UTC) | Unofficial; one quoteSummary request per ticker; one compact gzipped snapshot in `raw/yahoo-estimates/` |
 | Yahoo Finance news (`yfinance`) | Recent company headlines: title, publisher, UTC time, link (no article text, summaries or thumbnails) | Weekday mornings | Unofficial; one compact gzipped snapshot in `raw/yahoo-news/` |
 | Yahoo Finance profiles (`yfinance`) | Company description, employees, address, executives and reported pay, governance risk scores | Sundays 06:00 UTC | Unofficial; one compact gzipped snapshot in `raw/yahoo-profile/` |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
@@ -46,7 +46,8 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures), `index.json` (the company list, metric
   definitions, notable filings, data dates), group files.
 - Builders that add to each company JSON after `build_stock_pages.py` (and run in this order in `make data`):
-  `build_estimates.py` (analyst estimates, ratings, price targets and recent changes as `est`), `build_news.py` (latest 20
+  `build_estimates.py` (analyst estimates, ratings, price targets, next ex-dividend and payment dates and recent changes as `est`,
+  plus the compact market-wide `calendar.json` of upcoming earnings and dividend events for the next 60 days), `build_news.py` (latest 20
   headlines as `news`), `build_profile.py` (company description, people and governance as `prof`), `build_liquidity.py` (`liq`),
   `build_insiders.py` (Form 4 market buys and sells as `ins`, plus the market-wide insider buying list), `build_short.py`
   (FINRA short interest and short volume as `short`, plus the most-shorted list), `build_holders.py` (US mutual funds and ETFs
@@ -108,8 +109,8 @@ policy must be kept the same as `.github/aws-policy.json`.
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
   `profile.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js`, `inst.js`, `news.js`, `performance.js`, `debt.js`,
-  `funds.js` (the Funds & ETFs screen on Rankings), `vol.js`, `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk
-  page).
+  `funds.js` (the Funds & ETFs screen on Rankings), `calendar.js` (the Calendar screen on Rankings), `vol.js`, `risk-math.js` /
+  `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
 - Everything personal is in `localStorage`: `research-watch`, `research-notes`, `research-screens`, `watch-since`,
   `watch-seen`, `watch-count`, `stocks-recent`, and the risk page's saved portfolios.
 - Text always goes into the page as text, never as markup (`h()` in `ui.js`).
@@ -118,8 +119,9 @@ policy must be kept the same as `.github/aws-policy.json`.
 
 Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths in node against numpy and scipy, broker imports
 against sample files, bonds and N-PORT parsing, Form 13F reading, CUSIP matching, amendments, fund-holder matching, filings
-categories, debt, performance, risk bundles, analyst estimate parsing, news parsing, profiles, fund facts, and the maths and
-formatting of the Dividends, Technicals, Seasonality, Analysts, Institutions and Funds screens. Node is needed.
+categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, news parsing,
+profiles, fund facts, and the maths and formatting of the Dividends, Technicals, Seasonality, Analysts, Institutions, Funds and
+Calendar screens. Node is needed.
 
 ## Decisions and why
 

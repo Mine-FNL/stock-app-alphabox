@@ -107,6 +107,12 @@ measures don't apply.
   year, volatility a year and worst drawdown. A row opens to show the family and inception date, top 10 holdings with weights,
   asset and sector mix, bond credit ratings, duration and maturity, returns by period, and a monthly total-return chart against
   the S&P 500 over 1, 3, 5 years or all. Tick up to four funds to compare them in a table and one chart. Download as CSV.
+- **Calendar** (`#calendar`): upcoming company events over the next 60 days, from `calendar.json` (`scripts/build_estimates.py`):
+  earnings dates and times in US Eastern time, marked estimated when they are not confirmed, plus ex-dividend dates and dividend
+  payment dates. Grouped by date with Today/date headings; filter by All, Earnings, Ex-dividend or Dividend payments, next 7, 30 or
+  60 days, ticker or company name, and market value. Tiles count the earnings and ex-dividend dates in the next 7 days and name
+  the next event. A ticker opens the company page (the Analysts screen for earnings). Shows "No upcoming events on file yet" when
+  no calendar has been built (`web/calendar.js`).
 
 ### Portfolio risk (`risk.html`)
 
@@ -158,9 +164,10 @@ No accounts or sign-in, no email or push alerts, no full article text (news show
 publishers' pages), no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
 
 Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
-every company has them); news keeps only headline, publisher, time and link; company profiles come from Yahoo and pay is as
-reported; institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in
-US-listed shares (filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not
-have to report, and shared discretion can count the same shares more than once); fund holders come from quarterly Form N-PORT
-reports by US mutual funds and ETFs and lag a few months; fund facts are Yahoo's latest reported profile data and some fields are
-often missing.
+every company has them); calendar dates come from company and analyst indications and can change, estimated earnings dates are
+not confirmed, and ex-dividend and payment dates are missing for some companies; news keeps only headline, publisher, time and
+link; company profiles come from Yahoo and pay is as reported; institutions counts long share positions reported on quarterly
+Form 13F filings by managers with over $100 million in US-listed shares (filings can lag up to 45 days, options, bonds and
+non-matching share classes are left out, some owners do not have to report, and shared discretion can count the same shares more
+than once); fund holders come from quarterly Form N-PORT reports by US mutual funds and ETFs and lag a few months; fund facts are
+Yahoo's latest reported profile data and some fields are often missing.

@@ -47,7 +47,7 @@ ingest-short:     ## short interest and short volume from FINRA, not stored yet,
 	$(PY) scripts/fetch.py short
 	scripts/sync_s3.sh push
 
-ingest-estimates: ## analyst estimates, ratings and price targets from Yahoo, then store them on S3
+ingest-estimates: ## analyst estimates, ratings, price targets and next event dates from Yahoo, then store them on S3
 	$(PY) scripts/fetch.py estimates
 	scripts/sync_s3.sh push
 

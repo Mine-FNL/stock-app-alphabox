@@ -3,9 +3,10 @@
     fetch(tickers=None, workers=6, limit=None, minutes=90)
         one compact gzipped JSON snapshot into raw/yahoo-estimates/<UTC time>/estimates.json.gz:
         every ticker's price targets, rating counts by month, earnings and revenue estimates for the current and next quarter
-        and year, earnings estimate trend and revision counts, past earnings against estimates, the next earnings date and
-        recent rating and price-target changes. Per ticker it keeps fetched_at and source; tickers with nothing on file are
-        listed under "no_data", and failures under "failed". A ticker Yahoo can't serve is retried with backoff and skipped.
+        and year, earnings estimate trend and revision counts, past earnings against estimates, the next earnings date, the
+        next ex-dividend and dividend payment dates, and recent rating and price-target changes. Per ticker it keeps fetched_at
+        and source; tickers with nothing on file are listed under "no_data", and failures under "failed". A ticker Yahoo
+        can't serve is retried with backoff and skipped.
     universe()
         the site's active US stocks: TICKERS with table stocks, isdelisted N, not preferred or a fund, priced in the last
         RECENT_DAYS days; falls back to the built site's company list when no raw TICKERS file is here.
@@ -72,6 +73,53 @@ def num(v):
 def integer(v):
     x = num(v)
     return int(round(x)) if x is not None else None
+
+
+def iso_date(v) -> str | None:
+    """A Yahoo date field (epoch seconds, milliseconds, ISO text or {raw, fmt}) to YYYY-MM-DD, or None.
+
+    Dates without a time of day (ex-dividend and payment dates) are read in UTC, so a midnight UTC timestamp stays on its day.
+    """
+    if isinstance(v, dict):
+        return iso_date(v.get("raw")) if v.get("raw") is not None else iso_date(v.get("fmt"))
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, dt.datetime):
+        return (v.astimezone(dt.timezone.utc).date() if v.tzinfo else v.date()).isoformat()
+    if isinstance(v, dt.date):
+        return v.isoformat()
+    if isinstance(v, str):
+        s = v.strip()
+        if not s:
+            return None
+        if re.match(r"^\d{4}-\d{2}-\d{2}(?:$|[T ])", s):
+            try:
+                return dt.date.fromisoformat(s[:10]).isoformat()
+            except ValueError:
+                return None
+        for fmt in ("%b %d, %Y", "%B %d, %Y", "%Y/%m/%d"):
+            try:
+                return dt.datetime.strptime(s, fmt).date().isoformat()
+            except ValueError:
+                pass
+        try:
+            x = float(s)
+        except ValueError:
+            return None
+    elif isinstance(v, (int, float)):
+        x = float(v)
+    else:
+        return None
+    if not math.isfinite(x) or x <= 0:
+        return None
+    if x >= 1e11:                                      # Yahoo sometimes sends milliseconds
+        x /= 1000
+    if x > 253402300799:                               # after 9999-12-31
+        return None
+    try:
+        return dt.datetime.fromtimestamp(x, dt.timezone.utc).date().isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def get_ci(d: dict, name: str):
@@ -240,7 +288,12 @@ def parse(result: dict, now: dt.datetime | None = None) -> dict | None:
     px, rat = targets(fin, trend)
     eps, rev, epstr, epsrev, cur = estimates((result.get("earningsTrend") or {}).get("trend") or [])
     surp = surprises((result.get("earningsHistory") or {}).get("history") or [], now)
-    nxt = next_earnings(result.get("calendarEvents") or {}, now)
+    cal = result.get("calendarEvents")
+    if not isinstance(cal, dict):
+        cal = {}
+    nxt = next_earnings(cal, now)
+    exdiv = iso_date(cal.get("exDividendDate"))
+    div = iso_date(cal.get("dividendDate"))
     ud = changes((result.get("upgradeDowngradeHistory") or {}).get("history") or [])
     out = {}
     if px:
@@ -261,6 +314,10 @@ def parse(result: dict, now: dt.datetime | None = None) -> dict | None:
         out["surp"] = surp
     if nxt:
         out["next"] = nxt
+    if exdiv:
+        out["exdiv"] = exdiv
+    if div:
+        out["div"] = div
     if ud:
         out["ud"] = ud
     return out or None

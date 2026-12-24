@@ -2,7 +2,7 @@
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
 a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Rankings** (every company
-by lens or measure), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
+by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -48,7 +48,7 @@ what an agent must know before changing anything.
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
   `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders),
   `raw/sec-13f/` (institutional holdings), `raw/sec-8k/`, `raw/sec-form4/` (insider trading), `raw/finra-short/`, `raw/yahoo-crosslist/`
-  (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings and price targets), `raw/yahoo-news/` (company
+  (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings, price targets and next event dates), `raw/yahoo-news/` (company
   headlines), `raw/yahoo-profile/` (company profiles, people and governance) and `raw/yahoo-funds/` (fund facts for the Funds & ETFs
   screen). Each fetch is a new `<UTC time>/` folder, written once. Never overwrite, rename or delete a raw file, here or on S3. The
   trading repo reads the same folders.
@@ -69,8 +69,8 @@ what an agent must know before changing anything.
   left out, and each manager's latest restatement or original plus later new-holdings amendments counts for a period.
 - **Yahoo sources** (funds, cross-listed prices, estimates, news, profiles, fund facts) use `yfinance`, which is unofficial and can
   break; each stores a compact gzipped snapshot in its own `raw/yahoo-*/` folder. Pages degrade to dashes or empty states when a
-  snapshot is absent. Analyst estimates are consensus figures, news keeps headlines/publishers/times/links only, fund facts are
-  Yahoo's latest reported profile data.
+  snapshot is absent. Analyst estimates are consensus figures, calendar dates can change (estimated earnings dates are flagged),
+  news keeps headlines/publishers/times/links only, fund facts are Yahoo's latest reported profile data.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
 - **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its

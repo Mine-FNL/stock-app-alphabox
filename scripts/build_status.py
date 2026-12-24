@@ -25,7 +25,7 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
            ("yahoo-funds", "Yahoo fund facts", "Fees, size, yield, category and top holdings of about 120 funds (Funds & ETFs screen)", "weekly", 9),
            ("yahoo-crosslist", "Yahoo cross-listed", "Daily closes of 98 companies listed in New York and abroad, and exchange rates (Arbitrage page)", "every run", 5),
-           ("yahoo-estimates", "Yahoo estimates", "Analyst estimates, ratings, price targets and rating changes for US companies", "twice a week", 8),
+           ("yahoo-estimates", "Yahoo estimates", "Analyst estimates, ratings, price targets, next results and dividend dates, and rating changes for US companies", "twice a week", 8),
            ("yahoo-news", "Yahoo news", "Recent company headlines, publishers and links (Research News screen)", "weekday mornings", 5),
            ("yahoo-profile", "Yahoo profiles", "Company description, employees, headquarters, executives and their pay, and governance risk scores", "weekly", 9),
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),

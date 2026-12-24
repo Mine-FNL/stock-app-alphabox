@@ -12,7 +12,7 @@
     python scripts/fetch.py form4 [--minutes 100]                                    # insider trading (Form 4) not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py 13f                                                      # institutional holdings (Form 13F) data sets not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py short                                                    # FINRA short interest and short volume not stored yet, free
-    python scripts/fetch.py estimates [--workers 6] [--limit N] [--minutes 100]      # Yahoo: analyst estimates, ratings and price targets, free
+    python scripts/fetch.py estimates [--workers 6] [--limit N] [--minutes 100]      # Yahoo: analyst estimates, ratings, price targets and event dates, free
     python scripts/fetch.py estimates --tickers AAPL,MSFT                             # only these (for a quick check)
     python scripts/fetch.py news [--tickers AAPL,MSFT] [--limit N]                   # Yahoo: recent company headlines, free
     python scripts/fetch.py profile                                                  # Yahoo: company profiles for every listed stock, free
