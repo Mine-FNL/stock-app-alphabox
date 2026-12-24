@@ -146,12 +146,46 @@ const RESEARCH = (() => {
     return [h("h2", {}, glyph("report"), "Filings worth a look"), h("p", {class: "muted small"}, "The last 45 days, at companies worth over $300M: bad-news types, activist stakes (13D), late reports, tender offers and changes of control."), seg, list];
   }
 
+  // options activity across the market, from index.json (scripts/build_options.py)
+  function flowActivity() {
+    const F = IX.flow; if (!F || !(F.stocks || []).length) return [];
+    const unusual = F.unusual || [], big = F.contracts || [];
+    let kind = unusual.length ? "unusual" : "premium"; const hold = h("div", {}), seg = h("div", {class: "seg"});
+    const TABS = [["unusual", "Unusual contracts"], ["premium", "Largest premium"], ["stocks", "By company"]].filter(([k]) => k === "stocks" ? F.stocks.length : (k === "unusual" ? unusual.length : big.length));
+    const draw = () => {
+      seg.replaceChildren(...TABS.map(([k, n]) => h("button", {type: "button", "aria-pressed": String(kind === k), onclick: () => { kind = k; draw(); }}, n)));
+      const contracts = kind === "unusual" ? unusual : big;
+      if (kind === "stocks") {
+        const rows = F.stocks.slice(0, 15).map(([t, cp, pp, cv, pv, pc, coi, poi]) => [h("td", {class: "l"}, h("a", {href: to("opt", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))),
+          usd(cp), usd(pp), num(cv, 0), num(pv, 0), has(pc) ? num(pc, 2) : "–", `${num(coi, 0)} / ${num(poi, 0)}`]);
+        hold.replaceChildren(table([h("span", {class: "l"}, "Company"), "Call premium", "Put premium", "Call volume", "Put volume", "Put / call", "Open interest (call / put)"], rows),
+          F.stocks.length > 15 ? h("p", {}, h("button", {class: "btn", type: "button", onclick: () => hold.replaceChildren(table([h("span", {class: "l"}, "Company"), "Call premium", "Put premium", "Call volume", "Put volume", "Put / call", "Open interest (call / put)"],
+            F.stocks.map(([t, cp, pp, cv, pv, pc, coi, poi]) => [h("td", {class: "l"}, h("a", {href: to("opt", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), usd(cp), usd(pp), num(cv, 0), num(pv, 0), has(pc) ? num(pc, 2) : "–", `${num(coi, 0)} / ${num(poi, 0)}`])))}, `Show all ${F.stocks.length}`)) : "");
+      } else {
+        const rows = M => table([h("span", {class: "l"}, "Company"), "Expiry", h("span", {class: "l"}, "Type"), "Strike", "Price", "IV", "Volume", "Open interest", "Premium", "Vol / OI"],
+          M.map(([t, d, ty, k, px, iv, vol, oi, prem, spot, dte, ratio]) => [h("td", {class: "l"}, h("a", {href: to("opt", "", t)}, t)), day(d), h("td", {class: "l " + (ty === "C" ? "up" : "down")}, ty === "C" ? "Call" : "Put"),
+            num(k), "$" + num(px, 2), has(iv) ? pct(iv, 0) : "–", num(vol, 0), num(oi, 0), usd(prem), has(ratio) ? num(ratio, 1) + "×" : "–"]));
+        hold.replaceChildren(rows(contracts.slice(0, 15)), contracts.length > 15 ? h("p", {}, h("button", {class: "btn", type: "button", onclick: () => hold.replaceChildren(rows(contracts))}, `Show all ${contracts.length}`)) : "");
+      }
+    };
+    draw();
+    return [h("h2", {}, "Options activity"), h("p", {class: "muted small"}, `Estimated premium traded at the latest quotes${F.at ? ` (${day(F.at)})` : ""} across ${F.n} liquid names. Premium is the midpoint price times volume; volume against open interest above one means more contracts changed hands than were open.`), seg, hold];
+  }
+
   // insider buying across the market, from index.json (scripts/build_insiders.py)
   function bought() {
     const N = IX.insiders || []; if (!N.length) return [];
     return [h("h2", {}, "Insider buying, last 30 days"), h("p", {class: "muted small"}, "Directors, officers and holders of over 10% buying in the market, at companies worth over $300M. ★ means three or more of them bought within a month."),
       table(["Last buy", h("span", {class: "l"}, "Company"), "Insiders", "Dollars"], N.slice(0, 15).map(([t, n, v, d, many]) =>
         [day(d), h("td", {class: "l"}, h("a", {href: to("cf", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || "")), many ? " ★" : ""), n, usd(v)]))];
+  }
+
+  // dark pools and off-exchange trading across the market, from index.json (scripts/build_dark.py)
+  function darkPools() {
+    const N = IX.dark || [], M = IX.dark_market; if (!N.length) return [];
+    return [h("h2", {}, "Dark pools and off-exchange trading"), h("p", {class: "muted small"}, `Share of all trading reported off-exchange${M && has(M.r20) ? ` (${pct(M.r20, 0)} across the market over the last 20 days)` : ""}, at companies worth over $300M. This includes dark pools and wholesalers' internalised orders.`),
+      table([h("span", {class: "l"}, "Company"), "Off-exchange, 20 days", "Last 63 days", "Change", "Short share"], N.slice(0, 15).map(([t, a, b, c, s]) =>
+        [h("td", {class: "l"}, h("a", {href: to("gp", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), pct(a, 0), pct(b, 0), has(c) ? sgn(c, 1) : "–", has(s) ? pct(s, 0) : "–"]))];
   }
 
   function shorted() {
@@ -161,12 +195,31 @@ const RESEARCH = (() => {
         [h("td", {class: "l"}, h("a", {href: to("gp", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), pct(p, 0), has(d) ? num(d, 1) : "–", sgn(c, 0)]))];
   }
 
+  // congressional trading across the market, from index.json (scripts/build_congress.py)
+  function congressTrades() {
+    const L = IX.congress || [], B = IX.congress_buys || []; if (!L.length && !B.length) return [];
+    let kind = "latest"; const seg = h("div", {class: "seg"}), list = h("div", {});
+    const band = (lo, hi) => !has(lo) ? (has(hi) ? "up to " + usd(hi) : "–") : !has(hi) ? "over " + usd(lo) : lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`;
+    const draw = all => {
+      seg.replaceChildren(...(B.length ? [["latest", "Latest"], ["buys", "Most bought"]] : [["latest", "Latest"]]).map(([k, n]) => h("button", {type: "button", "aria-pressed": String(kind === k), onclick: () => { kind = k; draw(false); }}, n)));
+      if (kind === "latest") list.replaceChildren(table(["Disclosed", "Traded", h("span", {class: "l"}, "Company"), h("span", {class: "l"}, "Member"), h("span", {class: "l"}, "Trade"), "Amount"], (all ? L : L.slice(0, 15)).map(([f, d, t, who, ch, owner, a, lo, hi]) =>
+        [day(f), day(d), h("td", {class: "l"}, h("a", {href: to("cf", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))),
+          h("td", {class: "l"}, who, h("span", {class: "muted small"}, " · " + ch + (owner ? " · " + owner : ""))), h("td", {class: "l " + (a === "B" ? "up" : "down")}, a === "B" ? "Bought" : "Sold"), band(lo, hi)])),
+        !all && L.length > 15 ? h("p", {}, h("button", {class: "btn", type: "button", onclick: () => draw(true)}, `Show all ${L.length}`)) : "");
+      else list.replaceChildren(table([h("span", {class: "l"}, "Company"), "Members buying", "Est. dollars", "Last trade"], (all ? B : B.slice(0, 15)).map(([t, n, v, d]) =>
+        [h("td", {class: "l"}, h("a", {href: to("cf", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), n, usd(v), day(d)])),
+        !all && B.length > 15 ? h("p", {}, h("button", {class: "btn", type: "button", onclick: () => draw(true)}, `Show all ${B.length}`)) : "");
+    };
+    draw(false);
+    return [h("h2", {}, "Congress trading, last 30 days"), h("p", {class: "muted small"}, "Purchases and sales members of Congress disclosed at companies worth over $300M. Amounts are ranges; dollars are the middle of each range."), seg, list];
+  }
+
   function home() {
     const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"], top = h("div", {}), rest = h("div", {class: "research-tools"});
     const fill = () => { top.replaceChildren(...(PF ? [market()] : [])); rest.replaceChildren(
       h("div", {class: "tools"}, h("section", {class: "box watch"}, ...watchlist()),
         h("section", {class: "box presets"}, h("h2", {}, glyph("filters"), "Screens"), h("div", {class: "chips"}, PRESETS.map(([n, p]) => h("a", {href: "#:screen?" + p}, n)), saved().map(([n, p]) => h("a", {href: "#:screen?" + p}, "★ " + n)), h("a", {href: "#:screen?c=2e9&o=cap"}, "Build your own →"), h("a", {href: "#:compare"}, "Compare companies →")))),
-      h("section", {class: "filings"}, ...filed()), h("section", {class: "filings"}, ...bought()), h("section", {class: "filings"}, ...shorted()), h("h2", {}, glyph("research"), "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
+      h("section", {class: "filings"}, ...filed()), h("section", {class: "filings"}, ...bought()), h("section", {class: "filings"}, ...shorted()), h("section", {class: "filings"}, ...darkPools()), h("section", {class: "filings"}, ...flowActivity()), h("section", {class: "filings"}, ...congressTrades()), h("h2", {}, glyph("research"), "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
     fill(); Promise.allSettled([loadRK(), loadPF()]).then(() => { if (!C && !location.hash.startsWith("#:")) fill(); });
     return [h("div", {class: "research-heading"}, h("h1", {}, "Market Overview"),
       h("div", {class: "chips"}, h("span", {class: "muted small"}, r.length > 0 && glyph("clock"), r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t)))), top, rest];

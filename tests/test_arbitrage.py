@@ -1,4 +1,5 @@
 """The Arbitrage page's checks (scripts/build_arbitrage.py): each one on made-up prices with a known flaw, and the pair list itself."""
+import json
 import pathlib
 import sys
 
@@ -110,3 +111,78 @@ def test_the_pair_list_is_well_formed():
         assert other.rsplit(".", 1)[-1] in B.EXCHANGE, f"{other}: no exchange name"
         assert (us, other) not in seen
         seen.add((us, other))
+
+
+def test_crypto_keys_ignore_case_and_punctuation():
+    assert B.us_key("BRK-B") == B.us_key("BRK.B") == B.us_key("brkb") == "BRKB"
+    assert B.us_key("TSLA") == "TSLA"
+
+
+def test_crypto_pair_uses_one_share_per_token_and_keeps_its_venue():
+    us = walk(11)
+    token = us / 1.02
+    meta = {"group": "crypto_xstocks", "us_key": "TSLA", "other": "TSLAX", "exchange": "Bybit", "issuer": "xStocks",
+            "venue": "bybit", "kind": "token", "note": "xStocks token"}
+    rows = B.crypto_pairs([(meta, token)], {"TSLA": "TSLA"}, {"TSLA": "NASDAQ"}, {"TSLA": us}, END)
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["group"] == "crypto_xstocks" and r["other"] == "TSLAX" and r["exchange"] == "Bybit"
+    assert r["issuer"] == "xStocks" and r["kind"] == "token" and r["crypto"] is True
+    assert r["us_exchange"] == "NASDAQ" and r["ratio"] == 1 and r["ratio_how"] == "stated"
+    assert r["now"] == pytest.approx(.02, abs=1e-9)
+
+
+def test_crypto_pair_accepts_a_three_month_history():
+    us = walk(12).iloc[-80:]
+    token = us / 1.01
+    meta = {"group": "crypto_okx", "us_key": "TSLA", "other": "XTSLA", "exchange": "OKX", "issuer": "OKX",
+            "venue": "okx", "kind": "token"}
+    rows = B.crypto_pairs([(meta, token)], {"TSLA": "TSLA"}, {"TSLA": "NASDAQ"}, {"TSLA": us}, us.index[-1])
+    assert len(rows) == 1 and "why" not in rows[0]
+    assert rows[0]["now"] == pytest.approx(.01, abs=1e-9)
+
+
+def test_crypto_listing_without_a_us_company_is_ignored():
+    s = walk(13)
+    meta = {"group": "crypto_xstocks", "us_key": "PRIVATECO", "other": "PRIVX", "exchange": "Bybit",
+            "issuer": "xStocks", "venue": "bybit", "kind": "token"}
+    assert B.crypto_pairs([(meta, s)], {"TSLA": "TSLA"}, {"TSLA": "NASDAQ"}, {"TSLA": s}, END) == []
+
+
+def test_build_adds_crypto_rows_to_the_page_data(tmp_path, monkeypatch):
+    days = pd.bdate_range("2025-01-01", periods=160)
+    raw = tmp_path / "raw"
+    derived = tmp_path / "derived"
+    xdir = raw / "yahoo-crosslist" / "20260101T0000Z"
+    cdir = raw / "crypto-stocks" / "20260101T0000Z"
+    (xdir).mkdir(parents=True)
+    (cdir).mkdir(parents=True)
+    (derived / "stock-lookup" / "site").mkdir(parents=True)
+    us = pd.Series(walk(20).values[:160], index=days)
+    tsla = pd.Series(walk(21).values[:160], index=days)
+    for name, s in {"US": us, "HOME.L": us, "TSLAX": tsla / 1.02}.items():
+        pd.DataFrame({"close": s.values, "volume": 1000}, index=days).rename_axis("date").to_csv(xdir / f"{name}.csv" if name != "TSLAX" else cdir / "bybit__TSLAX.csv")
+    (xdir / "meta.json").write_text(json.dumps({"currency": {"HOME.L": "USD"}, "pairs": [["adr", "US", "HOME.L", 1, ""]]}))
+    (cdir / "meta.json").write_text(json.dumps({"notes": ["test note"], "pairs": [{
+        "group": "crypto_xstocks", "us_key": "TSLA", "other": "TSLAX", "exchange": "Bybit", "issuer": "xStocks",
+        "venue": "bybit", "kind": "token", "note": "xStocks token", "file": "bybit__TSLAX.csv",
+        "book": {"best_bid": 100, "best_ask": 100.1, "depth_bid": 50000, "depth_ask": 40000,
+                 "slippage_buy_bps": 1.5, "slippage_sell_bps": 2.0, "trade_size": 10000, "depth_pct": 1}}]}))
+    sep = pd.concat([pd.DataFrame({"ticker": t, "date": days.strftime("%Y-%m-%d"), "close": s.values})
+                     for t, s in (("US", us), ("TSLA", tsla))])
+    sep.to_parquet(derived / "stock-lookup" / "sep.parquet")
+    pd.DataFrame({"ticker": ["US", "TSLA"], "table": "stocks", "isdelisted": "N", "exchange": ["NYSE", "NASDAQ"]}).to_parquet(
+        derived / "stock-lookup" / "tickers.parquet")
+    (derived / "stock-lookup" / "site" / "index.json").write_text(json.dumps({
+        "list": [["US", "Test US", "Technology", 1], ["TSLA", "Tesla", "Consumer Cyclical", 2]], "alias": {}}))
+    monkeypatch.setattr(B.stockapp, "RAW", raw)
+    monkeypatch.setattr(B.stockapp, "DERIVED", derived)
+    monkeypatch.setattr(B, "SEP", derived / "stock-lookup" / "sep.parquet")
+    out = B.build(xdir)
+    assert [r["group"] for r in out["pairs"]] == ["adr", "crypto_xstocks"]
+    crypto = out["pairs"][1]
+    assert crypto["us"] == "TSLA" and crypto["us_exchange"] == "NASDAQ" and crypto["exchange"] == "Bybit"
+    assert crypto["crypto"] is True and crypto["name"] == "Tesla"
+    assert crypto["book"]["depth_bid"] == 50000 and crypto["book"]["slippage_buy_bps"] == 1.5
+    assert "crypto_xstocks" in out["groups"] and out["notes"] == ["test note"]
+    assert out["built"] and len(out["days"]) == 160

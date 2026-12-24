@@ -24,6 +24,11 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
              "prices daily, accounts monthly", 5),        # weekday runs Tue-Sat: Saturday to Tuesday is the longest gap
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
            ("yahoo-crosslist", "Yahoo cross-listed", "Daily closes of 98 companies listed in New York and abroad, and exchange rates (Arbitrage page)", "every run", 5),
+           ("crypto-stocks", "Crypto stock listings", "Daily closes of tokenized US stocks and stock perpetuals on Hyperliquid, xStocks, OKX and Binance (Arbitrage page)", "every run", 5),
+           ("yahoo-options", "Yahoo option chains", "Listed option quotes for the liquid names on the Options screen: strikes, bid, ask, volume, open interest, implied volatility", "every run", 5),
+           ("crypto-perps", "Crypto stock perpetuals", "Open interest, funding, and recent forced liquidations on OKX and Hyperliquid stock perpetuals (Options screen)", "every run", 5),
+           ("prediction-markets", "Prediction markets", "Kalshi and Polymarket expectations for each company's next quarterly results: earnings, revenue, guidance and results date", "every run", 5),
+           ("congress-trades", "Congressional trading", "House and Senate share disclosures: member, ticker, trade date, amount range, disclosure date and filing link", "every run", 5),
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),
            ("sec-nport", "SEC bonds", "Bonds that US funds report holding, and companies' own bond term sheets", "weekly", 9)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"

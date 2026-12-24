@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-short fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-short ingest-congress ingest-options ingest-perps ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -35,12 +35,29 @@ ingest-short:     ## short interest and short volume from FINRA, not stored yet,
 	$(PY) scripts/fetch.py short
 	scripts/sync_s3.sh push
 
+ingest-congress:  ## House and Senate share disclosures, free, then store them on S3
+	$(PY) scripts/fetch.py congress
+	scripts/sync_s3.sh push
+
+ingest-options:   ## listed option chains from Yahoo for the Options screen (a few minutes, free), then store them on S3
+	$(PY) scripts/fetch.py options
+	scripts/sync_s3.sh push
+
+ingest-perps:     ## stock perpetuals and recent liquidations from OKX and Hyperliquid (a minute, free), then store them on S3
+	$(PY) scripts/fetch.py perps
+	scripts/sync_s3.sh push
+
+ingest-predictions: ## Kalshi and Polymarket expectations for the next quarterly results (free), then store them on S3
+	$(PY) scripts/fetch.py predictions
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
-fetch-free:       ## Yahoo funds and cross-listed companies, and French factors
+fetch-free:       ## Yahoo funds and cross-listed companies, crypto stock listings, and French factors
 	$(PY) scripts/fetch.py funds
 	$(PY) scripts/fetch.py crosslist
+	$(PY) scripts/fetch.py crypto
 	$(PY) scripts/fetch.py factors
 
 data:             ## work out every page's data from what was fetched
@@ -49,9 +66,14 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py
+	$(PY) scripts/build_dark.py
+	$(PY) scripts/build_congress.py
+	$(PY) scripts/build_options.py
+	$(PY) scripts/build_predictions.py
 	$(PY) scripts/build_performance.py
 	$(PY) scripts/build_arbitrage.py
 	$(PY) scripts/build_debt.py
+	$(PY) scripts/build_ipos.py
 	$(PY) scripts/build_risk_data.py
 	$(PY) scripts/build_status.py
 

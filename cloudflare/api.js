@@ -81,11 +81,26 @@ const SECTIONS = {
     return {ticker: c.t, last_12_months: {dollars_bought: I.y.bought, dollars_sold: I.y.sold, buyers: I.y.buyers, sellers: I.y.sellers, share_of_selling_under_10b5_1_plan: I.y.planned},
       last_cluster_buy: I.cluster, monthly: I.months.end.map((month, i) => ({month, dollars_bought: I.months.bought[i], dollars_sold: I.months.sold[i]})),
       trades: I.rows.map(([date, who, role, code, shares, price, dollars, held_after, under_plan, url]) => ({date, who, role, trade: {P: "buy", S: "sell"}[code] || code, shares, price, dollars, held_after, under_plan, url}))}; },
+  // dark pools and off-exchange trading from FINRA off-exchange volume and daily bars (scripts/build_dark.py)
+  dark: (ix, c) => { const D = c.dark; if (!D) return {ticker: c.t, dark_pool: null};
+    return {ticker: c.t, as_of: D.at, off_exchange_share_last_20_days: D.r20, off_exchange_share_last_63_days: D.r63, change_from_prior_20_days: D.chg ?? null,
+      short_share_of_off_exchange_last_20_days: D.sr20 ?? null, median_day_last_year: D.med ?? null, percentile_among_companies: D.pr ?? null,
+      daily: D.hist.d.map((date, i) => ({date, off_exchange_share: D.hist.v[i]}))}; },
   // short selling from FINRA (scripts/build_short.py): short interest twice a month, and short sales' share of trading on the venues reporting to FINRA
   short: (ix, c) => { const Q = c.short; if (!Q) return {ticker: c.t, short: null}; const V = Q.vol;
     return {ticker: c.t, short_interest: Q.date ? {settlement_date: Q.date, shares_short: Q.shares, share_of_shares_outstanding: Q.pct ?? null, days_to_cover: Q.cover ?? null, change_since_previous: Q.chg ?? null, percentile_among_companies: Q.pr ?? null,
         history: Q.hist.d.map((settlement_date, i) => ({settlement_date, shares_short: Q.hist.v[i]}))} : null,
       short_volume: V ? {share_short_last_20_days: V.r20, share_short_last_63_days: V.r63, median_day_last_year: V.med, monthly: V.months.end.map((month, i) => ({month, share_short: V.months.r[i]}))} : null}; },
+  // congressional trading from House and Senate disclosures (scripts/build_congress.py); amounts are the middle of the disclosed range
+  congress: (ix, c) => { const Q = c.cong; if (!Q) return {ticker: c.t, congress: null};
+    return {ticker: c.t, disclosure_as_of: Q.at, last_12_months: {estimated_dollars_bought: Q.y.bought, estimated_dollars_sold: Q.y.sold, purchases: Q.y.buys, sales: Q.y.sells, members_buying: Q.y.buyers, members_selling: Q.y.sellers},
+      monthly: Q.m.end.map((month, i) => ({month, estimated_dollars_bought: Q.m.bought[i], estimated_dollars_sold: Q.m.sold[i]})),
+      trades: Q.rows.map(([date, member, chamber, owner, action, low, high, filed, url]) => ({transaction_date: date, member, chamber, owner, action: action === "B" ? "buy" : "sell", amount_low: low, amount_high: high, disclosure_date: filed, url}))}; },
+  // prediction markets for the next quarterly results from Kalshi and Polymarket (scripts/build_predictions.py)
+  predictions: (ix, c) => { const P = c.pred; if (!P) return {ticker: c.t, prediction_markets: null};
+    return {ticker: c.t, fetched_at: P.at, groups: (P.g || []).map(g => ({venue: g.v, category: g.k, name: g.n, period: g.q, type: g.t, unit: g.u,
+      market_end_date: g.d ?? null, url: g.url ?? null, median: round(g.med), volume: round(g.vol),
+      contracts: (g.rows || []).map(([lo, hi, p, label]) => ({low: round(lo), high: round(hi), probability: round(p), label}))}))}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
 };
@@ -174,7 +189,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, dark, congress, predictions, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];

@@ -13,11 +13,16 @@
             "raw/sharadar/*",
             "raw/yahoo-risk-funds/*",
             "raw/yahoo-crosslist/*",
+            "raw/crypto-stocks/*",
+            "raw/yahoo-options/*",
+            "raw/crypto-perps/*",
+            "raw/prediction-markets/*",
             "raw/french-factors/*",
             "raw/sec-nport/*",
             "raw/sec-8k/*",
             "raw/sec-form4/*",
             "raw/finra-short/*",
+            "raw/congress-trades/*",
             "stock-app/status/*"
           ]
         }
@@ -34,11 +39,16 @@
         "arn:aws:s3:::trading-data-264663828013/raw/sharadar/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-risk-funds/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-crosslist/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/crypto-stocks/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/yahoo-options/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/crypto-perps/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/prediction-markets/*",
         "arn:aws:s3:::trading-data-264663828013/raw/french-factors/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-nport/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-8k/*",
         "arn:aws:s3:::trading-data-264663828013/raw/sec-form4/*",
         "arn:aws:s3:::trading-data-264663828013/raw/finra-short/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/congress-trades/*",
         "arn:aws:s3:::trading-data-264663828013/stock-app/status/*"
       ]
     }

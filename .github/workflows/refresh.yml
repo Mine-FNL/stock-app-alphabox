@@ -5,7 +5,8 @@
 # When:
 #   Tue-Sat 10:00 UTC        the newest Sharadar prices and valuations (make ingest-daily: TICKERS, plus a week of SEP and DAILY
 #                            on top of the monthly snapshot) and the free sources, then rebuild and redeploy. The free sources come
-#                            daily too: the risk page's prices stop at the newest Yahoo SPY day
+#                            daily too: the risk page's prices stop at the newest Yahoo SPY day. Option quotes and crypto perpetuals
+#                            are fetched after the US close by options.yml, so each run builds the previous evening's quotes
 #   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy; also the SEC's bond
 #                            data (fund holdings when a new quarter is out, and new term sheets) if SEC_CONTACT is set
 #   every run                the SEC's 8-Ks filed since the last one (make ingest-8k), if SEC_CONTACT is set; the year before
@@ -141,6 +142,16 @@ jobs:
       - name: Ingest short selling (FINRA), store it on S3
         continue-on-error: true
         run: make ingest-short
+
+      # House and Senate share disclosures, when the public dataset has a new version (tiny; free, no key)
+      - name: Ingest congressional trading, store it on S3
+        continue-on-error: true
+        run: make ingest-congress
+
+      # Kalshi and Polymarket expectations for the next quarterly results (a minute; free, no key)
+      - name: Ingest earnings prediction markets, store them on S3
+        continue-on-error: true
+        run: make ingest-predictions
 
       - name: Save the raw data for the next run
         if: always()

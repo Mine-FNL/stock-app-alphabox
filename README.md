@@ -2,14 +2,15 @@
 
 Pages for reading about US companies and portfolios:
 
-- **Market Overview** (`web/index.html`), the home: the market at a glance, a screener over every company, your watchlist and notes, companies side by side, and the filings worth a look. Shared search code is in `web/find.js`, the home's tools in `web/research.js`.
-- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks and 8-K events.
+- **Market Overview** (`web/index.html`), the home: the market at a glance, the screener over every company, your watchlist and notes, companies side by side, filings worth a look, and market-wide feeds of dark pools and off-exchange trading, options activity, insider buying, short interest and congressional trading. Shared search code is in `web/find.js`, the home's tools in `web/research.js`.
+- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks and 8-K events. Its Price screen has the chart, trading, short selling and liquidation levels (if the price falls or rises to a level, where a leveraged long or short is liquidated, and how often the stock has moved that far before). Its Options screen (`web/options.js`) covers the expiry calendar with triple/quadruple witching dates highlighted, option pricing and the volatility smile, a Layman/Professional switch, a model priced from the stock's history or real listed option quotes when stored (for the liquid names), leveraged liquidation levels with a path fan, open interest and gamma by strike, and recent crypto perpetual liquidations. Near a company's results, Summary and Latest quarter show what Kalshi and Polymarket expect for the next quarter (beating earnings, revenue, guidance, results date).
 - **Watchlist** (`web/watchlist.html`, `web/watchlist.js`): the companies you starred. At the top, what changed since your last visit: new filings and accounts, a move of 5% or more in a day or 10% since the last visit, a lens score that moved 10 points or more, and new warnings. Then each company's price changes, the change since you added it, its lens scores and your note, and their recent filings. Every page's Watchlist tab shows how many items are new (`web/ui.js` loads `watchlist.js` for it). It all stays in the browser: nothing about a watchlist reaches a server.
 - **Rankings** (`web/rankings.html`): every company ranked by lens or by measure. Its Performance tab shows which factors, sectors and industries have been doing well.
-- **Arbitrage** (`web/arbitrage.html`): 98 companies listed in New York and abroad (ADRs and their home shares, New York and Toronto, dual listings). For each, how far the US share sits from the other listing in dollars, against its usual gap, with two years of history. Prices from Yahoo (`stockapp/crosslist.py`, `raw/yahoo-crosslist/`), the US side checked day by day against Sharadar; `scripts/build_arbitrage.py` drops or flags any pair that fails its checks and says why.
+- **Recent IPOs** (`web/ipos.html`): companies that first traded in the past three years and still have a research sheet: listing date, first-day close and open-to-close move, price now, return since the first close, last year's return, market value and sector, filterable by period and sector and sortable on any column. `scripts/build_ipos.py` writes `stock-data/ipos.json` from the same extracted data as the company pages.
+- **Arbitrage** (`web/arbitrage.html`): 98 companies listed in New York and abroad (ADRs and their home shares, New York and Toronto, dual listings), plus crypto listings of US stocks: stock perpetuals on Hyperliquid, xStocks tokens on Bybit, Gate, KuCoin and MEXC, OKX tokenized stocks, and Binance bStocks. For each, how far the US share sits from the other listing in dollars, against its usual gap, with about two years of history; crypto rows also show each venue's order-book depth within 1% and estimated slippage on a $10,000 order. Cross-listed prices come from Yahoo (`stockapp/crosslist.py`, `raw/yahoo-crosslist/`); crypto prices and order-book snapshots from the venues' public APIs (`stockapp/crypto_stocks.py`, `raw/crypto-stocks/`); Coinbase is checked and currently lists no tokenized stocks. The US side is checked day by day against Sharadar; `scripts/build_arbitrage.py` drops or flags any pair that fails its checks and says why. Congressional trading comes from the House and Senate share disclosures, stored under `raw/congress-trades/` (`stockapp/congress.py`) and added to each company's page data and the home's feeds by `scripts/build_congress.py`.
 - **Portfolio risk** (`web/risk.html`): paste or drop in a portfolio (CSV, text or a broker's Excel export) and get a full risk breakdown. That covers volatility, VaR, factor exposures, holdings that move together, crash correlations, stress episodes, drawdown and liquidity. All the maths runs in the browser (`web/risk-math.js`), so a portfolio never reaches the server.
 
-The pages are static. Their data is JSON built on your machine from Sharadar, Yahoo and Kenneth French's factor library, then uploaded to Cloudflare. Nothing refreshes on its own.
+The pages are static. Their data is JSON built on your machine from Sharadar, Yahoo, the crypto venues' public APIs and Kenneth French's factor library, then uploaded to Cloudflare. Nothing refreshes on its own.
 
 ## What you need
 
@@ -44,6 +45,10 @@ export NASDAQ_DATA_LINK_API_KEY=... # your Sharadar key, this shell only
 make ingest                         # Sharadar (a few GB, slow) + Yahoo funds + French factors, then push to S3
 make ingest-daily                   # Sharadar's newest prices and valuations (a few MB), then push
 make ingest-free                    # just Yahoo and French, then push
+make ingest-options                 # listed option quotes for the liquid names (Yahoo, free), then push
+make ingest-perps                   # OKX and Hyperliquid stock perpetuals and recent liquidations (free), then push
+make ingest-predictions             # Kalshi and Polymarket expectations for the next quarterly results (free), then push
+make ingest-congress                # House and Senate share disclosures (free), then push
 SEC_CONTACT=you@example.com make ingest-bonds   # bonds from the SEC (about 1.4 GB the first time, then small, with about 500 MB more each new quarter), then push
 ```
 
@@ -64,10 +69,15 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | Path | What |
 |---|---|
 | `web/` | The pages, served as they are (`_headers` sets Cloudflare's caching) |
-| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `french.py`, `nport.py` (the SEC's bond data; `bonds.py` reads it) |
+| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `crosslist.py`, `crypto_stocks.py`, `options.py` (listed option chains), `crypto_perps.py` (OKX and Hyperliquid stock perpetuals), `predictions.py` (Kalshi and Polymarket next-results markets), `congress.py` (House and Senate share disclosures), `french.py`, `nport.py` (the SEC's bond data; `bonds.py` reads it) |
 | `scripts/fetch.py` | Fetches into `data/raw/<source>/<UTC time>/`. Raw files are written once, made read-only and listed in `manifest.json` with a hash |
 | `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet`. Also `bonds.parquet`, one row per bond |
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
+| `scripts/build_options.py` | Option quotes and crypto perpetuals bundled by first letter for the Options screen (`stock-data/options/`) |
+| `scripts/build_congress.py` | Congressional trades from House and Senate disclosures: `cong` in each company's page data, plus the home's latest-trades and most-bought feeds |
+| `scripts/build_dark.py` | Dark pools and off-exchange trading from FINRA's daily TRF volume and the daily bars: `dark` in each company's page data, plus the home's market share and most off-exchange feed |
+| `scripts/build_predictions.py` | Kalshi and Polymarket expectations for each company's next quarterly results, added to each company's page data (`pred`) |
+| `scripts/build_ipos.py` | Recent listings for the IPOs page: first trading day, first-day move, return since the first close, latest year's return, market value and sector, written to `ipos.json` in the same folder. Run it after `build_stock_pages.py` |
 | `scripts/build_performance.py` | Returns of factor baskets, sectors and industries over the past year, written to `performance.json` in the same folder. Run it after `build_stock_pages.py`, which replaces that folder |
 | `scripts/build_debt.py` | Each company's bonds, filings that report financing, debt by quarter and other listed share classes for each company, written to `debt/` in the same folder. Run it after `build_stock_pages.py` too |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
@@ -107,7 +117,7 @@ To use your own domain, open the project in the Cloudflare dashboard (Workers & 
 
 ## Refreshing
 
-1. `make ingest-daily` and `make ingest-free` for the newest prices, `make ingest` once a month for a full snapshot (accounts and filings too). On another machine, `make pull` instead.
+1. `make ingest-daily` and `make ingest-free` for the newest prices, `make ingest` once a month for a full snapshot (accounts and filings too). On another machine, `make pull` instead. Option quotes and crypto perpetuals are fetched after the US close by the Fetch option quotes workflow (`.github/workflows/options.yml`, Mon-Fri 22:30 UTC); the next refresh builds them.
 2. `make data`
 3. `make cloudflare`
 

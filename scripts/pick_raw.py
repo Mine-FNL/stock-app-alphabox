@@ -4,13 +4,16 @@
                                                         and write data/status/s3-raw.json (every folder on S3, for the Data page)
     python scripts/pick_raw.py <listing.txt> --prune    also delete local folders of those datasets that the build no longer reads
 
+Crypto listings (raw/crypto-stocks/) are pulled like Yahoo's folders: the newest one only.
+
 <listing.txt> is `aws s3 ls --recursive` of the DATASETS below under raw/. The rule is the builders'
 (stockapp.sharadar_parts and stockapp.newest): for each Sharadar table, the newest snapshot holding the whole market (<table>.zip,
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
-(requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies) and French, the newest folder;
+(requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies), crypto stock listings, options, perpetuals, prediction markets and French, the newest folder;
 for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
 every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading, each quarter's data set and every recent.zip
-(stockapp/form4.py); for FINRA's short selling, every fetch (stockapp/finra.py). Each Sharadar folder's
+(stockapp/form4.py); for FINRA's short selling, every fetch (stockapp/finra.py); for congressional trading, the newest folder
+(stockapp/congress.py). Each Sharadar folder's
 requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
 GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
 """
@@ -24,7 +27,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "french-factors", "sec-nport", "sec-8k", "sec-form4", "finra-short")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "sec-nport", "sec-8k", "sec-form4", "finra-short", "congress-trades")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -71,7 +74,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "yahoo-crosslist", "french-factors"):
+    for d in ("yahoo-risk-funds", "yahoo-crosslist", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "congress-trades"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]
