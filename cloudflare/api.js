@@ -66,6 +66,12 @@ function summary(ix, c) {
 }
 const SECTIONS = {
   summary: (ix, c) => summary(ix, c),
+  // company description, executives and their reported pay, governance risk scores (scripts/build_profile.py)
+  profile: (ix, c) => { const P = c.prof; if (!P) return {ticker: c.t, profile: null};
+    return {ticker: c.t, profile: {as_of: P.asof, description: P.desc, employees: P.employees, headquarters: P.address, website: P.website, phone: P.phone,
+      pay_currency: P.currency, officers: (P.officers || []).map(([name, title, age, pay]) => ({name, title, age, pay})),
+      governance_risk: P.risks ? {audit: P.risks.audit ?? null, board: P.risks.board ?? null, compensation: P.risks.compensation ?? null,
+        shareholder_rights: P.risks.shareholder_rights ?? null, overall: P.risks.overall ?? null} : null}}; },
   financials: (ix, c) => ({ticker: c.t, currency: c.currency, latest_quarter: one(c.q), prior_quarter: one(c.qp), year_ago_quarter: one(c.qy), quarters: rows(c.quarters), years: rows(c.years)}),
   valuation: (ix, c) => ({ticker: c.t, current: named(Object.fromEntries(["pe", "evebitda", "evsales", "ps", "pb", "pfcf", "pffo"].map(k => [k, c.x[k]])), FIG), monthly_history: rows(c.hist, {end: "month", pe: "price_to_earnings", ps: "price_to_sales", pb: "price_to_book", evebitda: "ev_to_ebitda"})}),
   prices: (ix, c, q) => { const n = Math.max(1, Math.min(c.px.end.length, toNum(q.get("days")) || 252)); return {ticker: c.t, note: "Total-return index (dividends reinvested, splits adjusted), daily closes.", prices: c.px.end.slice(-n).map((d, i) => ({date: d, total_return_index: round(c.px.v[c.px.v.length - n + i])}))}; },
@@ -212,7 +218,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];

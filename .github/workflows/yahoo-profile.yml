@@ -1,0 +1,65 @@
+# Company profiles from Yahoo Finance for every listed US stock: description, employees, headquarters, website, executives and
+# their reported pay, and governance risk scores. Weekly, Sunday 06:00 UTC, so Monday's refresh (refresh.yml) builds them into
+# the site. Stores raw/yahoo-profile/<UTC time>/profiles.json.gz on S3; the next refresh builds them into each company's JSON.
+# Needs the AWS secrets only. The key needs raw/yahoo-profile/* in its policy (.github/aws-policy.json).
+name: Fetch company profiles
+
+on:
+  schedule:
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: yahoo-profile
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Newest list of companies from S3
+        run: |
+          B=$(.venv/bin/python scripts/setting.py bucket)
+          key=$(aws s3 ls --recursive "$B/raw/sharadar/" | grep -E '/tickers\.zip$' | sort | awk '{print $4}' | tail -1)
+          [ -n "$key" ] || { echo "no tickers.zip on S3"; exit 1; }
+          folder=$(basename "$(dirname "$key")")
+          mkdir -p "data/raw/sharadar/$folder"
+          aws s3 cp --only-show-errors "$B/$key" "data/raw/sharadar/$folder/tickers.zip"
+          echo "tickers from $folder"
+
+      - name: Fetch the profiles and store them on S3
+        run: make ingest-profile
+
+      # kept a week, so a fetch S3 refused isn't lost
+      - name: Keep the fetch with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yahoo-profile
+          path: data/raw/yahoo-profile/
+          retention-days: 7
+          if-no-files-found: ignore

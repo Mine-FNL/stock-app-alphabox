@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -17,6 +17,10 @@ ingest-daily:     ## Sharadar's newest prices and valuations (needs NASDAQ_DATA_
 	scripts/sync_s3.sh push
 
 ingest-free: fetch-free  ## fetch the free sources, then store them on S3
+	scripts/sync_s3.sh push
+
+ingest-profile:   ## company profiles for every listed stock from Yahoo (about 45 minutes), then store them on S3
+	$(PY) scripts/fetch.py profile
 	scripts/sync_s3.sh push
 
 ingest-bonds:     ## new bond term sheets and fund holdings from the SEC (needs SEC_CONTACT, an email address), then store them on S3
@@ -60,6 +64,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_estimates.py
 	$(PY) scripts/build_news.py
+	$(PY) scripts/build_profile.py
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py
