@@ -132,6 +132,9 @@ what an agent must know before changing anything.
   tests in `tests/test_portfolio_ledger.py`), with first-in first-out lots, fees, cash dividends and CSV import/export. This
   reverses the earlier decision that portfolio monitoring stays in the trading project, for local tracking only: still no
   server, no accounts and no execution recommendations.
+- **Never fake data** (owner, 2026-12-24): never invent, alter or mock figures, prices, dates, rows or results and present them as
+  real. Tests and previews may use clearly labelled sample fixtures, but never show them as the site's data or describe a mock
+  preview as real. If real data isn't built, say so and show the empty state or a dash.
 - **Other sessions often edit this repo at the same time.** Stage only your own paths (`git add <paths>`, never `-A` or `.`).
   Leave other people's edits alone, and say so if one looks wrong.
 - **End commit messages with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Run `make test` before committing.
