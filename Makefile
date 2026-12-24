@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-perps ingest-heatmap ingest-predictions ingest-world fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-tape ingest-perps ingest-heatmap ingest-predictions ingest-world fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -75,6 +75,10 @@ ingest-options:   ## listed option chains from Yahoo for the Options screen (a f
 	$(PY) scripts/fetch.py options
 	scripts/sync_s3.sh push
 
+ingest-tape:      ## real option prints from the Unusual Whales public archive, the last few sessions (free, no key), then store on S3
+	$(PY) scripts/fetch.py tape
+	scripts/sync_s3.sh push
+
 ingest-perps:     ## stock perpetuals and recent liquidations from OKX and Hyperliquid (a minute, free), then store them on S3
 	$(PY) scripts/fetch.py perps
 	scripts/sync_s3.sh push
@@ -116,6 +120,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_dark.py
 	$(PY) scripts/build_congress.py
 	$(PY) scripts/build_options.py
+	$(PY) scripts/build_tape.py --write
 	$(PY) scripts/build_predictions.py
 	$(PY) scripts/build_holders.py
 	$(PY) scripts/build_13f.py

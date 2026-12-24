@@ -30,7 +30,7 @@ HORIZONS = (900, 3600)
 
 
 def newest_parquet() -> pathlib.Path | None:
-    found = sorted(stockapp.RAW.glob("option-tape/*.parquet"), key=lambda p: p.name)
+    found = sorted(stockapp.RAW.glob("option-tape/*/*.parquet"), key=lambda p: p.name)
     return found[-1] if found else None
 
 
@@ -44,12 +44,13 @@ def main() -> int:
 
     path = args.parquet
     if path is None and args.date:
-        path = stockapp.RAW / "option-tape" / f"{args.date}.parquet"
+        hits = sorted(stockapp.RAW.glob(f"option-tape/*/{args.date}.parquet"))
+        path = hits[-1] if hits else None
     if path is None:
         path = newest_parquet()
     if path is None or not path.exists():
-        print("no option-tape parquet found (expected raw/option-tape/<date>.parquet)")
-        return 1
+        print("no option-tape parquet found: fetch one first (scripts/fetch.py tape)")
+        return 0          # nothing to build; make data carries on with the other pages
 
     df = tape.load_day(path)
     print(f"{path.name}: {len(df):,} real prints, {df['ts'].min():%Y-%m-%d %H:%M}Z to {df['ts'].max():%H:%M}Z, "
@@ -70,7 +71,8 @@ def main() -> int:
         print(f"  {name:6s} net ${r['net']/1e6:>9,.1f}M  {r['z']:>5.1f} sigma  {int(r['events']):,} prints")
 
     print("\nhit-rate study: does the side a print implies lead the underlying?")
-    for rep in tape.evaluate_all(df, min_premium=args.min_premium, horizons=HORIZONS):
+    reps = tape.evaluate_all(df, min_premium=args.min_premium, horizons=HORIZONS)
+    for rep in reps:
         if rep.get("with_outcome", 0) == 0:
             print(f"  {rep['kind']:5s} {rep['horizon_sec']//60:>3d}m  no outcome data")
             continue
@@ -87,6 +89,14 @@ def main() -> int:
             "at": f"{df['ts'].min():%Y-%m-%d}",
             "prints": int(len(df)),
             "underlyings": int(df["underlying"].nunique()),
+            "study": [
+                {"kind": r["kind"], "horizon": r["horizon_sec"] // 60, "n": int(r.get("with_outcome", 0)),
+                 "base": round(float(r.get("base_rate", 0)), 4),
+                 "median": round(float(r.get("base_median", 0)), 6),
+                 "buckets": [{"b": b["bucket"], "n": b["n"], "hits": round(b["hits"], 4),
+                              "pt": round(b["vs_base_pt"], 1)} for b in r.get("buckets", [])]}
+                for r in reps if r.get("with_outcome", 0)
+            ],
             "tickers": [
                 {"t": name, "net": round(float(r["net"])), "callNet": round(float(r["call_net"])),
                  "putNet": round(float(r["put_net"])), "gross": round(float(r["gross"])),

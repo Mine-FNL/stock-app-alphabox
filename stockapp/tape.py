@@ -20,8 +20,57 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import urllib.error
+import urllib.request
 
 import pandas as pd
+
+import stockapp
+
+BUCKET = "https://storage.googleapis.com/uwassets"
+DATASET = "option-tape"
+
+
+def sessions(days: int = 5, end: dt.date | None = None) -> list[str]:
+    """The last `days` weekdays up to and including `end` (default: yesterday, UTC), newest first."""
+    day = end or (dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1))
+    out = []
+    while len(out) < days:
+        if day.weekday() < 5:
+            out.append(day.isoformat())
+        day -= dt.timedelta(days=1)
+    return out
+
+
+def fetch(days: int = 5, end: dt.date | None = None) -> list[str]:
+    """Download the last `days` sessions of real option prints into raw/option-tape/<captured>/<date>.parquet.
+
+    The bucket is public and needs no credential. A date the bucket has no file for (a holiday, or
+    not yet published) is skipped and reported; a session already stored is not downloaded again.
+    """
+    stored = {p.name for p in stockapp.RAW.glob(f"{DATASET}/*/*.parquet")}
+    got, captured = [], stockapp.captured_now()
+    for date in sessions(days, end):
+        name = f"{date}.parquet"
+        if name in stored:
+            print(f"  {date}: already stored")
+            continue
+        url = f"{BUCKET}/{date}-option_trades.parquet"
+        try:
+            with urllib.request.urlopen(url, timeout=300) as r:
+                body = r.read()
+        except urllib.error.HTTPError as e:
+            print(f"  {date}: no file ({e.code})")
+            continue
+        except OSError as e:
+            print(f"  {date}: {e}")
+            continue
+        path = stockapp.store_bytes(body, name, DATASET, captured)
+        got.append(date)
+        print(f"  {date}: {len(body) / 1e6:,.0f} MB -> {path}")
+    if not got:
+        print("no new option-tape session")
+    return got
 
 # OPRA sale-condition codes -> the vocabulary this project uses. The vendor's
 # `upstream_condition_detail` column carries lowercase codes.

@@ -138,8 +138,10 @@ const APP = "AlphaBox";
   if (!hm) { hm = h("a", {href: "heatmap.html"}, "Heatmap"); const r = nav.querySelector('a[href="ipos.html"]') || nav.querySelector('a[href="rankings.html"]'); r ? r.after(hm) : nav.append(hm); }
   let gm = nav.querySelector('a[href="gamma.html"]');
   if (!gm) { gm = h("a", {href: "gamma.html"}, "Gamma"); hm.after(gm); }
+  // the Option flow link after Gamma, on pages whose own HTML doesn't list them
+  if (!nav.querySelector('a[href="flow.html"]')) { const fl = h("a", {href: "flow.html"}, "Flow"); gm.after(fl); }
   // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
-  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "signalforge.html": "chart", "heatmap.html": "chart", "gamma.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio", "world.html": "globe", "map.html": "layers"};
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "signalforge.html": "chart", "heatmap.html": "chart", "gamma.html": "layers", "flow.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio", "world.html": "globe", "map.html": "layers"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
   if (find) {

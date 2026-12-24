@@ -106,3 +106,21 @@ def test_evaluate_reports_base_rate_and_drops_missing_outcomes():
     assert r["events"] == 3 and r["with_outcome"] == 2   # the last print has no price left to read
     assert r["base_rate"] == 1.0            # both are buys and the underlying rose
     assert r["buckets"][0]["n"] == 2
+
+
+def test_flow_page_reads_the_same_file_the_build_writes():
+    root = ROOT.parent if ROOT.name == "tests" else ROOT
+    html = (root / "web" / "flow.html").read_text()
+    js = (root / "web" / "flow.js").read_text()
+    assert "flow.js" in html and 'href="flow.html"' in html
+    assert 'stock-data/flow.json' in js
+    # the fields the page reads must be the ones scripts/build_tape.py writes
+    build = (root / "scripts" / "build_tape.py").read_text()
+    for key in ("callNet", "putNet", "gross", "prints", "flag", "study", "buckets"):
+        assert f'"{key}"' in build and key in js, key
+
+
+def test_flow_page_is_in_the_nav_of_every_page():
+    root = ROOT.parent if ROOT.name == "tests" else ROOT
+    ui = (root / "web" / "ui.js").read_text()
+    assert 'flow.html' in ui and '"flow.html"' in ui

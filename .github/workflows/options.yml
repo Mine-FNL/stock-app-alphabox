@@ -46,6 +46,13 @@ jobs:
           .venv/bin/python scripts/fetch.py options
           scripts/sync_s3.sh push
 
+      # real option prints for the Option flow page: the last few sessions from the public archive, free, no key.
+      # A session already stored is skipped, so this only moves when a new session is published.
+      - name: Fetch the option tape and store it on S3
+        run: |
+          .venv/bin/python scripts/fetch.py tape
+          scripts/sync_s3.sh push
+
       - name: Fetch crypto stock perpetuals and recent liquidations, store them on S3
         run: |
           .venv/bin/python scripts/fetch.py perps
