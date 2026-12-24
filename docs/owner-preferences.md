@@ -123,6 +123,15 @@ and add the answer here afterwards. All dates are 2026.
 - **The refresh runs on GitHub Actions** with its own AWS user, `stock-app-refresh` ("create the dedicated stock-app-refresh
   key", 12-23).
 
+## Market-wide pages
+
+- **Intuitive terminal pages (12-24):** the owner asked for pages like Bloomberg's intuitive ones, naming Hormuz ship movement and
+  bond expiries. Shipped as the Bonds page (`web/bonds.html`, upcoming bond maturities by year and company from the existing SEC
+  bond records) and the Shipping page (`web/shipping.html`, daily transit and cargo volume through Strait of Hormuz and other
+  chokepoints from IMF PortWatch's free feed), with daily ingest, CLI and API endpoints.
+- **Still no accounts or server:** the preferred local-first setup stands (12-24); real-time streaming data would need a paid
+  licensed feed and is not used.
+
 ## Open questions to ask the owner
 
 None open as of 2026-12-23. Add new ones here as they come up, and move each answer into its section once given.

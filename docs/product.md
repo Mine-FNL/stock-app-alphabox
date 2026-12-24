@@ -22,7 +22,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 
 ## The pages
 
-The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
+The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
 Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/` focuses it and `?` lists the codes.
 
 ### Market Overview (the home, `index.html`)
@@ -138,6 +138,27 @@ Filter by period (3 months to 3 years) and sector; sort any column; tiles show t
 first-day close and the best and weakest since listing, with a chart of listings by month. Includes ordinary IPOs, SPACs,
 direct listings and up-listings; companies since delisted or bought out are not in the data.
 
+### Bonds (`bonds.html`)
+
+When the bonds of listed US companies fall due, across the market (`bond-expiries.json`, `scripts/build_bond_expiries.py`).
+Tiles show bonds due in the next 12 months and their reported amount sold, convertible bonds due within 3 years, and companies
+with bonds due in the next 12 months. A chart switches between amount sold in US dollars and number of bonds by maturity year
+(next 10 years and later), split into other bonds and convertibles. Filters by all upcoming, next 12 months or a year, type
+(all, convertible, other), ticker or company, and sort by soonest due, largest amount sold or most held by US funds. Each
+row shows the due date (or year only), company, coupon, type, amount sold, what US funds hold and price; the company opens its
+Debt screen. The address holds the filters. The data is the same SEC bond records as the Debt screen: bonds no US fund holds
+and with no term sheet in the past year are missing, and fund holdings lag.
+
+### Shipping (`shipping.html`)
+
+Daily ship traffic and estimated cargo volume through the Strait of Hormuz and 27 other maritime chokepoints
+(`chokepoints.json`, `scripts/build_chokepoints.py`; from IMF PortWatch's public feed). A chokepoint selector (Hormuz first)
+and 3-month, 1-year or 2-year period; tiles show ships and tankers on the latest day, 7-day averages of each, the change in
+ships from the week before and the 7-day average cargo volume. Two daily charts show ships (all ships and tankers) and cargo
+volume in metric tons (all ships and tankers). A table lists every chokepoint with its latest day, 7-day averages, weekly
+change, cargo volume and data date; picking one shows it above. The address holds the chokepoint and period. Without a stored
+snapshot the page shows an empty state.
+
 ### Rankings (`rankings.html`)
 
 - **All lenses** and one tab per lens: every company ranked, scored against the whole market or its own industry, by sector and
@@ -212,6 +233,8 @@ private document describing it.
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
 | `GET /api/v1/economy` | US economy: Treasury yield curve (latest, a month and a year earlier), indicators with prior readings, and chart histories |
+| `GET /api/v1/shipping` | Daily ship traffic and cargo volume through major maritime chokepoints (latest day, averages, histories) |
+| `GET /api/v1/bond-expiries` | Upcoming bond maturities by year and company; filters: `year` (a year or `next12`), `ticker`, `q`, `convertible`, `sort` (`soonest`, `amount`, `held`), `limit`, `offset` |
 | `GET /api/v1/intraday/{ticker}` (alias `/quote/{ticker}`) | Latest quote and one day of 5-minute bars (regular, pre-market and after-hours with a session flag), cached 60 seconds; unofficial, may be delayed or rate-limited |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
@@ -219,7 +242,7 @@ private document describing it.
 
 No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders outside the site. No full article or transcript text (news and transcripts show headlines or titles, publishers, dates and links to the publishers' pages). The daily prices are closes; the Price screen's optional Intraday box loads delayed 5-minute bars on request when the Cloudflare route can reach the feed, and otherwise shows plain words. It's not commercial and has no licence yet.
 
-Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
+Sources and limits worth knowing: shipping counts and cargo volume are daily estimates from satellite ship signals and the latest days can be revised; bond maturities come from US fund reports and companies' term sheets, so a bond no US fund holds and with no recent term sheet is missing and amounts sold are only where a term sheet reports them; analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
 every company has them); calendar dates come from company and analyst indications and can change, estimated earnings dates are
 not confirmed, and ex-dividend and payment dates are missing for some companies; news keeps only headline, publisher, time and
 link; company profiles come from Yahoo and pay is as reported; intraday quotes and 5-minute bars come from Yahoo's public chart

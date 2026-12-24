@@ -5,7 +5,10 @@ a watchlist and companies side by side), **Research** (a research sheet per comp
 dividends, technicals, seasonality, news, transcripts, fund holders, institutions, options, technicals and other screens), **Watchlist**
 (`web/watchlist.html`: what changed, local alert rules and browser notifications checked when the page is opened, an `.ics`
 calendar export, and a local Sync & backup code/file with no server), **Rankings** (every company
-by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Recent IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
+by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Bonds** (`web/bonds.html`: when listed
+companies' bonds fall due, by year and company, from the SEC bond records) and **Shipping** (`web/shipping.html`: daily ship
+transit and cargo-volume traffic through the Strait of Hormuz and other maritime chokepoints, from IMF PortWatch), **Recent
+IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -62,14 +65,15 @@ what an agent must know before changing anything.
   (Kalshi and Polymarket next-results markets), `raw/congress-trades/` (House and Senate share disclosures), `raw/yahoo-estimates/`
   (analyst estimates, ratings, price targets and next event dates), `raw/yahoo-news/` (company headlines), `raw/yahoo-profile/`
   (company profiles, people and governance), `raw/yahoo-funds/` (fund facts for the Funds & ETFs screen), `raw/fred/` (US economy
-  series from the St. Louis Fed's free CSV downloads, for the Economy tab on Rankings) and `raw/transcripts/` (earnings-call
+  series from the St. Louis Fed's free CSV downloads, for the Economy tab on Rankings), `raw/chokepoints/` (daily ship transits
+  and cargo volume through major maritime chokepoints from IMF PortWatch, for the Shipping page) and `raw/transcripts/` (earnings-call
   transcript links from public Motley Fool quote pages, for the Research Transcripts screen). Each fetch is a new `<UTC time>/`
   folder, written once. Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the other shared folders;
-  it never reads `raw/fred/` or `raw/transcripts/`.
+  it never reads `raw/fred/`, `raw/chokepoints/` or `raw/transcripts/`.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free`, `make ingest-bonds`,
   `make ingest-8k`, `make ingest-form4`, `make ingest-short`, `make ingest-congress`, `make ingest-13f`, `make ingest-estimates`,
   `make ingest-news`, `make ingest-profile`, `make ingest-fundsmeta`, `make ingest-economy`, `make ingest-transcripts`,
-  `make ingest-options`, `make ingest-perps` and `make ingest-predictions` fetch into `data/raw/` and then push to S3.
+  `make ingest-chokepoints`, `make ingest-options`, `make ingest-perps` and `make ingest-predictions` fetch into `data/raw/` and then push to S3.
   `make data` builds `data/derived/`, which can always be rebuilt.
 - **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
@@ -97,6 +101,7 @@ what an agent must know before changing anything.
   at most 8; the article page and transcript text are never fetched or stored. `scripts/build_transcripts.py` adds `tr` to each
   company JSON; without a snapshot it is left out and the Transcripts screen says no transcripts are on file. Coverage is partial
   and the publisher's page layout can change; a polite User-Agent, five requests at a time, retries and partial results.
+- **The app's own data (no key):** Shipping traffic comes from IMF PortWatch's public ArcGIS feed (`stockapp/chokepoints.py`, `raw/chokepoints/`); the daily refresh fetches it and `scripts/build_chokepoints.py` writes `chokepoints.json`. The Bonds page's market-wide maturity wall (`scripts/build_bond_expiries.py`, `stock-data/bond-expiries.json`) is built from the same SEC bond records as each company's Debt screen. Both pages show what is stored and say so plainly when nothing is.
 - **US economy series** come from the St. Louis Fed's public CSV downloads (`fredgraph.csv`, free, no key): Treasury yields
   across the curve, curve and credit spreads, the fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial
   production, the VIX and WTI crude oil. `stockapp/economy.py` stores one compact gzipped snapshot in `raw/fred/<UTC time>/`,
@@ -117,8 +122,8 @@ what an agent must know before changing anything.
   `NASDAQ_DATA_LINK_API_KEY`, `SEC_CONTACT`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
   app's raw folders (including `raw/sec-13f/`, `raw/yahoo-estimates/`, `raw/yahoo-news/`, `raw/yahoo-profile/`,
-  `raw/yahoo-funds/`, `raw/fred/` and `raw/transcripts/`) and `stock-app/status/`, and nothing else, with no delete. Widen it
-  only on the owner's word, and keep the file and the user's inline policy the same. The `raw/fred/*` and `raw/transcripts/*`
+  `raw/yahoo-funds/`, `raw/fred/`, `raw/chokepoints/` and `raw/transcripts/`) and `stock-app/status/`, and nothing else, with no delete. Widen it
+  only on the owner's word, and keep the file and the user's inline policy the same. The `raw/fred/*`, `raw/chokepoints/*` and `raw/transcripts/*`
   entries are in `.github/aws-policy.json`; the owner must add them to the IAM user's inline policy too.
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.

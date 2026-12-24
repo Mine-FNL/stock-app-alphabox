@@ -23,7 +23,7 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'chokepoints/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
@@ -39,6 +39,7 @@ case "${1:-}" in
       aws s3 ls --recursive "$BUCKET/raw/yahoo-profile/" >> "$LIST" || echo "no profiles pulled: raw/yahoo-profile/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/fred/" >> "$LIST" || echo "no economy data pulled: raw/fred/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/transcripts/" >> "$LIST" || echo "no transcript links pulled: raw/transcripts/ is empty, or this key can't list it" >&2
+      aws s3 ls --recursive "$BUCKET/raw/chokepoints/" >> "$LIST" || echo "no shipping data pulled: raw/chokepoints/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/crypto-stocks/" >> "$LIST" || echo "no crypto stock listings pulled: raw/crypto-stocks/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-8k/" >> "$LIST" || echo "no 8-K text pulled: raw/sec-8k/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-form4/" >> "$LIST" || echo "no insider trading pulled: raw/sec-form4/ is empty, or this key can't list it" >&2
@@ -70,7 +71,7 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps prediction-markets french-factors fred transcripts sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
+    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps prediction-markets french-factors fred transcripts chokepoints sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
     here=$(cd "$RAW" && find "${dirs[@]}" -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' -o -name '*.parquet' \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)

@@ -36,6 +36,7 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),
            ("fred", "St. Louis Fed (FRED)", "Treasury yields, the policy rate, inflation, jobs and growth (Economy screen)", "weekly", 9),
            ("transcripts", "Motley Fool transcripts", "Recent earnings-call transcript links, titles, dates and publisher (Research Transcripts screen)", "weekly", 9),
+           ("chokepoints", "IMF PortWatch shipping", "Daily ship transits and cargo volume through major maritime chokepoints (Shipping page)", "weekly", 9),
            ("sec-nport", "SEC fund data", "Bonds and stocks that US funds report holding, and companies' own bond term sheets", "weekly", 9),
            ("sec-13f", "SEC institutions", "Quarterly holdings of large institutional managers (Form 13F)", "quarterly", 130)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"

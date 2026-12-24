@@ -223,6 +223,48 @@ async function economyFile(env, o) {
   return d;
 }
 
+// --- shipping (scripts/build_chokepoints.py) ---
+async function shippingFile(env, o) {
+  const d = await file(env, o, "stock-data/chokepoints.json");
+  if (!d) throw new Fail(404, "no_shipping", "No shipping data is on this site yet.");
+  return d;
+}
+
+// --- bond expiries (scripts/build_bond_expiries.py) ---
+async function bondExpiries(env, o, q) {
+  const d = await file(env, o, "stock-data/bond-expiries.json");
+  if (!d) throw new Fail(404, "no_bonds", "No bond maturity data is on this site yet.");
+  const rows = (d.bonds || []).map(r => ({ticker: r[0], name: r[1], due: r[2] ?? null, maturity_year: r[3], coupon: round(r[4], 4),
+    floating_rate: !!r[5], convertible: !!r[6], currency: r[7] ?? null, amount_sold: round(r[8], 2), amount_sold_usd: round(r[9], 2),
+    held_by_us_funds_usd: round(r[10], 2), price: round(r[11], 4), issuer: r[12] ?? null, in_default: !!r[13]}));
+  const year = (q.get("year") || "").trim(), ticker = (q.get("ticker") || "").trim().toUpperCase(), search = (q.get("q") || "").trim().toLowerCase();
+  const convRaw = (q.get("convertible") || "").trim().toLowerCase();
+  const convertible = ["true", "1", "yes"].includes(convRaw) ? true : ["false", "0", "no"].includes(convRaw) ? false : null;
+  const sort = ["soonest", "amount", "held"].includes(q.get("sort")) ? q.get("sort") : "soonest";
+  if (year && year !== "next12" && !/^\d{4}$/.test(year)) throw new Fail(400, "bad_year", "year must be next12 or a four-digit year.");
+  const asOf = d.as_of || null, addYears = (iso, n) => { const x = new Date(iso + "T00:00:00Z"); x.setUTCFullYear(x.getUTCFullYear() + n); return x.toISOString().slice(0, 10); };
+  const end12 = year === "next12" && asOf ? addYears(asOf, 1) : null;
+  const byDue = (a, b) => String(a.due || `${a.maturity_year}-12-31`).localeCompare(String(b.due || `${b.maturity_year}-12-31`)) || a.ticker.localeCompare(b.ticker);
+  const pool = rows.filter(r => {
+    if (year === "next12") { if (!end12 || !r.due || r.due < asOf || r.due > end12) return false; }
+    else if (year && String(r.maturity_year) !== year) return false;
+    if (ticker && r.ticker !== ticker) return false;
+    if (convertible !== null && r.convertible !== convertible) return false;
+    if (search && ![r.ticker, r.name, r.issuer].some(x => String(x || "").toLowerCase().includes(search))) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sort === "amount" || sort === "held") {
+      const x = sort === "amount" ? a.amount_sold_usd : a.held_by_us_funds_usd, y = sort === "amount" ? b.amount_sold_usd : b.held_by_us_funds_usd;
+      const hx = x != null, hy = y != null; if (!hx && !hy) return byDue(a, b); if (!hx) return 1; if (!hy) return -1;
+      return y - x || byDue(a, b);
+    }
+    return byDue(a, b);
+  });
+  const limit = Math.max(1, Math.min(500, toNum(q.get("limit")) || 100)), offset = Math.max(0, toNum(q.get("offset")) || 0);
+  return {as_of: asOf, summary: d.summary || {}, years: d.years || [], filters: {year: year || null, ticker: ticker || null, convertible, q: search || null, sort},
+    total: pool.length, offset, limit, results: pool.slice(offset, offset + limit)};
+}
+
 // --- portfolio risk ---
 function holdingsText(b) {
   if (typeof b.holdings === "string") return b.holdings;
@@ -282,11 +324,14 @@ async function search(env, o, q) {
 }
 async function meta(env, o) {
   const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json"),
-    ec = await file(env, o, "stock-data/economy.json");
+    ec = await file(env, o, "stock-data/economy.json"), sc = await file(env, o, "stock-data/chokepoints.json"),
+    be = await file(env, o, "stock-data/bond-expiries.json");
   return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, transcripts: ix.transcripts ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
     companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
     funds: fd ? {count: fd.funds.length, prices: fd.as_of, facts_fetched: fd.facts ?? null} : null,
     economy: ec ? {as_of: ec.as_of ?? null, fetched: ec.fetched ?? null} : null,
+    shipping: sc ? {as_of: sc.as_of ?? null, fetched: sc.fetched ?? null, chokepoints: (sc.chokepoints || []).length} : null,
+    bond_expiries: be ? {as_of: be.as_of ?? null, bonds: be.summary?.bonds ?? (be.bonds || []).length} : null,
     lenses: LENSES, metrics: Object.fromEntries(Object.entries(ix.metrics).map(([k, [lens, name, format, higher]]) => [k, {name, lens, format, higher_is_better: higher}])), banks_only_metrics: ix.banks_only,
     stock_sections: Object.keys(SECTIONS), factors: FACTOR, benchmarks: ["SPY", "VTI", "QQQ", "IWM", "ACWI", "AGG"], brokers: BROKERS.GUIDES.map(([id, name]) => ({id, name}))};
 }
@@ -299,6 +344,8 @@ const ENDPOINTS = [
   ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
   ["GET", `${BASE}/economy`, "US economy: Treasury yield curve, policy rate, inflation, jobs, growth and market indicators"],
+  ["GET", `${BASE}/shipping`, "Daily ship traffic and cargo volume through major maritime chokepoints"],
+  ["GET", `${BASE}/bond-expiries?year=2027&convertible=true&ticker=AAPL&q=&sort=amount&limit=100&offset=0`, "Bonds of listed companies due today or later: by maturity year, company, coupon, amount sold and US fund holdings"],
   ["GET", `${BASE}/intraday/{ticker}`, "Latest quote and one day of 5-minute bars (also /quote/{ticker}); may be delayed"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
@@ -323,6 +370,8 @@ export async function api(request, env) {
     if (p[0] === "funds" && p.length === 1) return json(await fundsList(env, o, url.searchParams));
     if (p[0] === "funds" && p.length === 2) return json(await fundOne(env, o, p[1]));
     if (p[0] === "economy" && p.length === 1) return json(await economyFile(env, o));
+    if (p[0] === "shipping" && p.length === 1) return json(await shippingFile(env, o));
+    if (p[0] === "bond-expiries" && p.length === 1) return json(await bondExpiries(env, o, url.searchParams));
     if ((p[0] === "intraday" || p[0] === "quote") && p.length === 2) {
       const {c, ticker} = await stock(env, o, p[1]);
       const out = await INTRADAY.quote({t: c?.t || ticker, name: c?.name || null}, url.searchParams, {origin: o});

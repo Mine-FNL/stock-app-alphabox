@@ -297,6 +297,12 @@ tr.on td, tr.me td { background: var(--tint); font-weight: 610 }
 .rank-name span { padding-left: 18px; font-size: 16px; font-weight: 500; letter-spacing: -.01em; line-height: 1.45; border-left: 1px solid var(--edge) }
 .rank-filters { margin: 22px 0 18px }
 .rank-filters .btn { margin-left: auto }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px }
+.link-btn:hover { text-decoration-color: currentColor }
+.ship-range, .bond-type { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.ship-range .seg:not(.book), .bond-type .seg:not(.book) { margin: 0 }
+.ship-controls, .bond-filters { margin-bottom: 12px }
+.bond-filters .field { width: 200px }
 .ranks .company { display: grid; grid-template-columns: minmax(26px, max-content) minmax(51px, max-content) minmax(130px, 1fr) max-content; align-items: center; gap: 9px }
 .ranks .company a { font-weight: 650 }
 .ranks .company .co { font-size: 12px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty }

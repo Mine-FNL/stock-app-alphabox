@@ -160,6 +160,11 @@ jobs:
         continue-on-error: true
         run: make ingest-predictions
 
+      # Daily ship traffic through the world's chokepoints (IMF PortWatch, free, no key; updates weekly upstream)
+      - name: Ingest shipping chokepoints, store them on S3
+        continue-on-error: true
+        run: make ingest-chokepoints
+
       - name: Save the raw data for the next run
         if: always()
         uses: actions/cache/save@v4

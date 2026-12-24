@@ -39,6 +39,7 @@ is sent anywhere).
 | Motley Fool quote pages | Recent earnings-call transcript links: date, title and link only (never the article page or transcript text) | Weekly (Mondays 05:00 UTC) | Free, public pages; unofficial and page markup can change. One compact gzipped snapshot in `raw/transcripts/`; coverage is partial |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | St. Louis Fed (FRED) | US Treasury constant-maturity yields, curve and credit spreads, fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial production, VIX and WTI crude oil | Weekly (Saturdays 05:00 UTC) | Free, keyless CSV downloads; one compact gzipped snapshot in `raw/fred/` |
+| IMF PortWatch | Daily ship transits by vessel type and estimated cargo volume through 28 major maritime chokepoints (Shipping page) | Every refresh (updates weekly upstream) | Free, keyless public ArcGIS feed; one compact gzipped snapshot in `raw/chokepoints/` (`stockapp/chokepoints.py`) |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text, Form 4 insider trades | Weekly / daily as configured | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
 | SEC EDGAR (Form 13F) | Quarterly holdings of managers over $100 million in US-listed shares (`INFOTABLE`, `SUBMISSION`, `COVERPAGE`) | Monthly check on the 10th; data sets quarterly | Free; needs `SEC_CONTACT`. The newest two data sets are kept; `INFOTABLE` is streamed in PyArrow blocks |
 | FINRA | Short interest and daily short sale volume | Twice a month | Free; stored in `raw/finra-short/` |
@@ -57,7 +58,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   5 years of closes, events, warnings, peers), one price-chart file per company (`ohlc/<TICKER>.json`: day gaps and OHLCV arrays,
   prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures), `index.json` (the company list, metric
   definitions, notable filings, data dates), group files.
-- `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes),
+- `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes), `build_bond_expiries.py` (market-wide bond maturities by year and company for the Bonds page, from the same `bonds.parquet`), `build_chokepoints.py` (Shipping page data: latest day, 7/30-day averages and weekly change for each chokepoint from `raw/chokepoints/`),
   `build_ipos.py` (recent listings: listing date, first-day move, return since first close and latest year, in `stock-data/ipos.json`),
   `build_options.py` (option quotes and crypto perpetuals bundled by first letter in `stock-data/options/`, plus the home's
   options activity feed in `index.json`),
@@ -78,7 +79,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   `build_13f.py` (institutional holdings as `inst`: total reported value, filer count, top 20 holders and prior-quarter share
   changes).
 - `build_performance.py` (factor, sector and industry returns), `build_arbitrage.py` (cross-listed gaps), `build_debt.py` (bonds,
-  financing filings, share classes), `build_risk_data.py` (daily returns per stock, fund and coin in 1,024 bundles, plus factor
+  financing filings, share classes), `build_bond_expiries.py` (Bonds page: upcoming maturities by year and company), `build_chokepoints.py` (Shipping page: chokepoint traffic summaries), `build_risk_data.py` (daily returns per stock, fund and coin in 1,024 bundles, plus factor
   series), `build_funds.py` (fund facts joined with risk returns, one `funds.json`), `build_economy.py` (latest yield curve,
   month- and year-earlier curves, indicators with priors, rounded chart histories, one `economy.json`; left out without raw data),
   `build_status.py` (the Data page's status).
@@ -141,17 +142,20 @@ Separate scheduled workflows keep the slower or newer sources on S3; the next re
   pushes the snapshot; no new secrets (existing AWS key only).
 - `.github/workflows/fool-transcripts.yml` fetches Motley Fool earnings-call transcript links Mondays 05:00 UTC into
   `raw/transcripts/` and pushes the snapshot; existing AWS key only. Coverage is partial and the page layout can change.
+- `refresh.yml` fetches the IMF PortWatch shipping chokepoints daily (free, no key) alongside the other free sources into
+  `raw/chokepoints/`; the next build writes `chokepoints.json` for the Shipping page.
 
 Secrets live in GitHub Actions (AWS key of the IAM user `stock-app-refresh`, limited by `.github/aws-policy.json` to list, read
 and add on the raw folders, never delete; Cloudflare token and account; the Sharadar key; `SEC_CONTACT`). The IAM user's inline
-policy must be kept the same as `.github/aws-policy.json`; the economy and transcript workflows add `raw/fred/*` and
-`raw/transcripts/*` to the policy file, which the owner must also add to the IAM user before they can store snapshots.
+policy must be kept the same as `.github/aws-policy.json`; the economy, transcript and shipping workflows add `raw/fred/*`,
+`raw/transcripts/*` and `raw/chokepoints/*` to the policy file, which the owner must also add to the IAM user before they can store snapshots.
 
 ## In the browser
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
-  `performance.js`, `debt.js`, `vol.js` (the Volatility screen), `options.js` (the Options screen), `margin.js` (the Price screen's liquidation levels),
+  `performance.js`, `debt.js`, `bonds.js` (Bonds page: market-wide bond maturity wall), `shipping.js` (Shipping page:
+  chokepoint traffic), `vol.js` (the Volatility screen), `options.js` (the Options screen), `margin.js` (the Price screen's liquidation levels),
   `ipos.html` (the Recent IPOs page), `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
   `intraday.js` (the Price screen's optional Intraday box: Load intraday/Refresh, tiles, SVG candles and volume in New York
   time, previous-close guide line, plain fallback when the route or feed is unavailable), `transcripts.js` (the Transcripts screen),

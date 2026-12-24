@@ -129,7 +129,7 @@ const APP = "AlphaBox";
   let ipo = nav.querySelector('a[href="ipos.html"]');
   if (!ipo) { ipo = h("a", {href: "ipos.html"}, "IPOs"); const r = nav.querySelector('a[href="rankings.html"]'); r ? r.after(ipo) : nav.append(ipo); }
   // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
-  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "ipos.html": "rising", "arbitrage.html": "exchange", "risk.html": "portfolio"};
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "arbitrage.html": "exchange", "risk.html": "portfolio"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
   if (find) {

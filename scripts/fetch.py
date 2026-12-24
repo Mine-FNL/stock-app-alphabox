@@ -23,6 +23,7 @@
     python scripts/fetch.py profile                                                  # Yahoo: company profiles for every listed stock, free
     python scripts/fetch.py economy                                                  # St. Louis Fed public CSV downloads: US rates, inflation, jobs and growth, free
     python scripts/fetch.py transcripts [--tickers AAPL,MSFT] [--limit N] [--workers 5]  # Motley Fool: earnings-call transcript links, free
+    python scripts/fetch.py chokepoints                                              # IMF PortWatch: daily ship traffic through major chokepoints, free
 
 The whole Sharadar set is a few GB and takes a while (SEP alone is about 1 GB zipped). It is fetched the trading project's way
 (stockapp/sharadar.py): each table whole, or in pages of 30 tickers if Sharadar refuses that.
@@ -33,12 +34,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import congress, crosslist, crypto_perps, crypto_stocks, economy, estimates, finra, form4, french, fundsmeta, news, nport, options, predictions, profile, sec8k, sharadar, thirteenf, transcripts, yahoo  # noqa: E402
+from stockapp import chokepoints, congress, crosslist, crypto_perps, crypto_stocks, economy, estimates, finra, form4, french, fundsmeta, news, nport, options, predictions, profile, sec8k, sharadar, thirteenf, transcripts, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "crypto", "options", "perps", "factors", "bonds", "8k", "form4", "13f", "short", "congress", "predictions", "estimates", "news", "profile", "economy", "transcripts"))
+    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "crypto", "options", "perps", "factors", "bonds", "8k", "form4", "13f", "short", "congress", "predictions", "estimates", "news", "profile", "economy", "transcripts", "chokepoints"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
@@ -90,6 +91,8 @@ def main() -> None:
     elif x.what == "transcripts":
         tickers = [t.strip() for t in x.tickers.split(",") if t.strip()] or None
         print(transcripts.fetch(tickers=tickers, workers=x.workers, limit=x.limit or None))
+    elif x.what == "chokepoints":
+        print(chokepoints.fetch())
     else:
         tables = [t.strip().upper() for t in x.tables.split(",") if t.strip()]
         if bad := set(tables) - set(sharadar.TABLES):
