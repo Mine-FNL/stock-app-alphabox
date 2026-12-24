@@ -1,8 +1,10 @@
 # stock-app
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
-a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Rankings** (every company
-by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown, plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
+a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Watchlist**
+(`web/watchlist.html`: what changed, local alert rules and browser notifications checked when the page is opened, an `.ics`
+calendar export, and a local Sync & backup code/file with no server), **Rankings** (every company
+by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers

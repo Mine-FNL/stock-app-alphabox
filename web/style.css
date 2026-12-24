@@ -1054,3 +1054,46 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
 @media (max-width: 560px) {
   .econ-tiles .tile b { font-size: 20px }
 }
+
+/* Watchlist: alerts, calendar reminders and sync. */
+.alerts-title { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 28px 0 10px }
+.alerts-title h2 { margin: 0 }
+.alerts-fired { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--gap); margin: 12px 0 }
+.alerts-fired .box { margin: 0; padding: 16px 18px; border-left: 3px solid var(--amber) }
+.alert-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap }
+.alert-top h3 { margin: 0; display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap }
+.alert-top h3 a { text-decoration: none }
+.alert-reason { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 12px; flex-wrap: wrap; margin: 8px 0 4px; font-size: 15px }
+.alert-figure { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap }
+.alert-rule { margin: 0 0 10px; text-wrap: pretty }
+.alert-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+.alert-act .btn { min-height: 34px; padding: 5px 11px; font-size: 13px }
+.alerts-box { margin-top: 12px }
+.alerts-box h3 { margin: 18px 0 4px }
+.notif-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap }
+.notif-row .muted { flex: 1 1 260px; min-width: 0; margin: 0; text-wrap: pretty }
+.alert-form { margin: 8px 0 4px; align-items: end }
+.alert-form select { min-width: 132px }
+.alert-form .field { width: 120px }
+.alert-form .muted { align-self: center; min-width: 0 }
+.alert-rules { display: grid; margin-top: 4px }
+.alert-rule-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--line) }
+.alert-rule-row:first-child { border-top: 0 }
+.alert-rule-text { font-size: 14px; min-width: 0; overflow-wrap: anywhere }
+.alert-rule-actions { display: flex; gap: 6px; flex: none }
+.alert-rule-actions .btn { min-height: 32px; padding: 4px 10px; font-size: 13px }
+.alert-buttons { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap }
+.cal-reminders .set { margin: 10px 0 }
+.cal-reminders .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.sync-box { margin-top: 12px }
+.sync-box .set { margin: 12px 0 }
+.sync-box textarea { min-height: 96px; background: var(--soft) }
+.sync-box .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.sync-msg { align-self: center; text-wrap: pretty }
+@media (max-width: 560px) {
+  .alert-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .alert-form label, .alert-form select, .alert-form .field { width: 100%; min-width: 0 }
+  .alert-form .muted, .alert-form .btn { grid-column: 1 / -1 }
+  .alert-rule-row { align-items: flex-start }
+  .sync-actions .btn { flex: 1 1 auto }
+}

@@ -5,7 +5,9 @@
 //   watch-seen      the last visit to the page: {at: its prices date, data: prices|filings, snap: {ticker: what it showed},
 //                   base: what that visit compared with, so a reload the same day shows the same news}
 //   watch-count     the tab's count, kept until the data, the list or the last visit changes
-// Reads index.json and each listed company's own file (stock-data/<ticker>.json). Needs ui.js; the page also needs find.js.
+//   research-alerts, research-alert-state   alert rules and what each has seen (alerts.js)
+// Reads index.json, each listed company's own file (stock-data/<ticker>.json) and calendar.json when it exists.
+// Needs ui.js; the page also needs find.js, alerts.js and sync.js.
 "use strict";
 const WATCH = (() => {
   const D = "stock-data/", FIRST = 14, DAY = .05, SINCE = .10, MOVE = 10;   // first visit looks back 14 days; 5% in a day, 10% since the last visit, 10 score points
@@ -18,6 +20,10 @@ const WATCH = (() => {
   const index = () => typeof IX !== "undefined" && IX ? Promise.resolve(IX) : fetch(D + "index.json").then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)));
   const company = t => fetch(D + encodeURIComponent(t) + ".json").then(r => r.ok ? r.json() : null).catch(() => null);
   const load = w => Promise.all(w.map(company)).then(cs => cs.filter(Boolean));
+  let calWait = null;
+  const calendar = () => calWait ||= fetch(D + "calendar.json")
+    .then(r => { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(x => x && Array.isArray(x.events) ? x : null).catch(() => null);
   const dataKey = ix => ix.prices + "|" + ix.filings;
   const evKey = e => e[0] + "|" + e[3] + "|" + e[1].join(";");
   const snap = c => ({lens: Object.fromEntries(Object.entries(c.lens || {}).map(([z, v]) => [z, v[0]])), alarms: c.alarms || [], ev: (c.events || []).map(evKey), filed: c.filed});
@@ -84,24 +90,48 @@ const WATCH = (() => {
     const P = $("page"), title = h("h1", {}, "Watchlist");
     document.title = "Watchlist · " + APP;
     let w = list();
-    if (!w.length) return P.replaceChildren(title, h("div", {class: "box watch-empty"}, glyph("star"), h("h2", {}, "Your watchlist is empty."), h("p", {}, "Open a company on ", h("a", {href: "company.html"}, "Research"), " and press ☆ Add to watchlist. It shows here, with what changed since your last visit: new filings and accounts, big price moves, lens scores that moved, and new warnings.")), h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist and your notes stay in this browser."));
+    if (!w.length) {
+      const sync = typeof SYNC !== "undefined" ? SYNC.panel({onApplied: () => location.reload()}) : [];
+      return P.replaceChildren(title,
+        h("div", {class: "box watch-empty"}, glyph("star"), h("h2", {}, "Your watchlist is empty."), h("p", {}, "Open a company on ", h("a", {href: "company.html"}, "Research"), " and press ☆ Add to watchlist. It shows here, with what changed since your last visit: new filings and accounts, big price moves, lens scores that moved, and new warnings.")),
+        ...sync,
+        h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist and your notes stay in this browser. Use Sync & backup to move them to another device."));
+    }
     P.replaceChildren(title, h("p", {class: "muted"}, "Loading…"));
-    let ix, cs;
-    try { ix = await index(); cs = await load(w); } catch { return P.replaceChildren(title, h("p", {}, "Couldn't load the data. Reload the page to try again.")); }
+    let ix, cs, cal;
+    try { [ix, cs, cal] = await Promise.all([index(), load(w), calendar()]); } catch { return P.replaceChildren(title, h("p", {}, "Couldn't load the data. Reload the page to try again.")); }
     const seen = read("watch-seen", null), base = baseFor(ix, seen), since = stamp(ix, w);
     const all = {...(seen && seen.snap || {})}; for (const c of cs) all[c.t] = snap(c);
     for (const t of Object.keys(all)) if (!w.includes(t)) delete all[t];
     write("watch-seen", {at: ix.prices, data: dataKey(ix), snap: all, base});
     write("watch-count", {key: [dataKey(ix), dataKey(ix), w.join(",")].join("#"), n: 0});
     const notes = read("research-notes", {});
+    const alertCtx = () => ({
+      ix, calendar: cal, asOf: typeof ALERTS !== "undefined" ? ALERTS.todayIso() : (cal && cal.as_of) || ix.prices, tickers: w.slice(),
+      companies: Object.fromEntries(cs.filter(c => w.includes(c.t)).map(c => [c.t, c]))
+    });
+    const syncAlerts = () => {
+      if (typeof ALERTS === "undefined") return null;
+      const res = ALERTS.evaluateStored(alertCtx());
+      ALERTS.notify(res.fresh);
+      return res;
+    };
     const draw = () => {
       const by = new Map(cs.map(c => [c.t, c])), shown = w.filter(t => by.has(t)).map(t => by.get(t)), missing = w.filter(t => !by.has(t));
+      const alerts = syncAlerts();
+      const remove = t => { w = w.filter(x => x !== t); write("research-watch", w); stamp(ix, w); if (typeof ALERTS !== "undefined") ALERTS.forgetTicker(t); draw(); };
       P.replaceChildren(title,
         h("p", {class: "muted"}, `${shown.length} compan${shown.length === 1 ? "y" : "ies"} · prices as of ${day(ix.prices)}`),
-        ...whatsNew(shown, base, ix), ...companies(shown, since, notes, t => { w = w.filter(x => x !== t); write("research-watch", w); stamp(ix, w); draw(); }),
+        ...(alerts ? ALERTS.triggered(alerts.shown, {rules: alerts.rules,
+          ack: id => { ALERTS.acknowledgeStored(id); draw(); },
+          ackAll: () => { ALERTS.acknowledgeStored("all"); draw(); }}) : []),
+        ...whatsNew(shown, base, ix), ...companies(shown, since, notes, remove),
         missing.length ? h("p", {class: "muted small"}, `No data now for ${missing.join(", ")}.`) : "",
         ...filings(shown, ix),
-        h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist, your notes and what you've seen stay in this browser, so another device keeps its own."));
+        ...(alerts ? ALERTS.panel(alertCtx(), draw) : []),
+        ...(typeof SYNC !== "undefined" ? SYNC.calendarPanel({calendar: cal, tickers: w}) : []),
+        ...(typeof SYNC !== "undefined" ? SYNC.panel({onApplied: () => location.reload()}) : []),
+        h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist, your notes, alerts and what you've seen stay in this browser; use Sync & backup to move them to another device."));
     };
     draw();
   }

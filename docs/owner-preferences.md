@@ -61,6 +61,14 @@ and add the answer here afterwards. All dates are 2026.
   **rules only** (no LLM), backfilled one year, run on GitHub Actions (12-23).
 - **Watchlist with updates:** "it would be nice to have an easy place to access or get updates on it" → a Watchlist tab with a
   count of what's new (12-23). **No alerts for now** (no email or push; 12-23): the count on the tab is the only notice.
+- **Local-first workarounds approved (12-24):** owner asked for practical workarounds for alerts and cross-device use without
+  accounts or a server. Approved: per-company alert rules stored in the browser and checked when the Watchlist page is opened,
+  browser notifications enabled only by a button click (new alerts only, no background check), an `.ics` calendar export of
+  watchlist events for phone reminders, and a manual **Sync & backup** sync code or `.json` backup file to move personal data
+  between devices. Still **no accounts, no server, no email or background push**. Alerts stay in an "Alerts triggered" section
+  until acknowledged and re-trigger only on new data (later day, crossing again, new filing/event, lens move). Sync covers the
+  explicitly listed personal keys (watchlist, notes, screens, recent lookups, seen/alert state, alerts, chart choices, risk
+  settings and saved portfolios), not unrelated keys; the sync code is readable, not encrypted.
 
 ## Prices and charts
 

@@ -88,14 +88,30 @@ measures don't apply.
 
 ### Watchlist (`watchlist.html`)
 
+- **Alerts:** per-company rules kept in the browser: price above or below a figure, a day move of at least X% up or down, a new
+  filing or 8-K, a lens score that moved at least X points (from when the rule was added or last fired), or an upcoming earnings,
+  ex-dividend or dividend payment date within N days, counted from today (`calendar.json`; without it, event rules stay quiet).
+  **Alerts triggered** at the top lists what fired, why and the current figure, until acknowledged. Rules can be edited or
+  removed. A rule fires again only on new data: the price crosses the level again, a new filing or calendar event arrives, the
+  lens score moves again, or a later trading day has a big move. **Enable browser notifications** asks for permission on click
+  and sends a notification for new alerts while the browser allows it. Alerts are checked when the page is opened; there is no
+  server, email or background check.
+- **Calendar reminders:** **Add events to calendar (.ics)** downloads the watchlist's upcoming earnings, ex-dividend and dividend
+  payment dates as a calendar file, with unique IDs, all-day dates and timed earnings in UTC plus a reminder, so a phone
+  calendar can notify even when the site is closed. Estimated dates are marked; dates can change.
 - **What's new since your last visit:** for each company, new filings and accounts, a move of 5% or more in a day or 10% since
   the last visit, a lens score that moved 10 points or more, and new warnings; bad news and falls in red. The first visit shows
   the last two weeks.
 - **Your companies:** price; change over a day, a week, a month and a year; change since you added it; four lens scores; your
   note; a button to take it off; "Compare them side by side".
 - **Recent filings** of your companies over 90 days.
+- **Sync & backup:** **Create sync code** packs your watchlist, notes, saved screens, recent lookups, seen and alert state,
+  alerts, chart choices, risk settings and saved portfolios into a compact compressed URL-safe code to copy to another device;
+  **Download backup (.json)** saves the same as a file; paste a code or import a file and confirm to replace. Only those
+  personal keys are included (unrelated browser keys and any large caches are not). Everything stays in the browser, with no
+  server involved; the code holds data in readable form, not encrypted.
 - **The tab's count:** every page's Watchlist tab shows "N new" until you open the page.
-- All of it stays in the browser (localStorage); another device keeps its own list.
+- All of it stays in the browser (localStorage); moving it to another device uses the sync code or backup file.
 
 ### Rankings (`rankings.html`)
 
@@ -173,8 +189,10 @@ private document describing it.
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no email or push alerts, no full article text (news shows headlines, publishers and links to the
-publishers' pages), no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
+No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the
+browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders
+outside the site. No full article text (news shows headlines, publishers and links to the publishers' pages), no intraday
+prices. Prices are daily closes. It's not commercial and has no licence yet.
 
 Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
 every company has them); calendar dates come from company and analyst indications and can change, estimated earnings dates are
