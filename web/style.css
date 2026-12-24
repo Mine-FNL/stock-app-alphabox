@@ -590,6 +590,12 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .flag a:hover { color: var(--link) }
 .heat td, .heat th { text-align: center; padding: 6px 7px; font-size: 12px; min-width: 44px }
 .heat td:first-child, .heat th:first-child { text-align: left; font-weight: 600 }
+.season-heat { max-height: 450px; overflow-y: auto }
+.season-heat table.heat :is(td, th) { padding: 6px 8px; min-width: 52px }
+.season-heat thead th { position: sticky; top: 0; z-index: 1 }
+.season-heat tbody th { background: var(--card); color: var(--fg) }
+.season-heat td.mtd { outline: 1px dashed var(--muted); outline-offset: -3px }
+.season-heat .mtd-tag { display: block; font-size: 9px; line-height: 1.15; letter-spacing: .06em; font-weight: 620; color: var(--muted) }
 .sl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.2fr) 58px; gap: 10px; align-items: center; font-size: 14px; margin: 10px 0 }
 .sl input { width: 100% }
 .sl b { text-align: right; font-variant-numeric: tabular-nums }

@@ -17,6 +17,7 @@ const TABS = [
   ["gp", "GP", "Price"],
   ["vol", "VOL", "Volatility"],
   ["tech", "TECH", "Technicals"],
+  ["season", "SEAS", "Seasonality"],
   ["rv", "RV", "Peers"],
   ["cf", "CF", "Filings"],
   ["all", "ALL", "Full report"]];
@@ -37,7 +38,7 @@ function search(q) {
   const hits = tickers(q).map(r => ({b: r[0], s: r[1], go: to(keep[0], keep[1], r[0]), exact: f(r[0]) === f(q)}));
   return [...out, ...hits.filter(x => x.exact), ...own_.slice(0, 4), ...hits.filter(x => !x.exact)].slice(0, 9);
 }
-const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", div: "Dividends a share, growth, yield and payout against earnings and cash", gp: "Returns and risk against the S&P 500", vol: "How much the price moves: cone, history, five measures and a model surface", tech: "Price against its averages and range, RSI, MACD, Bollinger bands, stochastic, ATR, ADX and volume", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};
+const SAYS = {des: "The case for and against, with the key data", lens: "Six factor scores, down to each measure and its ranking", ern: "The latest results against the quarter and year before", val: "Multiples, and the growth today's price needs", fa: "The accounts by quarter or year, any row drawn", debt: "Debt, cash, where the money went and warning scores", div: "Dividends a share, growth, yield and payout against earnings and cash", gp: "Returns and risk against the S&P 500", vol: "How much the price moves: cone, history, five measures and a model surface", tech: "Price against its averages and range, RSI, MACD, Bollinger bands, stochastic, ATR, ADX and volume", season: "How the price has changed by month of the year and day of the week", rv: "Every peer, sorted any way, and a plot of any two measures", cf: "What the company has told the SEC", all: "Everything on one page, to read through or print"};
 const codes = () => table(["Type after a ticker", h("span", {class: "l"}, "Screen"), h("span", {class: "l"}, "What it shows")], TABS.map(([id, code, name]) => [h("td", {}, h("kbd", {}, code)), h("td", {class: "l"}, C ? h("a", {href: to(id), onclick: () => $("help").close()}, name) : name), h("td", {class: "w l"}, SAYS[id])]));
 function help() { $("help").replaceChildren(h("h3", {}, "Getting around"), h("p", {class: "small"}, "Type a ticker, or a ticker and a code such as ", h("kbd", {}, "AAPL RV"), ". With a company open, type a code or a measure's name on its own. A new ticker opens on the screen you're on."), h("p", {class: "small"}, h("kbd", {}, "/"), " search   ", h("kbd", {}, "1"), " to ", h("kbd", {}, "9"), " screens in order   ", h("kbd", {}, "0"), " full report   ", h("kbd", {}, "?"), " this list"), codes(), h("button", {class: "icon", style: "padding:0 14px", onclick: () => $("help").close()}, "Close")); $("help").showModal(); }
 const inp = $("q"), list = $("list"); let hits = [], sel = 0;
