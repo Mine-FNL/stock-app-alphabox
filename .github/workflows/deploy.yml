@@ -43,6 +43,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Terminal tests
+        run: if [ -d signalforge ]; then cd signalforge && npm ci --no-audit --no-fund && npm test; fi
+
       - name: AWS key
         uses: aws-actions/configure-aws-credentials@v4
         with:

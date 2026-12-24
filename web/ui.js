@@ -130,13 +130,16 @@ const APP = "AlphaBox";
   // the IPOs page after Rankings, on pages whose own HTML doesn't list it
   let ipo = nav.querySelector('a[href="ipos.html"]');
   if (!ipo) { ipo = h("a", {href: "ipos.html"}, "IPOs"); const r = nav.querySelector('a[href="rankings.html"]'); r ? r.after(ipo) : nav.append(ipo); }
+  // the Terminal page after Rankings, on pages whose own HTML doesn't list it
+  let terminal = nav.querySelector('a[href="signalforge.html"]');
+  if (!terminal) { terminal = h("a", {href: "signalforge.html"}, "Terminal"); const r = nav.querySelector('a[href="rankings.html"]'); r ? r.after(terminal) : nav.append(terminal); }
   // the Heatmap and Gamma links after IPOs, on pages whose own HTML doesn't list them
   let hm = nav.querySelector('a[href="heatmap.html"]');
   if (!hm) { hm = h("a", {href: "heatmap.html"}, "Heatmap"); const r = nav.querySelector('a[href="ipos.html"]') || nav.querySelector('a[href="rankings.html"]'); r ? r.after(hm) : nav.append(hm); }
   let gm = nav.querySelector('a[href="gamma.html"]');
   if (!gm) { gm = h("a", {href: "gamma.html"}, "Gamma"); hm.after(gm); }
   // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
-  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "heatmap.html": "chart", "gamma.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio", "world.html": "globe", "map.html": "layers"};
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "signalforge.html": "chart", "heatmap.html": "chart", "gamma.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio", "world.html": "globe", "map.html": "layers"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
   if (find) {

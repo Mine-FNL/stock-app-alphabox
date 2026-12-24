@@ -1,106 +1,254 @@
-import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Check, Download, FlaskConical, Play, Plus, Save, ShieldCheck, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Check, Download, FlaskConical, Play, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/hooks/useAuth";
-import { useMarket } from "@/providers/MarketProvider";
-import { trpc } from "@/providers/trpc";
-import { defaultBacktestConfig, runBacktest } from "@/lib/backtest";
-import { compactMoney, downloadCsv, downloadJson, money, percent, tapeTime } from "@/lib/format";
-import type { BacktestConfig, BacktestResult, BacktestTrade } from "@/types/market";
+import { useData } from "@/providers/DataProvider";
+import { STRATEGIES, defaultBacktestConfig, runBacktest, type BacktestData } from "@/lib/backtest";
+import { loadBars } from "@/lib/data";
+import { compactMoney, dateLabel, downloadCsv, has, money, signedPercent } from "@/lib/format";
+import type { BacktestConfig, BacktestResult, Candle, Strategy } from "@/types/market";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyState, PageHeader, Panel } from "@/components/terminal/primitives";
+import { EmptyState, PageHeader, Panel, Stat } from "@/components/terminal/primitives";
 import { cn } from "@/lib/utils";
 
-type LabTab = "performance" | "trades" | "robustness";
-interface SensitivityCell { rvol: number; velocity: number; returnPct: number; profitFactor: number; trades: number }
+interface SavedRun { name: string; savedAt: string; config: BacktestConfig; stats: BacktestResult["stats"] }
+
+const STORAGE_KEY = "sf-saved-runs";
 
 export default function StrategyLab() {
-  const { symbols } = useMarket();
-  const { isAuthenticated } = useAuth();
-  const cloudSave = trpc.workspace.saveBacktest.useMutation();
+  const { resolveSymbol } = useData();
   const [config, setConfig] = useState<BacktestConfig>(defaultBacktestConfig);
-  const [result, setResult] = useState<BacktestResult>(() => runBacktest(defaultBacktestConfig));
-  const [tab, setTab] = useState<LabTab>("performance");
+  const [universeText, setUniverseText] = useState(defaultBacktestConfig.universe.join(", "));
+  const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [stale, setStale] = useState(false);
-  const [saved, setSaved] = useState<BacktestResult[]>(() => { try { return JSON.parse(localStorage.getItem("sf-backtests") ?? "[]"); } catch { return []; } });
-  const [sensitivity, setSensitivity] = useState<SensitivityCell[]>([]);
   const [tradeFilter, setTradeFilter] = useState("all");
-  const update = <K extends keyof BacktestConfig>(key: K, value: BacktestConfig[K]) => { setConfig((current) => ({ ...current, [key]: value })); setStale(true); };
-  const execute = () => {
-    if (!config.universe.length) { toast.error("Add at least one symbol to the universe"); return; }
-    if (config.days < 5 || config.days > 120 || config.stopLoss <= 0 || config.target <= 0 || config.startingCapital < 1000) { toast.error("Check the test assumptions", { description: "Use 5–120 days, positive stops/targets, and at least $1,000 capital." }); return; }
+  const [saved, setSaved] = useState<SavedRun[]>(() => {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as SavedRun[]; } catch { return []; }
+  });
+  const started = useRef(false);
+
+  const update = <K extends keyof BacktestConfig>(key: K, value: BacktestConfig[K]) => {
+    setConfig((current) => ({ ...current, [key]: value }));
+    setStale(true);
+  };
+
+  const execute = async (nextConfig: BacktestConfig) => {
+    const rawSymbols = nextConfig.universe.map((item) => item.trim().toUpperCase()).filter(Boolean);
+    if (!rawSymbols.length) { toast.error("Add at least one ticker to the universe."); return; }
+    const symbols: string[] = [];
+    for (const raw of rawSymbols) {
+      const resolved = resolveSymbol(raw);
+      if (!resolved) { toast.error(`${raw} is not on the site.`); return; }
+      if (!symbols.includes(resolved)) symbols.push(resolved);
+    }
+    if (nextConfig.days < 20 || nextConfig.days > 2000 || nextConfig.stopLoss <= 0 || nextConfig.target <= 0 || nextConfig.startingCapital < 1000 || nextConfig.riskPerTrade <= 0) {
+      toast.error("Check the test assumptions", { description: "Use 20 to 2,000 trading days, positive stops and targets, and at least $1,000 starting capital." });
+      return;
+    }
     setRunning(true);
-    window.setTimeout(() => {
-      const next = runBacktest(config); setResult(next); setRunning(false); setStale(false); setSensitivity([]); setTab("performance");
-      toast.success("Backtest complete", { description: `${next.stats.totalTrades} trades · ${next.stats.netPnl >= 0 ? "+" : ""}${compactMoney(next.stats.netPnl)} net P&L` });
-    }, 120);
+    const normalized: BacktestConfig = { ...nextConfig, universe: symbols };
+    try {
+      const needed = [...new Set([...symbols, "SPY"])];
+      const loaded = await Promise.all(needed.map((symbol) => loadBars(symbol).then((bars) => [symbol, bars] as const).catch(() => [symbol, [] as Candle[]] as const)));
+      const map: Record<string, Candle[]> = Object.fromEntries(loaded);
+      const missing = symbols.filter((symbol) => !(map[symbol] || []).length);
+      if (missing.length === symbols.length) { toast.error("No price history loaded for those tickers."); return; }
+      if (missing.length) toast.warning(`No price history for ${missing.join(", ")}; left out of this run.`);
+      const data: BacktestData = { bars: map, benchmark: map.SPY };
+      const next = runBacktest(normalized, data);
+      setResult(next);
+      setConfig(normalized);
+      setStale(false);
+      setTradeFilter("all");
+      toast.success("Backtest complete", { description: `${next.stats.totalTrades} closed trade${next.stats.totalTrades === 1 ? "" : "s"} · ${next.stats.netPnl >= 0 ? "+" : "−"}${compactMoney(Math.abs(next.stats.netPnl))} net P&L` });
+    } catch (reason) {
+      toast.error("The backtest did not run", { description: reason instanceof Error ? reason.message : undefined });
+    } finally {
+      setRunning(false);
+    }
   };
-  const save = () => {
-    const nextSaved = [result, ...saved.filter((item) => item.generatedAt !== result.generatedAt)].slice(0, 12);
-    setSaved(nextSaved); localStorage.setItem("sf-backtests", JSON.stringify(nextSaved));
-    if (isAuthenticated) cloudSave.mutate({ name: result.config.name, config: { ...result.config }, result: result as unknown as Record<string, unknown> });
-    toast.success("Backtest saved", { description: isAuthenticated ? "Saved locally and to your cloud workspace." : "Saved in this browser. Sign in to sync." });
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void execute(defaultBacktestConfig);
+    // Run the default once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const run = () => {
+    const universe = universeText.split(/[\s,]+/).map((item) => item.trim().toUpperCase()).filter(Boolean);
+    void execute({ ...config, universe });
   };
-  const exportTrades = () => {
-    const rows = result.trades.map((trade) => ({ symbol: trade.symbol, day: trade.day, side: trade.side, entryTime: tapeTime(trade.entryTime * 1000), exitTime: tapeTime(trade.exitTime * 1000), entry: trade.entry.toFixed(4), exit: trade.exit.toFixed(4), quantity: trade.quantity, pnl: trade.pnl.toFixed(2), returnPct: trade.returnPct.toFixed(3), barsHeld: trade.barsHeld, exitReason: trade.exitReason, score: trade.score }));
-    if (downloadCsv("signalforge-backtest-trades.csv", rows)) toast.success(`${rows.length} audited trades exported`);
+
+  const saveRun = () => {
+    if (!result) return;
+    const entry: SavedRun = { name: result.config.name, savedAt: new Date().toISOString(), config: result.config, stats: result.stats };
+    const next = [entry, ...saved.filter((item) => item.name !== entry.name)].slice(0, 8);
+    setSaved(next);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { toast.error("Browser storage is full."); return; }
+    toast.success("Run saved in this browser");
   };
-  const runSensitivity = () => {
-    const cells: SensitivityCell[] = [];
-    [config.minRelativeVolume * 0.8, config.minRelativeVolume, config.minRelativeVolume * 1.2].forEach((rvol) => {
-      [Math.max(0.1, config.minVelocity * 0.75), config.minVelocity, config.minVelocity * 1.25].forEach((velocity) => {
-        const test = runBacktest({ ...config, minRelativeVolume: rvol, minVelocity: velocity });
-        cells.push({ rvol, velocity, returnPct: test.stats.returnPct, profitFactor: test.stats.profitFactor, trades: test.stats.totalTrades });
-      });
-    });
-    setSensitivity(cells); toast.success("Sensitivity matrix complete", { description: "Nine parameter combinations executed against the same synthetic history." });
+
+  const loadRun = (entry: SavedRun) => {
+    setConfig(entry.config);
+    setUniverseText(entry.config.universe.join(", "));
+    void execute(entry.config);
   };
-  const trades = result.trades.filter((trade) => tradeFilter === "all" || tradeFilter === "wins" && trade.pnl > 0 || tradeFilter === "losses" && trade.pnl < 0 || trade.exitReason.toLowerCase() === tradeFilter);
+
+  const trades = useMemo(() => {
+    if (!result) return [];
+    return result.trades.filter((trade) => tradeFilter === "all" || (tradeFilter === "wins" && trade.pnl > 0) || (tradeFilter === "losses" && trade.pnl < 0) || trade.exitReason.toLowerCase() === tradeFilter);
+  }, [result, tradeFilter]);
+
   const symbolBreakdown = useMemo(() => {
+    if (!result) return [];
     const map = new Map<string, { symbol: string; pnl: number; trades: number; wins: number }>();
-    result.trades.forEach((trade) => { const item = map.get(trade.symbol) ?? { symbol: trade.symbol, pnl: 0, trades: 0, wins: 0 }; item.pnl += trade.pnl; item.trades += 1; if (trade.pnl > 0) item.wins += 1; map.set(trade.symbol, item); });
+    for (const trade of result.trades) {
+      const item = map.get(trade.symbol) ?? { symbol: trade.symbol, pnl: 0, trades: 0, wins: 0 };
+      item.pnl += trade.pnl;
+      item.trades += 1;
+      if (trade.pnl > 0) item.wins += 1;
+      map.set(trade.symbol, item);
+    }
     return Array.from(map.values()).sort((a, b) => b.pnl - a.pnl);
   }, [result]);
+
+  const exportTrades = () => {
+    if (!result) return;
+    const rows = trades.map((trade) => ({ symbol: trade.symbol, side: trade.side, entry_date: trade.entryDate, exit_date: trade.exitDate, entry: trade.entry.toFixed(4), exit: trade.exit.toFixed(4), quantity: trade.quantity, pnl: trade.pnl.toFixed(2), return_pct: trade.returnPct.toFixed(3), bars_held: trade.barsHeld, exit_reason: trade.exitReason }));
+    if (downloadCsv("alphabox-backtest-trades.csv", rows)) toast.success(`${rows.length} trades exported`);
+  };
+
   return (
     <>
-      <PageHeader title="Strategy lab" description="Replay deterministic history, audit every simulated fill, and stress-test whether an edge survives parameter changes." meta={stale ? <span className="font-mono text-[10px] uppercase text-market-amber">Config changed · run to apply</span> : <span className="flex items-center gap-1 font-mono text-[10px] uppercase text-market-up"><Check className="size-3" />Results current</span>} actions={<><Button size="sm" variant="outline" onClick={save}><Save />Save run</Button><Button size="sm" onClick={execute} disabled={running}>{running ? <span className="size-3.5 animate-spin rounded-full border border-background/30 border-t-background" /> : <Play />}{running ? "Executing" : "Run backtest"}</Button></>} />
-      <div className="mb-4 border border-market-blue/25 bg-market-blue/[0.04] px-3 py-2 text-xs leading-5 text-muted-foreground"><FlaskConical className="mr-2 inline size-4 text-market-blue" />Research sandbox: synthetic OHLCV, conservative stop-first execution, long/short signals, slippage and commissions. Results are not expected live performance.</div>
+      <PageHeader
+        title="Strategy lab"
+        description="Test a simple rule on stored daily prices, with explicit entries, exits, costs and position sizing, then inspect every trade."
+        meta={stale ? <span className="font-mono text-[10px] uppercase text-market-amber">Settings changed · run to apply</span> : result ? <span className="flex items-center gap-1 font-mono text-[10px] uppercase text-market-up"><Check className="size-3" />Results current</span> : undefined}
+        actions={<><Button size="sm" variant="outline" onClick={saveRun} disabled={!result}><Save />Save run</Button><Button size="sm" onClick={run} disabled={running}>{running ? <span className="size-3.5 animate-spin rounded-full border border-background/30 border-t-background" /> : <Play />}{running ? "Running" : "Run backtest"}</Button></>}
+      />
+
+      <div className="mb-4 border border-market-blue/25 bg-market-blue/[0.04] px-3 py-2 text-xs leading-5 text-muted-foreground">
+        <FlaskConical className="mr-2 inline size-4 text-market-blue" />
+        Uses stored daily bars. A signal is checked at a day's close and the trade opens at the next day's open. Stops and targets fill at their price, so gaps and slippage can be worse in practice. Commissions and slippage are included. Past prices do not predict future returns.
+      </div>
+
       <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
         <section className="terminal-panel h-fit overflow-hidden">
-          <header className="terminal-header"><div><h2 className="terminal-title">Test specification</h2><p className="mt-0.5 text-[10px] text-muted-foreground">Every field changes execution</p></div><Select value={config.strategy} onValueChange={(value) => update("strategy", value as BacktestConfig["strategy"])}><SelectTrigger className="h-8 w-36 rounded-sm bg-surface-inset text-[10px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Stock momentum">Stock momentum</SelectItem><SelectItem value="Sweep continuation">Sweep continuation</SelectItem><SelectItem value="Dark pool reaction">Dark pool reaction</SelectItem></SelectContent></Select></header>
+          <header className="terminal-header">
+            <div><h2 className="terminal-title">Test settings</h2><p className="mt-0.5 text-[10px] text-muted-foreground">Every field changes the result</p></div>
+            <Select value={config.strategy} onValueChange={(value) => update("strategy", value as Strategy)}><SelectTrigger className="h-8 w-40 rounded-sm bg-surface-inset text-[10px]"><SelectValue /></SelectTrigger><SelectContent>{STRATEGIES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+          </header>
           <div className="space-y-4 p-3">
             <div><label className="terminal-label" htmlFor="bt-name">Run name</label><Input id="bt-name" className="terminal-input" value={config.name} onChange={(event) => update("name", event.target.value)} maxLength={120} /></div>
-            <div><div className="terminal-label">Quick presets</div><div className="grid grid-cols-3 gap-1">{[{ name: "Loose", rvol: 1.6, velocity: 0.45 }, { name: "Balanced", rvol: 2.2, velocity: 0.65 }, { name: "Strict", rvol: 3.2, velocity: 1.0 }].map((preset) => <button key={preset.name} onClick={() => { update("minRelativeVolume", preset.rvol); update("minVelocity", preset.velocity); }} className="min-h-8 border text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground">{preset.name}</button>)}</div></div>
-            <div><div className="mb-2 flex items-center justify-between"><label className="terminal-label mb-0">Universe</label><span className="font-mono text-[10px] text-muted-foreground">{config.universe.length} SYMBOLS</span></div><div className="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto">{config.universe.map((symbol) => <button key={symbol} onClick={() => update("universe", config.universe.filter((item) => item !== symbol))} className="inline-flex min-h-7 items-center gap-1 rounded-[2px] border bg-surface-inset px-2 font-mono text-[10px] hover:border-destructive hover:text-destructive" aria-label={`Remove ${symbol}`}>{symbol}<X className="size-3" /></button>)}</div><Select onValueChange={(symbol) => { if (!config.universe.includes(symbol)) update("universe", [...config.universe, symbol]); }}><SelectTrigger className="terminal-input"><span className="flex items-center gap-2 text-muted-foreground"><Plus className="size-3" />Add symbol</span></SelectTrigger><SelectContent>{symbols.filter((item) => !config.universe.includes(item.symbol)).map((item) => <SelectItem key={item.symbol} value={item.symbol}>{item.symbol} · {item.name}</SelectItem>)}</SelectContent></Select></div>
-            <div className="grid grid-cols-2 gap-3"><NumberField label="History · days" value={config.days} min={5} max={120} step={5} onChange={(value) => update("days", value)} /><NumberField label="Max hold · bars" value={config.maxHold} min={1} max={100} onChange={(value) => update("maxHold", value)} /><NumberField label="Min relative vol" value={config.minRelativeVolume} min={0.1} step={0.1} onChange={(value) => update("minRelativeVolume", value)} /><NumberField label="Min velocity · %" value={config.minVelocity} min={0.1} step={0.05} onChange={(value) => update("minVelocity", value)} /><NumberField label="Stop loss · %" value={config.stopLoss} min={0.1} step={0.1} onChange={(value) => update("stopLoss", value)} /><NumberField label="Profit target · %" value={config.target} min={0.1} step={0.1} onChange={(value) => update("target", value)} /></div>
-            {config.strategy === "Sweep continuation" && <NumberField label="Min print premium · $" value={config.minPremium} min={0} step={50000} onChange={(value) => update("minPremium", value)} />}
-            <div className="border-t pt-4"><div className="terminal-label">Execution & risk</div><div className="grid grid-cols-2 gap-3"><NumberField label="Starting capital · $" value={config.startingCapital} min={1000} step={10000} onChange={(value) => update("startingCapital", value)} /><NumberField label="Risk / trade · %" value={config.riskPerTrade} min={0.05} max={10} step={0.05} onChange={(value) => update("riskPerTrade", value)} /><NumberField label="Slippage / side · %" value={config.slippage} min={0} max={2} step={0.01} onChange={(value) => update("slippage", value)} /><NumberField label="Commission / side · $" value={config.commission} min={0} step={0.5} onChange={(value) => update("commission", value)} /></div></div>
-            <Button className="w-full" onClick={execute} disabled={running}><Play />{running ? "Processing synthetic history" : `Run ${config.days}-day test`}</Button>
+            <div><label className="terminal-label" htmlFor="bt-universe">Tickers, comma separated</label><Input id="bt-universe" className="terminal-input" value={universeText} onChange={(event) => { setUniverseText(event.target.value); setStale(true); }} placeholder="NVDA, MSFT, AAPL" /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField label="Trading days tested" value={config.days} min={20} max={2000} onChange={(value) => update("days", value)} />
+              <NumberField label="Breakout lookback" value={config.lookback} min={2} max={120} onChange={(value) => update("lookback", value)} />
+              <NumberField label="Min. volume vs average" value={config.minRelativeVolume} min={0} step={0.1} onChange={(value) => update("minRelativeVolume", value)} />
+              <NumberField label="Min. move (%)" value={config.minMove} min={0} step={0.1} onChange={(value) => update("minMove", value)} />
+              <NumberField label="Stop loss (%)" value={config.stopLoss} min={0.1} step={0.1} onChange={(value) => update("stopLoss", value)} />
+              <NumberField label="Target (%)" value={config.target} min={0.1} step={0.1} onChange={(value) => update("target", value)} />
+              <NumberField label="Max hold (days)" value={config.maxHold} min={1} max={250} onChange={(value) => update("maxHold", value)} />
+              <NumberField label="Starting capital ($)" value={config.startingCapital} min={1000} step={1000} onChange={(value) => update("startingCapital", value)} />
+              <NumberField label="Risk per trade (%)" value={config.riskPerTrade} min={0.05} step={0.05} onChange={(value) => update("riskPerTrade", value)} />
+              <NumberField label="Slippage (%)" value={config.slippagePct} min={0} step={0.01} onChange={(value) => update("slippagePct", value)} />
+              <NumberField label="Commission per order ($)" value={config.commission} min={0} step={0.5} onChange={(value) => update("commission", value)} />
+            </div>
+            <p className="border-t pt-3 text-[11px] leading-5 text-muted-foreground">
+              Momentum breakout buys a close above the prior high (or shorts a close below the prior low) when volume is high. Pullback in an uptrend buys a short drop above the 200-day average. Relative strength buys a 20-day high when the stock has beaten the S&P 500 over 60 days.
+            </p>
           </div>
         </section>
 
         <div className="min-w-0 space-y-4">
-          <section className="grid grid-cols-2 border bg-surface md:grid-cols-3 2xl:grid-cols-6"><ResultStat label="Net P&L" value={compactMoney(result.stats.netPnl)} tone={result.stats.netPnl >= 0 ? "up" : "down"} /><ResultStat label="Return" value={percent(result.stats.returnPct)} tone={result.stats.returnPct >= 0 ? "up" : "down"} /><ResultStat label="Win rate" value={`${result.stats.winRate.toFixed(1)}%`} /><ResultStat label="Profit factor" value={result.stats.profitFactor.toFixed(2)} /><ResultStat label="Max drawdown" value={`${result.stats.maxDrawdown.toFixed(2)}%`} tone="down" /><ResultStat label="Trade Sharpe" value={result.stats.sharpe.toFixed(2)} /></section>
-          <div className="flex flex-wrap items-center gap-2 border-b pb-3"><div className="segmented">{(["performance", "trades", "robustness"] as const).map((item) => <button key={item} data-active={tab === item} onClick={() => setTab(item)}>{item === "performance" ? "Performance" : item === "trades" ? `Trade audit · ${result.trades.length}` : "Robustness"}</button>)}</div><div className="ml-auto flex gap-2"><Button size="sm" variant="outline" onClick={exportTrades} disabled={!result.trades.length}><Download />Trades CSV</Button><Button size="sm" variant="outline" onClick={() => { downloadJson("signalforge-backtest-report.json", result); toast.success("Full report exported"); }}><Download />Report JSON</Button></div></div>
-          {tab === "performance" && <>
-            <Panel title="Equity curve" subtitle={`${result.stats.totalTrades} closed trades · ${result.stats.exposure.toFixed(1)}% bar exposure`} contentClassName="h-[300px] p-3"><ResponsiveContainer width="100%" height="100%"><LineChart data={result.equity} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}><CartesianGrid stroke="oklch(var(--border) / .35)" vertical={false} strokeDasharray="2 4" /><XAxis dataKey="trade" tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 9 }} tickLine={false} axisLine={false} /><YAxis domain={["dataMin - 500", "dataMax + 500"]} tickFormatter={(value) => `$${(Number(value) / 1000).toFixed(0)}K`} tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 9 }} tickLine={false} axisLine={false} width={52} /><Tooltip contentStyle={{ background: "oklch(var(--popover))", border: "1px solid oklch(var(--border))", fontSize: 11 }} formatter={(value) => [money(Number(value)), "Equity"]} labelFormatter={(value) => `Closed trade ${value}`} /><Line type="monotone" dataKey="equity" stroke="oklch(var(--market-up))" strokeWidth={1.8} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></Panel>
-            <div className="grid gap-4 lg:grid-cols-2"><Panel title="Drawdown" subtitle="Peak-to-trough closed equity" contentClassName="h-[220px] p-3"><ResponsiveContainer width="100%" height="100%"><AreaChart data={result.equity}><CartesianGrid stroke="oklch(var(--border) / .35)" vertical={false} /><XAxis dataKey="trade" tick={{ fontSize: 9, fill: "oklch(var(--muted-foreground))" }} /><YAxis tickFormatter={(value) => `${value}%`} tick={{ fontSize: 9, fill: "oklch(var(--muted-foreground))" }} width={40} /><Tooltip contentStyle={{ background: "oklch(var(--popover))", border: "1px solid oklch(var(--border))", fontSize: 11 }} formatter={(value) => [`${Number(value).toFixed(2)}%`, "Drawdown"]} /><Area dataKey="drawdown" stroke="oklch(var(--market-down))" fill="oklch(var(--market-down) / .12)" isAnimationActive={false} /></AreaChart></ResponsiveContainer></Panel><Panel title="Execution summary" subtitle="Model assumptions and capacity" contentClassName="p-3"><div className="grid grid-cols-2 gap-4"><ResultStat label="Expectancy / trade" value={money(result.stats.expectancy)} /><ResultStat label="Avg bars held" value={result.stats.averageHold.toFixed(1)} /><ResultStat label="Total trades" value={String(result.stats.totalTrades)} /><ResultStat label="Stop-first ambiguity" value="Conservative" /></div><p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">If stop and target trade inside one bar, the stop is assumed to execute first. Quantity is constrained by both risk budget and available equity.</p></Panel></div>
-          </>}
-          {tab === "trades" && <Panel title="Trade ledger" subtitle="Every simulated entry and exit" contentClassName="p-0" action={<Select value={tradeFilter} onValueChange={setTradeFilter}><SelectTrigger className="h-8 w-32 rounded-sm bg-surface-inset text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All exits</SelectItem><SelectItem value="wins">Winners</SelectItem><SelectItem value="losses">Losers</SelectItem><SelectItem value="target">Targets</SelectItem><SelectItem value="stop">Stops</SelectItem><SelectItem value="time">Time exits</SelectItem></SelectContent></Select>}><div className="max-h-[620px] overflow-auto"><table className="w-full min-w-[62rem]"><thead className="sticky top-0 bg-surface-inset"><tr><th className="data-head">Day</th><th className="data-head">Symbol</th><th className="data-head">Side</th><th className="data-head">Entry</th><th className="data-head">Exit</th><th className="data-head text-right">Qty</th><th className="data-head text-right">Entry</th><th className="data-head text-right">Exit</th><th className="data-head text-right">Bars</th><th className="data-head">Reason</th><th className="data-head text-right">P&L</th></tr></thead><tbody className="divide-y divide-border/60">{trades.map((trade) => <TradeRow key={trade.id} trade={trade} />)}</tbody></table></div>{!trades.length && <EmptyState title="No trades in this view" description="Run a broader screen or select a different exit filter." />}</Panel>}
-          {tab === "robustness" && <div className="space-y-4"><Panel title="Parameter sensitivity" subtitle="Nine independent runs · same universe and execution assumptions" contentClassName="p-3" action={<Button size="sm" onClick={runSensitivity}><Play />Run matrix</Button>}>{sensitivity.length ? <div className="overflow-x-auto"><table className="w-full min-w-[36rem] border-separate border-spacing-1"><thead><tr><th className="data-head">RVOL \ velocity</th>{Array.from(new Set(sensitivity.map((cell) => cell.velocity))).map((velocity) => <th key={velocity} className="data-head text-center">{velocity.toFixed(2)}%</th>)}</tr></thead><tbody>{Array.from(new Set(sensitivity.map((cell) => cell.rvol))).map((rvol) => <tr key={rvol}><td className="data-cell bg-surface-inset text-center">{rvol.toFixed(2)}×</td>{sensitivity.filter((cell) => cell.rvol === rvol).map((cell) => <td key={cell.velocity} className="p-0"><button className="flex h-20 w-full flex-col items-center justify-center border font-mono text-xs" style={{ background: `oklch(var(--market-${cell.returnPct >= 0 ? "up" : "down"}) / ${Math.min(.45, .06 + Math.abs(cell.returnPct) / 25)})` }} title={`Profit factor ${cell.profitFactor.toFixed(2)}, ${cell.trades} trades`} onClick={() => { update("minRelativeVolume", cell.rvol); update("minVelocity", cell.velocity); toast.info("Parameters loaded · run backtest to apply"); }}><span className={cell.returnPct >= 0 ? "text-market-up" : "text-market-down"}>{percent(cell.returnPct)}</span><span className="mt-1 text-[9px] text-muted-foreground">PF {cell.profitFactor.toFixed(2)} · {cell.trades} trades</span></button></td>)}</tr>)}</tbody></table></div> : <div className="py-10 text-center"><ShieldCheck className="mx-auto mb-3 size-6 text-market-blue" /><p className="text-sm">Test ±20% RVOL and ±25% velocity around the current specification.</p><p className="mt-1 text-xs text-muted-foreground">Select a result cell to load its parameters.</p></div>}</Panel><Panel title="Symbol contribution" subtitle="Concentration can reveal a fragile edge" contentClassName="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[32rem]"><thead><tr><th className="data-head">Symbol</th><th className="data-head text-right">Trades</th><th className="data-head text-right">Win rate</th><th className="data-head text-right">Net P&L</th><th className="data-head text-right">P&L share</th></tr></thead><tbody>{symbolBreakdown.map((item) => <tr key={item.symbol} className="tape-row"><td className="data-cell">{item.symbol}</td><td className="data-cell text-right">{item.trades}</td><td className="data-cell text-right">{(item.wins / item.trades * 100).toFixed(1)}%</td><td className={cn("data-cell text-right", item.pnl >= 0 ? "text-market-up" : "text-market-down")}>{compactMoney(item.pnl)}</td><td className="data-cell text-right">{Math.abs(result.stats.netPnl) > 0 ? Math.abs(item.pnl / result.stats.netPnl * 100).toFixed(0) : "0"}%</td></tr>)}</tbody></table></div></Panel></div>}
-          <Panel title="Saved research" subtitle={`${saved.length} browser-local runs${isAuthenticated ? " · cloud save enabled" : ""}`} contentClassName="p-0">{saved.length ? <div className="divide-y divide-border/60">{saved.map((item) => <div key={item.generatedAt} className="flex items-center gap-3 px-3 py-2"><button className="min-w-0 flex-1 text-left" onClick={() => { setResult(item); setConfig(item.config); setStale(false); setSensitivity([]); toast.success("Saved run loaded"); }}><div className="truncate font-condensed text-xs font-medium">{item.config.name}</div><div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{item.config.strategy} · {item.stats.totalTrades} trades · {new Date(item.generatedAt).toLocaleDateString()}</div></button><span className={cn("font-mono text-xs", item.stats.netPnl >= 0 ? "text-market-up" : "text-market-down")}>{compactMoney(item.stats.netPnl)}</span><button className="flex size-8 items-center justify-center text-muted-foreground hover:text-destructive" onClick={() => { const next = saved.filter((savedItem) => savedItem.generatedAt !== item.generatedAt); setSaved(next); localStorage.setItem("sf-backtests", JSON.stringify(next)); }} aria-label={`Delete ${item.config.name}`}><Trash2 className="size-3.5" /></button></div>)}</div> : <p className="p-4 text-xs text-muted-foreground">Save a completed run to compare specifications later.</p>}</Panel>
+          {running && !result ? <Panel title="Running backtest" contentClassName="p-0"><div className="flex min-h-64 items-center justify-center text-xs text-muted-foreground">Loading price history and running the test…</div></Panel> : null}
+          {!result && !running ? <Panel title="No result yet" contentClassName="p-0"><EmptyState title="Run a backtest" description="Set the strategy and assumptions, then choose Run backtest." /></Panel> : null}
+          {result && (
+            <>
+              <section className="grid grid-cols-2 overflow-hidden border bg-surface md:grid-cols-4 xl:grid-cols-8">
+                <Stat label="Net P&L" value={`${result.stats.netPnl >= 0 ? "+" : "−"}${compactMoney(Math.abs(result.stats.netPnl))}`} tone={result.stats.netPnl >= 0 ? "up" : "down"} />
+                <Stat label="Return" value={signedPercent(result.stats.returnPct / 100)} tone={result.stats.returnPct >= 0 ? "up" : "down"} />
+                <Stat label="Win rate" value={has(result.stats.winRate) ? `${result.stats.winRate.toFixed(1)}%` : "–"} />
+                <Stat label="Profit factor" value={has(result.stats.profitFactor) ? result.stats.profitFactor.toFixed(2) : "–"} />
+                <Stat label="Max drawdown" value={`${result.stats.maxDrawdown.toFixed(1)}%`} />
+                <Stat label="Trades" value={String(result.stats.totalTrades)} />
+                <Stat label="Avg. hold (days)" value={has(result.stats.averageHold) ? result.stats.averageHold.toFixed(1) : "–"} />
+                <Stat label="Exposure" value={`${result.stats.exposure.toFixed(0)}%`} />
+              </section>
+
+              <Panel title="Equity curve" subtitle="Account value after each closed trade, starting at the chosen capital" contentClassName="h-[280px] p-3">
+                {result.equity.length > 1 ? <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={result.equity} margin={{ top: 6, right: 14, left: 0, bottom: 0 }}>
+                    <CartesianGrid stroke="oklch(var(--border) / .38)" vertical={false} strokeDasharray="2 4" />
+                    <XAxis dataKey="trade" tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 10, fontFamily: "IBM Plex Mono" }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 10, fontFamily: "IBM Plex Mono" }} tickLine={false} axisLine={false} tickFormatter={(value: number) => compactMoney(value)} width={70} />
+                    <Tooltip contentStyle={{ background: "oklch(var(--popover))", border: "1px solid oklch(var(--border))", borderRadius: 2, fontFamily: "IBM Plex Mono", fontSize: 11 }} formatter={(value: number, name: string) => [name === "equity" ? money(value) : `${Number(value).toFixed(2)}%`, name === "equity" ? "Account value" : "Drawdown"]} labelFormatter={(label) => `After trade ${label}`} />
+                    <Area type="monotone" dataKey="equity" stroke="oklch(var(--market-up))" strokeWidth={1.8} fill="oklch(var(--market-up) / .09)" isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer> : <EmptyState title="No closed trades" description="This rule did not trigger any trades in the tested window." />}
+                <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Hover a point to see the account value after that trade and its fall from the previous peak.</p>
+              </Panel>
+
+              <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
+                <Panel title="Trades" subtitle={`${result.trades.length} closed trade${result.trades.length === 1 ? "" : "s"} · ${result.config.strategy}`} contentClassName="p-0" action={<div className="flex items-center gap-2"><div className="segmented">{(["all", "wins", "losses", "stop", "target", "time"] as const).map((item) => <button key={item} data-active={tradeFilter === item} onClick={() => setTradeFilter(item)}>{item === "all" ? "All" : item === "wins" ? "Wins" : item === "losses" ? "Losses" : item[0].toUpperCase() + item.slice(1)}</button>)}</div><Button variant="ghost" size="sm" onClick={exportTrades}><Download />CSV</Button></div>}>
+                  <div className="max-h-[420px] overflow-auto">
+                    <table className="w-full min-w-[58rem] border-collapse">
+                      <thead className="sticky top-0 bg-surface-inset"><tr><th className="data-head">Symbol</th><th className="data-head">Side</th><th className="data-head">Entry</th><th className="data-head">Exit</th><th className="data-head text-right">Entry price</th><th className="data-head text-right">Exit price</th><th className="data-head text-right">Shares</th><th className="data-head text-right">P&L</th><th className="data-head text-right">Return</th><th className="data-head text-right">Days</th><th className="data-head">Exit reason</th></tr></thead>
+                      <tbody className="divide-y divide-border/60">
+                        {trades.map((trade) => <tr key={trade.id} className="tape-row">
+                          <td className="data-cell font-semibold">{trade.symbol}</td>
+                          <td className={cn("data-cell", trade.side === "LONG" ? "text-market-up" : "text-market-down")}>{trade.side === "LONG" ? "Long" : "Short"}</td>
+                          <td className="data-cell">{dateLabel(trade.entryDate)}</td>
+                          <td className="data-cell">{dateLabel(trade.exitDate)}</td>
+                          <td className="data-cell text-right">{money(trade.entry)}</td>
+                          <td className="data-cell text-right">{money(trade.exit)}</td>
+                          <td className="data-cell text-right">{trade.quantity.toLocaleString("en-US")}</td>
+                          <td className={cn("data-cell text-right", trade.pnl >= 0 ? "text-market-up" : "text-market-down")}>{trade.pnl >= 0 ? "+" : "−"}{money(Math.abs(trade.pnl))}</td>
+                          <td className={cn("data-cell text-right", trade.returnPct >= 0 ? "text-market-up" : "text-market-down")}>{trade.returnPct >= 0 ? "+" : "−"}{Math.abs(trade.returnPct).toFixed(2)}%</td>
+                          <td className="data-cell text-right">{trade.barsHeld}</td>
+                          <td className="data-cell font-sans text-[11px]">{trade.exitReason}</td>
+                        </tr>)}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!trades.length && <EmptyState title="No trades match" description="Change the trade filter or run the test with different assumptions." />}
+                </Panel>
+
+                <div className="space-y-4">
+                  <Panel title="By company" subtitle="Net P&L and win rate per ticker" contentClassName="p-0">
+                    {symbolBreakdown.length ? <table className="w-full"><thead><tr><th className="data-head">Company</th><th className="data-head text-right">Trades</th><th className="data-head text-right">Wins</th><th className="data-head text-right">Net P&L</th></tr></thead><tbody className="divide-y divide-border/60">
+                      {symbolBreakdown.map((item) => <tr key={item.symbol} className="tape-row"><td className="data-cell font-semibold">{item.symbol}</td><td className="data-cell text-right">{item.trades}</td><td className="data-cell text-right">{item.wins}</td><td className={cn("data-cell text-right", item.pnl >= 0 ? "text-market-up" : "text-market-down")}>{item.pnl >= 0 ? "+" : "−"}{money(Math.abs(item.pnl))}</td></tr>)}
+                    </tbody></table> : <p className="p-4 text-sm text-muted-foreground">No trades.</p>}
+                  </Panel>
+                  <Panel title="Saved runs" subtitle="Stored in this browser" contentClassName="p-0">
+                    {saved.length ? <div className="divide-y divide-border/60">{saved.map((entry) => <div key={`${entry.name}-${entry.savedAt}`} className="flex items-center gap-2 px-3 py-2.5">
+                      <button className="min-w-0 flex-1 text-left" onClick={() => loadRun(entry)} title="Load these settings and run again">
+                        <div className="truncate text-xs font-medium">{entry.name}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{entry.config.universe.slice(0, 4).join(", ")} · {signedPercent(entry.stats.returnPct / 100)} · {entry.stats.totalTrades} trades</div>
+                      </button>
+                      <button className="flex size-7 items-center justify-center text-muted-foreground hover:text-destructive" aria-label={`Delete ${entry.name}`} onClick={() => { const next = saved.filter((item) => item !== entry); setSaved(next); try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* storage may be unavailable */ } }}><Trash2 className="size-3.5" /></button>
+                    </div>)}</div> : <p className="p-4 text-xs leading-5 text-muted-foreground">No saved runs yet. Choose Save run to keep the settings and result summary here.</p>}
+                  </Panel>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-function NumberField({ label, value, onChange, ...props }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number }) {
-  return <div><label className="terminal-label">{label}</label><Input type="number" className="terminal-input" value={value} onChange={(event) => onChange(Number(event.target.value))} {...props} /></div>;
+function NumberField({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min?: number; max?: number; step?: number; onChange: (value: number) => void }) {
+  return (
+    <div>
+      <label className="terminal-label">{label}</label>
+      <Input type="number" className="terminal-input" value={value} min={min} max={max} step={step} onChange={(event) => { const next = Number(event.target.value); if (Number.isFinite(next)) onChange(next); }} />
+    </div>
+  );
 }
-function ResultStat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) { return <div className="border-b border-r p-3 md:nth-[3n]:border-r-0"><div className="font-condensed text-[9px] uppercase tracking-wider text-muted-foreground">{label}</div><div className={cn("mt-1 font-mono text-base", tone === "up" && "text-market-up", tone === "down" && "text-market-down")}>{value}</div></div>; }
-function TradeRow({ trade }: { trade: BacktestTrade }) { return <tr className="tape-row"><td className="data-cell">{trade.day}</td><td className="data-cell font-semibold">{trade.symbol}</td><td className={cn("data-cell", trade.side === "LONG" ? "text-market-up" : "text-market-down")}>{trade.side}</td><td className="data-cell text-muted-foreground">{tapeTime(trade.entryTime * 1000, false)}</td><td className="data-cell text-muted-foreground">{tapeTime(trade.exitTime * 1000, false)}</td><td className="data-cell text-right">{trade.quantity}</td><td className="data-cell text-right">{money(trade.entry)}</td><td className="data-cell text-right">{money(trade.exit)}</td><td className="data-cell text-right">{trade.barsHeld}</td><td className="data-cell font-sans text-[11px]">{trade.exitReason}</td><td className={cn("data-cell text-right", trade.pnl >= 0 ? "text-market-up" : "text-market-down")}>{money(trade.pnl)}</td></tr>; }

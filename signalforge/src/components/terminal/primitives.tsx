@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus, SearchX, Star } from "lucide-react";
 import { useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
-import { percent } from "@/lib/format";
-import { useMarket } from "@/providers/MarketProvider";
+import { signedPercent } from "@/lib/format";
+import { useData } from "@/providers/DataProvider";
 import type { Direction } from "@/types/market";
 import { Button } from "@/components/ui/button";
 
@@ -48,22 +48,17 @@ export function DirectionBadge({ direction, children, className }: { direction: 
   );
 }
 
-export function Change({ value, className }: { value: number; className?: string }) {
-  return <span className={cn("font-mono tabular-nums", value > 0 ? "text-market-up" : value < 0 ? "text-market-down" : "text-muted-foreground", className)}>{percent(value)}</span>;
-}
-
-export function ScoreBadge({ score, showLabel = false }: { score: number; showLabel?: boolean }) {
-  const label = score >= 85 ? "Exceptional" : score >= 72 ? "Strong" : score >= 60 ? "Moderate" : "Low";
+/** Takes a ratio (0.12 shows as +12.0%). Null shows as a dash. */
+export function Change({ value, digits = 1, className }: { value: number | null | undefined; digits?: number; className?: string }) {
   return (
-    <span className="inline-flex items-center gap-2" title={`Signal quality score: ${score}/100 (${label})`}>
-      <span className={cn("inline-flex min-w-8 justify-center rounded-[2px] border px-1.5 py-0.5 font-mono text-[11px]", score >= 85 ? "border-market-up/35 bg-market-up/10 text-market-up" : score >= 72 ? "border-market-blue/35 bg-market-blue/10 text-market-blue" : "border-border text-muted-foreground")}>{score}</span>
-      {showLabel && <span className="text-xs text-muted-foreground">{label}</span>}
+    <span className={cn("font-mono tabular-nums", value == null || !Number.isFinite(value) ? "text-muted-foreground" : value > 0 ? "text-market-up" : value < 0 ? "text-market-down" : "text-muted-foreground", className)}>
+      {signedPercent(value, digits)}
     </span>
   );
 }
 
 export function SymbolButton({ symbol, navigateToChart = true, className }: { symbol: string; navigateToChart?: boolean; className?: string }) {
-  const { setSelectedSymbol } = useMarket();
+  const { setSelectedSymbol } = useData();
   const navigate = useNavigate();
   return (
     <button
@@ -80,8 +75,8 @@ export function SymbolButton({ symbol, navigateToChart = true, className }: { sy
 }
 
 export function WatchButton({ symbol, compact = false }: { symbol: string; compact?: boolean }) {
-  const { watchlist, toggleWatch } = useMarket();
-  const active = watchlist.includes(symbol);
+  const { isWatched, toggleWatch } = useData();
+  const active = isWatched(symbol);
   return (
     <button
       type="button"
@@ -100,7 +95,7 @@ export function Sparkline({ values, positive, width = 84, height = 26 }: { value
   const max = Math.max(...values);
   const range = max - min || 1;
   const isPositive = positive ?? values[values.length - 1] >= values[0];
-  const points = values.map((value, index) => `${index / Math.max(1, values.length - 1) * width},${height - 2 - ((value - min) / range) * (height - 4)}`).join(" ");
+  const points = values.map((value, index) => `${(index / Math.max(1, values.length - 1)) * width},${height - 2 - ((value - min) / range) * (height - 4)}`).join(" ");
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${isPositive ? "Upward" : "Downward"} price sparkline`} className={isPositive ? "text-market-up" : "text-market-down"}>
       <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
@@ -108,13 +103,14 @@ export function Sparkline({ values, positive, width = 84, height = 26 }: { value
   );
 }
 
-export function EmptyState({ title = "No matching activity", description = "Loosen the filters or reset the view to see more of the tape.", onReset }: { title?: string; description?: string; onReset?: () => void }) {
+export function EmptyState({ title = "Nothing on file", description = "This figure is not on the site yet.", onReset, action }: { title?: string; description?: string; onReset?: () => void; action?: ReactNode }) {
   return (
     <div className="flex min-h-48 flex-col items-center justify-center px-6 py-10 text-center">
       <SearchX className="mb-3 size-6 text-muted-foreground" />
       <h3 className="font-condensed text-base font-medium">{title}</h3>
       <p className="mt-1 max-w-[48ch] text-sm text-muted-foreground">{description}</p>
       {onReset && <Button variant="outline" size="sm" className="mt-4" onClick={onReset}>Reset filters</Button>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
@@ -128,11 +124,12 @@ export function Metric({ label, value, tone, hint }: { label: string; value: Rea
   );
 }
 
-export function SimulationBadge({ short = false }: { short?: boolean }) {
+export function Stat({ label, value, detail, tone }: { label: string; value: ReactNode; detail?: string; tone?: "up" | "down" }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-market-amber/35 bg-market-amber/10 px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-market-amber" title="All market values and scenario headlines are synthetic. No exchange feed is connected.">
-      <span className="size-1.5 rounded-full bg-market-amber" aria-hidden="true" />
-      {short ? "SIM" : "Simulated tape"}
-    </span>
+    <div className="p-3 md:p-4">
+      <div className="font-condensed text-[10px] uppercase tracking-[0.11em] text-muted-foreground">{label}</div>
+      <div className={cn("mt-2 truncate font-mono text-xl tracking-tight md:text-2xl", tone === "up" && "text-market-up", tone === "down" && "text-market-down")}>{value}</div>
+      {detail && <div className="mt-1 truncate text-[11px] text-muted-foreground">{detail}</div>}
+    </div>
   );
 }

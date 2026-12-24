@@ -5,6 +5,5 @@
 - Lucide icons — Lucide contributors, ISC License. https://lucide.dev/
 - Recharts — Recharts contributors, MIT License. https://github.com/recharts/recharts
 - Radix UI and shadcn/ui components — MIT License. https://github.com/radix-ui/primitives and https://ui.shadcn.com/
-- SignalForge application icon — generated for this project; no third-party image asset incorporated.
 
-All other market data, scenario headlines, analyst actions, reference events, and performance records in the application are synthetic and generated locally for product evaluation.
+The market data shown in the Terminal comes from the site's own stored files, built from the sources described in the repository's README.

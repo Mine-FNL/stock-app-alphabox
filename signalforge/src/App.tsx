@@ -1,53 +1,62 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { Toaster } from "sonner";
-import { MarketProvider, useMarket } from "@/providers/MarketProvider";
+import { DataProvider, useData } from "@/providers/DataProvider";
 import { TerminalShell } from "@/components/terminal/TerminalShell";
-import Login from "@/pages/Login";
 import NotFound from "@/pages/NotFound";
 
 const Overview = lazy(() => import("@/pages/Overview"));
 const StockScanner = lazy(() => import("@/pages/StockScanner"));
-const OptionsFlow = lazy(() => import("@/pages/OptionsFlow"));
 const Charts = lazy(() => import("@/pages/Charts"));
+const OptionsFlow = lazy(() => import("@/pages/OptionsFlow"));
 const DarkPools = lazy(() => import("@/pages/DarkPools"));
 const StrategyLab = lazy(() => import("@/pages/StrategyLab"));
 const News = lazy(() => import("@/pages/News"));
-const Community = lazy(() => import("@/pages/Community"));
 const Academy = lazy(() => import("@/pages/Academy"));
 const Settings = lazy(() => import("@/pages/Settings"));
 
+const PAGE_PATHS: Record<string, string> = {
+  overview: "/", screener: "/screener", charts: "/charts", options: "/options",
+  "off-exchange": "/off-exchange", strategy: "/strategy", news: "/news", academy: "/academy",
+};
+
 function Application() {
-  const { settings } = useMarket();
+  const { settings, error } = useData();
   const location = useLocation();
   const navigate = useNavigate();
   const opened = useRef(false);
-  useEffect(() => {
-    document.documentElement.classList.toggle("reduce-motion", settings.reducedMotion);
-    document.documentElement.classList.toggle("density-comfortable", settings.density === "comfortable");
-  }, [settings.reducedMotion, settings.density]);
+
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    const paths: Record<string, string> = { stocks: "/stocks", options: "/options", charts: "/charts", replay: "/replay" };
-    if (location.pathname === "/" && settings.defaultTab !== "overview" && !sessionStorage.getItem("sf-session-opened")) {
-      sessionStorage.setItem("sf-session-opened", "1");
-      navigate(paths[settings.defaultTab] ?? "/", { replace: true });
-    }
-  }, [location.pathname, navigate, settings.defaultTab]);
-  if (location.pathname === "/login") return <Routes><Route path="/login" element={<Login />} /></Routes>;
+    if (location.pathname !== "/" || settings.defaultPage === "overview") return;
+    if (sessionStorage.getItem("sf-session-opened")) return;
+    sessionStorage.setItem("sf-session-opened", "1");
+    navigate(PAGE_PATHS[settings.defaultPage] || "/", { replace: true });
+  }, [location.pathname, navigate, settings.defaultPage]);
+
+  if (error) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center p-6">
+        <div className="max-w-md border bg-surface p-5">
+          <h1 className="font-condensed text-lg font-semibold">The market data did not load</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{error}. Reload the page to try again.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <TerminalShell>
-      <Suspense fallback={<div className="flex min-h-64 items-center justify-center" role="status"><span className="mr-3 size-4 animate-spin rounded-full border border-market-up/30 border-t-market-up" /><span className="font-mono text-xs text-muted-foreground">Loading desk…</span></div>}>
+      <Suspense fallback={<div className="flex min-h-64 items-center justify-center text-xs text-muted-foreground">Loading page…</div>}>
         <Routes>
           <Route path="/" element={<Overview />} />
-          <Route path="/stocks" element={<StockScanner />} />
-          <Route path="/options" element={<OptionsFlow />} />
+          <Route path="/screener" element={<StockScanner />} />
           <Route path="/charts" element={<Charts />} />
-          <Route path="/dark-pools" element={<DarkPools />} />
-          <Route path="/replay" element={<StrategyLab />} />
+          <Route path="/options" element={<OptionsFlow />} />
+          <Route path="/off-exchange" element={<DarkPools />} />
+          <Route path="/strategy" element={<StrategyLab />} />
           <Route path="/news" element={<News />} />
-          <Route path="/community" element={<Community />} />
           <Route path="/academy" element={<Academy />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
@@ -58,5 +67,10 @@ function Application() {
 }
 
 export default function App() {
-  return <MarketProvider><Application /><Toaster theme="dark" position="bottom-right" closeButton toastOptions={{ className: "font-sans rounded-sm" }} /></MarketProvider>;
+  return (
+    <DataProvider>
+      <Application />
+      <Toaster theme="dark" position="bottom-right" closeButton toastOptions={{ className: "font-sans rounded-sm" }} />
+    </DataProvider>
+  );
 }

@@ -1,48 +1,78 @@
-export const money = (value: number, digits = 2) => new Intl.NumberFormat("en-US", {
-  style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits,
-}).format(value);
+export const has = (value: number | null | undefined): value is number =>
+  value != null && Number.isFinite(value);
 
-export const compact = (value: number, digits = 1) => new Intl.NumberFormat("en-US", {
-  notation: "compact", maximumFractionDigits: digits,
-}).format(value);
+export const number = (value: number | null | undefined, digits = 2) =>
+  has(value) ? value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "–";
 
-export const compactMoney = (value: number) => {
+export const percent = (value: number | null | undefined, digits = 1) =>
+  has(value) ? `${(value * 100).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}%` : "–";
+
+export const signedPercent = (value: number | null | undefined, digits = 1) =>
+  has(value) ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value * 100).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}%` : "–";
+
+export const points = (value: number | null | undefined, digits = 1) =>
+  has(value) ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value * 100).toFixed(digits)} pts` : "–";
+
+export const multiple = (value: number | null | undefined, digits = 1) =>
+  has(value) ? `${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}×` : "–";
+
+export const money = (value: number | null | undefined, digits = 2) =>
+  has(value) ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value) : "–";
+
+export const compact = (value: number | null | undefined, digits = 1) =>
+  has(value) ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: digits }).format(value) : "–";
+
+export const compactMoney = (value: number | null | undefined) => {
+  if (!has(value)) return "–";
   const absolute = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
+  const sign = value < 0 ? "−" : "";
+  if (absolute >= 1_000_000_000_000) return `${sign}$${(absolute / 1_000_000_000_000).toFixed(2)}T`;
   if (absolute >= 1_000_000_000) return `${sign}$${(absolute / 1_000_000_000).toFixed(2)}B`;
   if (absolute >= 1_000_000) return `${sign}$${(absolute / 1_000_000).toFixed(2)}M`;
   if (absolute >= 1_000) return `${sign}$${(absolute / 1_000).toFixed(1)}K`;
   return `${sign}$${absolute.toFixed(0)}`;
 };
 
-export const number = (value: number, digits = 2) => new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: digits, maximumFractionDigits: digits,
-}).format(value);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export const percent = (value: number, withSign = true) => `${withSign && value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+export const dateLabel = (iso: string | null | undefined) => {
+  if (!iso) return "–";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return iso;
+  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
+};
 
-export const tapeTime = (timestamp: number, seconds = true) => new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined,
-  hour12: false,
-}).format(new Date(timestamp));
+export const shortDate = (iso: string | null | undefined) => {
+  if (!iso) return "–";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return iso;
+  return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]}`;
+};
 
-export const shortDate = (value: string | number) => new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", month: "short", day: "2-digit", year: typeof value === "number" ? "numeric" : undefined,
-}).format(new Date(value));
+export const signed = (value: number | null | undefined, digits = 2) =>
+  has(value) ? `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}` : "–";
 
-export const dateTime = (timestamp: number) => new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
-}).format(new Date(timestamp));
+export const toneClass = (value: number | null | undefined) =>
+  !has(value) || Math.abs(value) < 1e-6 ? "text-muted-foreground" : value > 0 ? "text-market-up" : "text-market-down";
 
-export const directionColor = (direction: "bullish" | "bearish" | "neutral") =>
-  direction === "bullish" ? "text-market-up" : direction === "bearish" ? "text-market-down" : "text-muted-foreground";
+export const median = (values: Array<number | null | undefined>) => {
+  const clean = values.filter(has).sort((a, b) => a - b);
+  if (!clean.length) return null;
+  const middle = Math.floor(clean.length / 2);
+  return clean.length % 2 ? clean[middle] : (clean[middle - 1] + clean[middle]) / 2;
+};
+
+export const average = (values: Array<number | null | undefined>) => {
+  const clean = values.filter(has);
+  return clean.length ? clean.reduce((sum, value) => sum + value, 0) / clean.length : null;
+};
 
 export function downloadCsv(filename: string, rows: Array<Record<string, unknown>>) {
   if (!rows.length) return false;
   const headers = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
   const escape = (value: unknown) => {
-    const stringValue = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
-    return `"${stringValue.replaceAll('"', '""')}"`;
+    const text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    return `"${text.replaceAll('"', '""')}"`;
   };
   const csv = [headers.map(escape).join(","), ...rows.map((row) => headers.map((header) => escape(row[header])).join(","))].join("\n");
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });

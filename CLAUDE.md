@@ -10,7 +10,8 @@ calendar export, and a local Sync & backup code/file with no server), **Rankings
 by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Markets** (`web/markets.html`: sector and
 industry heat maps, movers, factor performance and breadth), **Bonds** (`web/bonds.html`: when listed
 companies' bonds fall due, with a screener, issuer summaries and a yield calculator, from the SEC bond records) and **Shipping** (`web/shipping.html`: daily ship
-transit and cargo-volume traffic through the Strait of Hormuz and other maritime chokepoints, from IMF PortWatch), **Recent
+transit and cargo-volume traffic through the Strait of Hormuz and other maritime chokepoints, from IMF PortWatch), **Terminal** (`web/signalforge.html`: a research
+workspace over the same stored data, source in `signalforge/`, built flat into `web/` with `make signalforge`), **Recent
 IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Liquidation heatmap** (`web/heatmap.html`), **Gamma squeeze** (`web/gamma.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a

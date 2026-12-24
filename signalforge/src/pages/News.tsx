@@ -1,60 +1,113 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
-import { BellPlus, CalendarDays, Check, Download, ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Download, ExternalLink, Search } from "lucide-react";
 import { toast } from "sonner";
-import { useMarket } from "@/providers/MarketProvider";
-import { downloadCsv, money, tapeTime } from "@/lib/format";
-import type { NewsItem } from "@/types/market";
+import { useData } from "@/providers/DataProvider";
+import { useCompany } from "@/hooks/useMarketData";
+import { searchCompanies } from "@/lib/data";
+import { compactMoney, dateLabel, downloadCsv, has, money, signedPercent } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DirectionBadge, EmptyState, PageHeader, Panel, ScoreBadge, SymbolButton } from "@/components/terminal/primitives";
-import { cn } from "@/lib/utils";
+import { EmptyState, PageHeader, Panel, Stat, WatchButton } from "@/components/terminal/primitives";
 
-const ratings = [
-  { symbol: "NVDA", firm: "Northbridge Research", action: "Reiterated", rating: "Overweight", previous: 165, target: 172, timestamp: "09:12" },
-  { symbol: "AMD", firm: "Cairn Capital", action: "Upgraded", rating: "Buy", previous: 180, target: 195, timestamp: "08:46" },
-  { symbol: "TSLA", firm: "Meridian Equity", action: "Target lowered", rating: "Neutral", previous: 375, target: 350, timestamp: "08:31" },
-  { symbol: "PLTR", firm: "Atlas Securities", action: "Initiated", rating: "Overweight", previous: 0, target: 96, timestamp: "07:58" },
-  { symbol: "SMCI", firm: "Harbor Point", action: "Reiterated", rating: "Market perform", previous: 48, target: 51, timestamp: "07:34" },
-  { symbol: "COIN", firm: "Foundry Research", action: "Target raised", rating: "Buy", previous: 330, target: 355, timestamp: "07:12" },
-  { symbol: "MARA", firm: "Cairn Capital", action: "Downgraded", rating: "Neutral", previous: 29, target: 24, timestamp: "06:54" },
-  { symbol: "AAPL", firm: "Northbridge Research", action: "Reiterated", rating: "Buy", previous: 250, target: 255, timestamp: "06:32" },
-];
-const calendar = [
-  { symbol: "MU", event: "Q1 earnings", date: "23 Dec", timing: "After close", excluded: true },
-  { symbol: "NFLX", event: "Q4 earnings", date: "29 Dec", timing: "After close", excluded: true },
-  { symbol: "BA", event: "Q4 earnings", date: "28 Jan", timing: "Before open", excluded: false },
-  { symbol: "AAPL", event: "Q1 earnings", date: "29 Jan", timing: "After close", excluded: false },
-  { symbol: "MSFT", event: "Q2 earnings", date: "28 Jan", timing: "After close", excluded: false },
-  { symbol: "TSLA", event: "Q4 earnings", date: "28 Jan", timing: "After close", excluded: false },
-];
+type Tab = "news" | "analysts" | "filings";
+const PERIODS: Array<[string, string]> = [["0q", "Current quarter"], ["+1q", "Next quarter"], ["0y", "Current year"], ["+1y", "Next year"]];
+const CONSENSUS: Record<string, string> = { strongBuy: "Strong buy", buy: "Buy", hold: "Hold", underperform: "Underperform", sell: "Sell" };
 
 export default function News() {
-  const { news, setSelectedSymbol, setSelectedAlertId, stockAlerts, optionFlow } = useMarket();
-  const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<"wire" | "ratings" | "calendar">("wire");
-  const [query, setQuery] = useState(params.get("symbol") ?? "");
-  const [category, setCategory] = useState("all");
-  const [sentiment, setSentiment] = useState("all");
-  const [selected, setSelected] = useState<NewsItem | null>(null);
-  const [read, setRead] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("sf-read-news") ?? "[]"); } catch { return []; } });
-  const navigate = useNavigate();
-  useEffect(() => { const symbol = params.get("symbol"); if (symbol) setQuery(symbol); }, [params]);
-  useEffect(() => { localStorage.setItem("sf-read-news", JSON.stringify(read)); }, [read]);
-  const filtered = useMemo(() => news.filter((item) => (!query || `${item.symbol} ${item.headline}`.toLowerCase().includes(query.toLowerCase())) && (category === "all" || item.category === category) && (sentiment === "all" || item.sentiment === sentiment)).sort((a, b) => b.timestamp - a.timestamp), [news, query, category, sentiment]);
-  const open = (item: NewsItem) => { setSelected(item); setRead((current) => Array.from(new Set([...current, item.id]))); };
-  const related = selected ? [...stockAlerts, ...optionFlow].filter((alert) => alert.symbol === selected.symbol).slice(0, 4) : [];
-  const exportRows = () => { if (downloadCsv("signalforge-synthetic-news.csv", filtered.map((item) => ({ time: tapeTime(item.timestamp), symbol: item.symbol, category: item.category, sentiment: item.sentiment, relevance: item.relevance, source: item.source, headline: item.headline, summary: item.summary })))) toast.success(`${filtered.length} scenario headlines exported`); };
+  const { index, selectedSymbol, setSelectedSymbol, watchlist } = useData();
+  const [tab, setTab] = useState<Tab>("news");
+  const [query, setQuery] = useState("");
+  const ticker = selectedSymbol;
+  const { company, loading } = useCompany(ticker);
+  const matches = useMemo(() => searchCompanies(index, query, 6), [index, query]);
+  const news = company?.news || [];
+  const est = company?.est ?? null;
+  const events = company?.events || [];
+  const choose = (symbol: string) => { setSelectedSymbol(symbol); setQuery(""); };
+
+  const exportNews = () => {
+    const rows = news.map(([published, title, publisher, url]) => ({ published, title, publisher, url }));
+    if (downloadCsv(`alphabox-news-${ticker}.csv`, rows)) toast.success(`${rows.length} headlines exported`);
+  };
+
   return (
     <>
-      <PageHeader title="News, ratings & catalysts" description="A scenario newswire linked directly to symbols, alerts, charts, and exclusion-aware reference calendars." meta={<span className="font-mono text-[10px] uppercase text-market-amber">Synthetic editorial content</span>} actions={<Button variant="outline" size="sm" onClick={exportRows}><Download />Export wire</Button>} />
-      <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-3"><div className="segmented"><button data-active={tab === "wire"} onClick={() => setTab("wire")}>Newswire</button><button data-active={tab === "ratings"} onClick={() => setTab("ratings")}>Analyst ratings</button><button data-active={tab === "calendar"} onClick={() => setTab("calendar")}>Event calendar</button></div>{tab === "wire" && <><Input className="terminal-input w-52" placeholder="Symbol or headline" value={query} onChange={(event) => { setQuery(event.target.value.toUpperCase()); if (params.has("symbol")) setParams({}); }} aria-label="Search newswire" /><Select value={category} onValueChange={setCategory}><SelectTrigger className="h-9 w-32 rounded-sm bg-surface-inset text-xs"><SelectValue /></SelectTrigger><SelectContent>{["all", "Earnings", "Analyst", "SEC", "Macro", "Product", "M&A"].map((item) => <SelectItem key={item} value={item}>{item === "all" ? "All categories" : item}</SelectItem>)}</SelectContent></Select><Select value={sentiment} onValueChange={setSentiment}><SelectTrigger className="h-9 w-32 rounded-sm bg-surface-inset text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All sentiment</SelectItem><SelectItem value="bullish">Bullish</SelectItem><SelectItem value="bearish">Bearish</SelectItem><SelectItem value="neutral">Neutral</SelectItem></SelectContent></Select></>}</div>
-      {tab === "wire" && <div className="grid gap-4 xl:grid-cols-[1fr_300px]"><section className="terminal-panel overflow-hidden"><div className="divide-y divide-border/60">{filtered.map((item) => <button key={item.id} onClick={() => open(item)} className={cn("group flex w-full items-start gap-4 px-4 py-4 text-left transition-colors hover:bg-accent/35", read.includes(item.id) && "opacity-65")}><div className="w-14 shrink-0"><div className="font-mono text-xs font-semibold text-market-blue">{item.symbol}</div><div className="mt-1 font-mono text-[9px] text-muted-foreground">{tapeTime(item.timestamp, false)}</div></div><div className="min-w-0 flex-1"><div className="mb-1.5 flex flex-wrap items-center gap-2"><span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{item.source}</span><span className="rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px]">{item.category}</span><DirectionBadge direction={item.sentiment} /></div><h2 className="font-condensed text-base font-medium leading-6 group-hover:text-market-up">{item.headline}</h2><p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{item.summary}</p></div><div className="hidden w-16 shrink-0 text-right sm:block"><div className="font-mono text-sm">{item.relevance}</div><div className="font-mono text-[8px] uppercase text-muted-foreground">Relevance</div></div></button>)}</div>{!filtered.length && <EmptyState onReset={() => { setQuery(""); setCategory("all"); setSentiment("all"); }} />}</section><aside className="space-y-4"><Panel title="Wire diagnostics" subtitle="Scenario feed coverage" contentClassName="p-3"><div className="grid grid-cols-2 gap-4"><div><div className="font-mono text-xl">{news.length}</div><div className="text-[10px] text-muted-foreground">Headlines</div></div><div><div className="font-mono text-xl">{new Set(news.map((item) => item.symbol)).size}</div><div className="text-[10px] text-muted-foreground">Symbols</div></div><div><div className="font-mono text-xl">{read.length}</div><div className="text-[10px] text-muted-foreground">Read locally</div></div><div><div className="font-mono text-xl text-market-up">{news.filter((item) => item.sentiment === "bullish").length}</div><div className="text-[10px] text-muted-foreground">Bullish tagged</div></div></div></Panel><Panel title="Catalyst discipline" contentClassName="p-3"><p className="text-xs leading-5 text-muted-foreground">Signal detection does not ingest these scenario headlines. Use news as a separate validation layer and verify every item against a licensed source.</p><Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => setTab("calendar")}><CalendarDays />Check event exclusions</Button></Panel></aside></div>}
-      {tab === "ratings" && <Panel title="Analyst action monitor" subtitle="Synthetic firms, ratings, and price targets · USD" contentClassName="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[54rem]"><thead><tr><th className="data-head">Time</th><th className="data-head">Symbol</th><th className="data-head">Firm</th><th className="data-head">Action</th><th className="data-head">Rating</th><th className="data-head text-right">Previous target</th><th className="data-head text-right">New target</th><th className="data-head text-right">Target change</th><th className="data-head text-right">Chart</th></tr></thead><tbody className="divide-y divide-border/60">{ratings.map((item) => <tr key={`${item.symbol}-${item.firm}`} className="tape-row"><td className="data-cell text-muted-foreground">{item.timestamp}</td><td className="data-cell"><SymbolButton symbol={item.symbol} navigateToChart={false} /></td><td className="data-cell font-sans text-xs">{item.firm}</td><td className={cn("data-cell font-sans text-xs", item.action.includes("raised") || item.action === "Upgraded" ? "text-market-up" : item.action.includes("lowered") || item.action === "Downgraded" ? "text-market-down" : "")}>{item.action}</td><td className="data-cell font-sans text-xs">{item.rating}</td><td className="data-cell text-right">{item.previous ? money(item.previous) : "—"}</td><td className="data-cell text-right">{money(item.target)}</td><td className="data-cell text-right">{item.previous ? `${item.target >= item.previous ? "+" : ""}${((item.target / item.previous - 1) * 100).toFixed(1)}%` : "NEW"}</td><td className="data-cell text-right"><Button size="sm" variant="ghost" onClick={() => { setSelectedSymbol(item.symbol); navigate("/charts"); }}>Open<ExternalLink /></Button></td></tr>)}</tbody></table></div></Panel>}
-      {tab === "calendar" && <Panel title="Event & exclusion calendar" subtitle="Seven-day earnings exclusion applied to the simulated rule engine" contentClassName="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[46rem]"><thead><tr><th className="data-head">Symbol</th><th className="data-head">Event</th><th className="data-head">Date</th><th className="data-head">Timing</th><th className="data-head">Alert eligibility</th><th className="data-head">Reason</th></tr></thead><tbody className="divide-y divide-border/60">{calendar.map((item) => <tr key={`${item.symbol}-${item.event}`} className="tape-row"><td className="data-cell"><SymbolButton symbol={item.symbol} navigateToChart={false} /></td><td className="data-cell font-sans text-xs">{item.event}</td><td className="data-cell">{item.date}</td><td className="data-cell font-sans text-xs">{item.timing}</td><td className="data-cell"><span className={cn("inline-flex items-center gap-1 font-sans text-xs", item.excluded ? "text-market-amber" : "text-market-up")}>{item.excluded ? <BellPlus className="size-3.5" /> : <Check className="size-3.5" />}{item.excluded ? "Excluded" : "Eligible"}</span></td><td className="data-cell font-sans text-xs text-muted-foreground">{item.excluded ? "Inside seven-day earnings blackout" : "Outside exclusion window"}</td></tr>)}</tbody></table></div><p className="border-t p-3 text-xs leading-5 text-muted-foreground">This scenario calendar demonstrates the exclusion workflow. It is not an authoritative earnings calendar.</p></Panel>}
-      <Dialog open={Boolean(selected)} onOpenChange={(value) => !value && setSelected(null)}><DialogContent className="max-w-xl rounded-sm">{selected && <><DialogHeader><div className="mb-2 flex items-center gap-2"><span className="font-mono text-xs text-market-blue">{selected.symbol}</span><span className="font-mono text-[10px] text-muted-foreground">{tapeTime(selected.timestamp)} ET · {selected.source}</span></div><DialogTitle className="font-condensed text-xl leading-7">{selected.headline}</DialogTitle><DialogDescription>{selected.category} · relevance {selected.relevance}/100 · synthetic scenario</DialogDescription></DialogHeader><p className="text-[15px] leading-7 text-foreground/90">{selected.summary}</p><div className="border-l-2 border-market-amber pl-3 text-xs leading-5 text-muted-foreground">This is fictional product-evaluation content, not a reported event. Do not use it to make financial decisions.</div>{related.length > 0 && <div><h3 className="terminal-label">Related {selected.symbol} alerts</h3><div className="divide-y border-y">{related.map((alert) => <button key={alert.id} onClick={() => { setSelectedAlertId(alert.id); setSelected(null); }} className="flex w-full items-center gap-3 py-2 text-left"><span className="font-mono text-xs">{alert.alertType}</span><DirectionBadge direction={alert.direction} /><span className="ml-auto font-mono text-[10px] text-muted-foreground">{tapeTime(alert.timestamp, false)}</span><ScoreBadge score={alert.score} /></button>)}</div></div>}<Button onClick={() => { setSelectedSymbol(selected.symbol); setSelected(null); navigate("/charts"); }}>Open {selected.symbol} chart<ExternalLink /></Button></>}</DialogContent></Dialog>
+      <PageHeader
+        title="News & ratings"
+        description="Recent headlines, analyst estimates and rating changes, and SEC filings for a company, from the site's stored snapshots."
+        meta={<span className="font-mono text-[10px] text-muted-foreground">{company?.name?.toUpperCase() || ticker}</span>}
+        actions={tab === "news" ? <Button size="sm" variant="outline" onClick={exportNews}><Download />Export headlines</Button> : undefined}
+      />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-3">
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-2.5 size-3.5 text-muted-foreground" />
+          <Input className="terminal-input pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`${ticker} · search another company`} aria-label="Search for a company's news" />
+          {matches.length > 0 && <div className="absolute left-0 right-0 top-10 z-40 border bg-popover shadow-lg">
+            {matches.map((row) => <button key={row[0]} onClick={() => choose(row[0])} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent"><span className="font-mono font-semibold">{row[0]}</span><span className="truncate text-muted-foreground">{row[1]}</span></button>)}
+          </div>}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {watchlist.slice(0, 8).map((symbol) => <button key={symbol} onClick={() => choose(symbol)} className={`min-h-8 rounded-[2px] border px-2 font-mono text-[11px] ${symbol === ticker ? "border-market-up/50 text-market-up" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>{symbol}</button>)}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <div className="segmented"><button data-active={tab === "news"} onClick={() => setTab("news")}>News</button><button data-active={tab === "analysts"} onClick={() => setTab("analysts")}>Analyst ratings</button><button data-active={tab === "filings"} onClick={() => setTab("filings")}>Filings</button></div>
+          <WatchButton symbol={ticker} />
+        </div>
+      </div>
+
+      {loading && !company ? <div className="flex min-h-48 items-center justify-center text-xs text-muted-foreground">Loading company data…</div> : (
+        <>
+          {tab === "news" && <Panel title={`${ticker} headlines`} subtitle={company?.news?.length ? `Latest ${news.length} headlines on file` : "Recent company headlines from the stored snapshot"} contentClassName="p-0">
+            {news.length ? <div className="divide-y divide-border/60">
+              {news.map(([published, title, publisher, url], i) => (
+                <a key={`${published}-${i}`} href={url} target="_blank" rel="noreferrer" className="group flex items-start gap-4 px-4 py-3.5 transition-colors hover:bg-accent/35">
+                  <div className="w-20 shrink-0 font-mono text-[10px] text-muted-foreground">{dateLabel(published.slice(0, 10))}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{publisher}</div>
+                    <h2 className="font-condensed text-base font-medium leading-6 group-hover:text-market-up">{title}</h2>
+                  </div>
+                  <ExternalLink className="mt-1 size-3.5 shrink-0 text-muted-foreground group-hover:text-market-up" />
+                </a>
+              ))}
+            </div> : <EmptyState title="No recent news on file" description="The site has not stored headlines for this company yet." />}
+          </Panel>}
+
+          {tab === "analysts" && (est ? <>
+            <div className="mb-4 grid grid-cols-2 overflow-hidden border bg-surface lg:grid-cols-4">
+              <Stat label="Mean price target" value={money(est.px?.mean)} detail={est.px?.n ? `${est.px.n} analysts` : "–"} />
+              <Stat label="Implied change" value={signedPercent(has(est.px?.mean) && has(company?.close) && company.close > 0 ? est.px.mean / company.close - 1 : null)} detail={`Price ${money(company?.close)}`} />
+              <Stat label="Consensus" value={est.rat?.key ? (CONSENSUS[est.rat.key] || est.rat.key) : "–"} detail={has(est.rat?.mean) ? `Mean score ${est.rat.mean.toFixed(2)}` : "Rating score"} />
+              <Stat label="Next earnings" value={est.next?.d ? dateLabel(est.next.d) : "–"} detail={est.next?.est ? "Estimated date" : est.next?.t ? `Timing: ${est.next.t}` : "Date not known"} />
+            </div>
+
+            <div className="mb-4 grid gap-4 xl:grid-cols-2">
+              <Panel title="Earnings per share estimates" subtitle={est.cur?.eps ? `In ${est.cur.eps}` : "Consensus estimates"} contentClassName="p-0">
+                <div className="overflow-x-auto"><table className="w-full min-w-[30rem]"><thead><tr><th className="data-head">Period</th><th className="data-head text-right">Average</th><th className="data-head text-right">Low</th><th className="data-head text-right">High</th><th className="data-head text-right">Analysts</th><th className="data-head text-right">Growth</th></tr></thead>
+                  <tbody className="divide-y divide-border/60">{PERIODS.map(([key, label]) => { const row = est.eps?.[key]; return <tr key={key} className="tape-row"><td className="data-cell font-sans text-xs">{label}<span className="block text-[9px] text-muted-foreground">{row?.end ? dateLabel(row.end) : ""}</span></td><td className="data-cell text-right">{money(row?.avg)}</td><td className="data-cell text-right">{money(row?.low)}</td><td className="data-cell text-right">{money(row?.high)}</td><td className="data-cell text-right">{has(row?.n) ? row.n : "–"}</td><td className="data-cell text-right">{signedPercent(row?.g)}</td></tr>; })}</tbody>
+                </table></div>
+              </Panel>
+              <Panel title="Revenue estimates" subtitle={est.cur?.rev ? `In ${est.cur.rev}` : "Consensus estimates"} contentClassName="p-0">
+                <div className="overflow-x-auto"><table className="w-full min-w-[30rem]"><thead><tr><th className="data-head">Period</th><th className="data-head text-right">Average</th><th className="data-head text-right">Low</th><th className="data-head text-right">High</th><th className="data-head text-right">Analysts</th><th className="data-head text-right">Growth</th></tr></thead>
+                  <tbody className="divide-y divide-border/60">{PERIODS.map(([key, label]) => { const row = est.rev?.[key]; return <tr key={key} className="tape-row"><td className="data-cell font-sans text-xs">{label}<span className="block text-[9px] text-muted-foreground">{row?.end ? dateLabel(row.end) : ""}</span></td><td className="data-cell text-right">{compactMoney(row?.avg)}</td><td className="data-cell text-right">{compactMoney(row?.low)}</td><td className="data-cell text-right">{compactMoney(row?.high)}</td><td className="data-cell text-right">{has(row?.n) ? row.n : "–"}</td><td className="data-cell text-right">{signedPercent(row?.g)}</td></tr>; })}</tbody>
+                </table></div>
+              </Panel>
+            </div>
+
+            <Panel title="Rating and target changes" subtitle={est.at ? `Latest changes on file, as of ${dateLabel(est.at)}` : "Latest analyst actions"} contentClassName="p-0">
+              {(est.ud || []).length ? <div className="overflow-x-auto"><table className="w-full min-w-[56rem]"><thead><tr><th className="data-head">Date</th><th className="data-head">Firm</th><th className="data-head">Action</th><th className="data-head">Rating</th><th className="data-head">From → to</th><th className="data-head text-right">Prior target</th><th className="data-head text-right">New target</th></tr></thead>
+                <tbody className="divide-y divide-border/60">{(est.ud || []).map((row, i) => { const [date, firm, action, from, to, targetAction, target, prior] = row; return <tr key={`${date}-${firm}-${i}`} className="tape-row"><td className="data-cell">{dateLabel(date)}</td><td className="data-cell font-sans text-xs">{firm}</td><td className="data-cell font-sans text-xs">{action}</td><td className="data-cell font-sans text-xs">{to || "–"}</td><td className="data-cell font-sans text-xs text-muted-foreground">{from && to ? `${from} → ${to}` : "–"}</td><td className="data-cell text-right">{money(prior)}</td><td className="data-cell text-right">{money(target)}<span className="block text-[9px] text-muted-foreground">{targetAction}</span></td></tr>; })}</tbody>
+                </table></div> : <EmptyState title="No rating changes on file" description="The stored estimates snapshot has no recent rating or target changes for this company." />}
+            </Panel>
+          </> : <Panel title={`${ticker} analyst ratings`} contentClassName="p-0"><EmptyState title="No analyst estimates on file" description="The site has not stored estimates, ratings or price targets for this company yet." /></Panel>)}
+
+          {tab === "filings" && <Panel title={`${ticker} SEC filings`} subtitle="Recent 8-K events and other filings from the stored company record" contentClassName="p-0">
+            {events.length ? <div className="overflow-x-auto"><table className="w-full min-w-[48rem]"><thead><tr><th className="data-head">Filed</th><th className="data-head">Form</th><th className="data-head">What was reported</th><th className="data-head text-right">SEC</th></tr></thead>
+              <tbody className="divide-y divide-border/60">{events.map((row, i) => { const [date, items, , form, url] = row; return <tr key={`${date}-${i}`} className="tape-row"><td className="data-cell">{dateLabel(date)}</td><td className="data-cell font-mono text-[11px]">{form || "8-K"}</td><td className="data-cell font-sans text-xs">{(items || []).join(", ") || "–"}</td><td className="data-cell text-right">{url ? <a href={url} target="_blank" rel="noreferrer" className="text-market-blue hover:underline">SEC ↗</a> : "–"}</td></tr>; })}</tbody>
+              </table></div> : <EmptyState title="No filings on file" description="The site has not stored filing events for this company yet." />}
+          </Panel>}
+        </>
+      )}
     </>
   );
 }

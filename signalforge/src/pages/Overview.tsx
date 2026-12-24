@@ -1,125 +1,253 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowRight, BellPlus, Download, Radio, TrendingUp } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { toast } from "sonner";
-import { useMarket } from "@/providers/MarketProvider";
-import { compactMoney, downloadCsv, money, tapeTime } from "@/lib/format";
-import { sectorPerformance, SESSION_LABEL } from "@/lib/market-data";
-import type { Alert } from "@/types/market";
+import { useData } from "@/providers/DataProvider";
+import { useCompanies } from "@/hooks/useMarketData";
+import { flowContracts, sparklineFromCompany } from "@/lib/data";
+import { compactMoney, dateLabel, downloadCsv, has, money, percent, shortDate, signedPercent } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Change, DirectionBadge, PageHeader, Panel, ScoreBadge, Sparkline, SymbolButton, WatchButton } from "@/components/terminal/primitives";
-import { RuleBuilder } from "@/components/terminal/RuleBuilder";
+import { Change, DirectionBadge, EmptyState, PageHeader, Panel, Sparkline, Stat, SymbolButton, WatchButton } from "@/components/terminal/primitives";
 import { cn } from "@/lib/utils";
 
+type Period = "1M" | "3M" | "6M" | "1Y" | "YTD";
+const PERIODS: Period[] = ["1M", "3M", "6M", "1Y", "YTD"];
+const STARTERS = ["NVDA", "MSFT", "AAPL", "SPY"];
+
 export default function Overview() {
-  const { symbols, stockAlerts, optionFlow, watchlist, news, setSelectedAlertId, setAlertStatus } = useMarket();
-  const [feedTab, setFeedTab] = useState<"all" | "stocks" | "options" | "pinned">("all");
-  const [ruleOpen, setRuleOpen] = useState(false);
+  const { index, ranks, performance, watchlist, signals } = useData();
   const navigate = useNavigate();
-  const allAlerts = useMemo(() => [...stockAlerts, ...optionFlow].filter((alert) => alert.status !== "dismissed").sort((a, b) => b.timestamp - a.timestamp), [stockAlerts, optionFlow]);
-  const feed = allAlerts.filter((alert) => feedTab === "all" || feedTab === "pinned" && alert.pinned || feedTab === "stocks" && alert.kind === "stock" || feedTab === "options" && alert.kind === "option").slice(0, 12);
-  const watched = watchlist.map((symbol) => symbols.find((item) => item.symbol === symbol)).filter(Boolean);
-  const totalPremium = optionFlow.reduce((sum, item) => sum + item.premium, 0);
-  const advancing = symbols.filter((item) => item.change > 0).length;
-  const flowSeries = useMemo(() => {
-    let cumulative = 0;
-    return [...optionFlow].sort((a, b) => a.timestamp - b.timestamp).filter((_, index) => index % 2 === 0).map((item) => {
-      cumulative += item.premium * (item.direction === "bullish" ? 1 : -1);
-      return { time: tapeTime(item.timestamp, false), premium: cumulative / 1_000_000, symbol: item.symbol };
-    });
-  }, [optionFlow]);
-  const exportSession = () => {
-    const rows = allAlerts.map((alert) => ({ kind: alert.kind, symbol: alert.symbol, type: alert.alertType, time: tapeTime(alert.timestamp), direction: alert.direction, score: alert.score, alertPrice: alert.alertPrice, last: alert.last, high: alert.high, maxGainPct: alert.gain.toFixed(2), reason: alert.reason }));
-    if (downloadCsv("signalforge-simulated-session.csv", rows)) toast.success(`${rows.length} alerts exported`, { description: "The CSV includes all currently active alerts, not just visible rows." });
+  const [period, setPeriod] = useState<Period>("1Y");
+  const [leaderView, setLeaderView] = useState<"1-year return" | "Momentum" | "Quality">("1-year return");
+  const [signalFilter, setSignalFilter] = useState<"all" | "filing" | "insider" | "short" | "options">("all");
+  const { companies } = useCompanies(watchlist);
+
+  const big = useMemo(() => ranks.filter((row) => has(row.cap as number) && (row.cap as number) >= 2e9), [ranks]);
+  const withReturn = useMemo(() => big.filter((row) => has(row.y1 as number)), [big]);
+  const advancing = withReturn.filter((row) => (row.y1 as number) > 0).length;
+  const medianReturn = useMemo(() => {
+    const values = withReturn.map((row) => row.y1 as number).sort((a, b) => a - b);
+    if (!values.length) return null;
+    const middle = Math.floor(values.length / 2);
+    return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+  }, [withReturn]);
+
+  const spyReturn = useMemo(() => {
+    if (!performance?.spy?.length) return null;
+    const from = performance.from?.[period];
+    if (from == null || performance.spy[from] == null || performance.spy[from] <= 0) return null;
+    return performance.spy[performance.spy.length - 1] / performance.spy[from] - 1;
+  }, [performance, period]);
+
+  const sectors = useMemo(() => {
+    if (!performance?.sectors?.length) return [];
+    const from = performance.from?.[period] ?? 0;
+    return performance.sectors.map((sector) => {
+      const start = sector.v?.[from];
+      const end = sector.v?.[sector.v.length - 1];
+      return { name: sector.name, n: sector.n, change: has(start) && has(end) && start > 0 ? end / start - 1 : null };
+    }).filter((sector) => has(sector.change)).sort((a, b) => (b.change as number) - (a.change as number));
+  }, [performance, period]);
+
+  const leaders = useMemo(() => {
+    const pool = big.filter((row) => has(row.y1 as number) || has(row.momentum_peer as number) || has(row.quality_peer as number));
+    const key = leaderView === "1-year return" ? "y1" : leaderView === "Momentum" ? "momentum_peer" : "quality_peer";
+    return [...pool].filter((row) => has(row[key] as number)).sort((a, b) => (b[key] as number) - (a[key] as number)).slice(0, 8);
+  }, [big, leaderView]);
+
+  const flowList = useMemo(() => flowContracts(index?.flow?.unusual?.length ? index.flow.unusual : index?.flow?.contracts || []).slice(0, 8), [index]);
+  const filteredSignals = signals.filter((signal) => signalFilter === "all" || signal.kind === signalFilter).slice(0, 12);
+
+  const exportSignals = () => {
+    const rows = signals.map((signal) => ({ kind: signal.kind, date: signal.date, symbol: signal.symbol, title: signal.title, detail: signal.detail }));
+    if (downloadCsv("alphabox-market-signals.csv", rows)) toast.success(`${rows.length} signals exported`);
   };
-  const stats = [
-    { label: "Active alerts", value: String(allAlerts.length), detail: `${allAlerts.filter((item) => item.status === "new").length} awaiting triage`, tone: "up" as const },
-    { label: "Option premium", value: compactMoney(totalPremium), detail: `${optionFlow.filter((item) => item.direction === "bullish").length} bullish · ${optionFlow.filter((item) => item.direction === "bearish").length} bearish` },
-    { label: "Universe breadth", value: `${advancing}/${symbols.length}`, detail: `${(advancing / symbols.length * 100).toFixed(0)}% advancing in scenario` },
-    { label: "Median max gain", value: `${median(allAlerts.map((item) => item.gain)).toFixed(2)}%`, detail: "Post-alert high, not realized return", tone: "up" as const },
-  ];
+
   return (
     <>
-      <PageHeader title="Market command" description={`${SESSION_LABEL}. One connected view of anomalies, positioning, and catalysts.`} meta={<span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-market-up"><Radio className="size-3.5" />Scenario running</span>} actions={<><Button variant="outline" size="sm" onClick={exportSession}><Download />Export session</Button><Button size="sm" onClick={() => setRuleOpen(true)}><BellPlus />New alert rule</Button></>} />
+      <PageHeader
+        title="Market overview"
+        description="Where the market stands, what your watchlist is doing, and the recent filings, insider buying, options activity and off-exchange trading on file."
+        meta={<span className="font-mono text-[10px] text-muted-foreground">PRICES AS OF {index?.prices ? dateLabel(index.prices).toUpperCase() : "–"}</span>}
+        actions={<><Button size="sm" variant="outline" onClick={exportSignals}><Download />Export signals</Button><Button size="sm" onClick={() => navigate("/screener")}>Open screener<ArrowRight /></Button></>}
+      />
 
-      <section className="mb-4 grid grid-cols-2 overflow-hidden border bg-surface xl:grid-cols-4">
-        {stats.map((stat, index) => <div key={stat.label} className={cn("p-3 md:p-4", index % 2 === 0 && "border-r", index < 2 && "border-b xl:border-b-0", index === 1 && "xl:border-r", index === 2 && "xl:border-r")}><div className="font-condensed text-[10px] uppercase tracking-[0.11em] text-muted-foreground">{stat.label}</div><div className={cn("mt-2 font-mono text-xl tracking-tight md:text-2xl", stat.tone === "up" && "text-market-up")}>{stat.value}</div><div className="mt-1 truncate text-[11px] text-muted-foreground">{stat.detail}</div></div>)}
+      <section className="mb-4 overflow-hidden border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+          <div className="text-xs text-muted-foreground">Market returns for the selected period</div>
+          <div className="segmented">{PERIODS.map((item) => <button key={item} data-active={period === item} onClick={() => setPeriod(item)}>{item}</button>)}</div>
+        </div>
+        <div className="grid grid-cols-2 divide-x divide-y md:grid-cols-4 md:divide-y-0">
+          <Stat label="S&P 500" value={signedPercent(spyReturn)} detail={period === "YTD" ? "This year, with dividends" : `${period} return, with dividends`} tone={has(spyReturn) ? (spyReturn >= 0 ? "up" : "down") : undefined} />
+          <Stat label="Companies up over a year" value={withReturn.length ? `${Math.round((advancing / withReturn.length) * 100)}%` : "–"} detail={`${advancing.toLocaleString("en-US")} of ${withReturn.length.toLocaleString("en-US")} over $2B`} />
+          <Stat label="Median 1-year return" value={signedPercent(medianReturn)} detail="Companies over $2B" tone={has(medianReturn) ? (medianReturn >= 0 ? "up" : "down") : undefined} />
+          <Stat label="Companies on file" value={index?.list?.length ? index.list.length.toLocaleString("en-US") : "–"} detail="US-listed companies with stored data" />
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Panel title="Priority alert stream" subtitle="Ranked by recency · select any alert for evidence and invalidation" className="xl:col-span-8" contentClassName="p-0" action={<div className="segmented">{(["all", "stocks", "options", "pinned"] as const).map((tab) => <button key={tab} data-active={feedTab === tab} onClick={() => setFeedTab(tab)} className="capitalize">{tab}</button>)}</div>}>
+        <Panel title="Market signals" subtitle="Recent filings, insider buying, short interest, options activity and off-exchange trading" className="xl:col-span-8" contentClassName="p-0" action={<div className="segmented">
+          {(["all", "filing", "insider", "short", "options"] as const).map((tab) => <button key={tab} data-active={signalFilter === tab} onClick={() => setSignalFilter(tab)}>{tab === "all" ? "All" : tab === "filing" ? "Filings" : tab === "insider" ? "Insiders" : tab === "short" ? "Shorted" : "Options"}</button>)}
+        </div>}>
           <div className="divide-y divide-border/60">
-            {feed.map((alert) => <AlertFeedRow key={alert.id} alert={alert} onOpen={() => { setSelectedAlertId(alert.id); setAlertStatus(alert.id, "tracking"); }} />)}
+            {filteredSignals.map((signal) => (
+              <button key={signal.id} onClick={() => navigate(`/charts?symbol=${encodeURIComponent(signal.symbol)}`)} className="flex w-full items-start gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/35">
+                <div className="w-12 shrink-0 font-mono text-[10px] text-muted-foreground">{signal.date ? shortDate(signal.date) : "–"}</div>
+                <div className="w-14 shrink-0 font-mono text-xs font-semibold text-market-blue">{signal.symbol}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-condensed text-xs font-medium">{signal.title}</span><DirectionBadge direction={signal.tone} /></div>
+                  <div className="mt-0.5 text-[11px] leading-5 text-muted-foreground">{signal.detail}</div>
+                </div>
+              </button>
+            ))}
           </div>
-          <button onClick={() => navigate(feedTab === "options" ? "/options" : "/stocks")} className="flex min-h-10 w-full items-center justify-center gap-2 border-t text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground">Open full scanner<ArrowRight className="size-3.5" /></button>
+          {!filteredSignals.length && <EmptyState title="No signals on file" description="The site has not stored any items for this group yet." />}
         </Panel>
 
-        <Panel title="Watchlist" subtitle={`${watched.length} symbols · browser + cloud sync`} className="xl:col-span-4" contentClassName="p-0" action={<Button variant="ghost" size="sm" onClick={() => navigate("/charts")}>Charts<ArrowRight /></Button>}>
+        <Panel title="Watchlist" subtitle={`${watchlist.length} companies · saved in this browser`} className="xl:col-span-4" contentClassName="p-0" action={<Button variant="ghost" size="sm" onClick={() => navigate("/screener")}>Find companies<ArrowRight /></Button>}>
+          {watchlist.length === 0 ? (
+            <div className="p-4">
+              <p className="text-sm leading-6 text-muted-foreground">Add companies with the star beside a ticker. They show here and on the Charts page.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {STARTERS.map((symbol) => <div key={symbol} className="flex items-center gap-1 border bg-surface-inset pl-2.5"><SymbolButton symbol={symbol} navigateToChart={false} /><WatchButton symbol={symbol} compact /></div>)}
+              </div>
+            </div>
+          ) : (
+            <div className="divide-y divide-border/60">
+              {watchlist.map((symbol) => {
+                const company = companies[symbol];
+                const oneYear = company?.returns?.["1y"]?.[0] ?? null;
+                const values = sparklineFromCompany(company, 40);
+                return (
+                  <div key={symbol} className="flex items-center gap-2 px-3 py-2.5 hover:bg-accent/30">
+                    <WatchButton symbol={symbol} compact />
+                    <div className="min-w-0 flex-1">
+                      <SymbolButton symbol={symbol} />
+                      <div className="max-w-40 truncate text-[10px] text-muted-foreground">{company?.name ?? "Loading…"}</div>
+                    </div>
+                    <Sparkline values={values} positive={has(oneYear) ? oneYear >= 0 : undefined} width={56} height={22} />
+                    <div className="w-[88px] text-right">
+                      <div className="font-mono text-xs">{money(company?.close)}</div>
+                      <Change value={oneYear} className="text-[10px]" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Market leaders" subtitle="Companies over $2 billion, ranked by the selected measure" className="xl:col-span-7" contentClassName="p-0" action={<div className="segmented">
+          {(["1-year return", "Momentum", "Quality"] as const).map((tab) => <button key={tab} data-active={leaderView === tab} onClick={() => setLeaderView(tab)}>{tab}</button>)}
+        </div>}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[38rem] border-collapse">
+              <thead><tr><th className="data-head">Company</th><th className="data-head">Sector</th><th className="data-head text-right">Market value</th><th className="data-head text-right">1 year</th>{leaderView !== "1-year return" && <th className="data-head text-right">Score</th>}</tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {leaders.map((row) => {
+                  const ticker = String(row.t);
+                  const score = leaderView === "1-year return" ? row.y1 : leaderView === "Momentum" ? row.momentum_peer : row.quality_peer;
+                  return (
+                    <tr key={ticker} className="tape-row cursor-pointer" onClick={() => navigate(`/charts?symbol=${encodeURIComponent(ticker)}`)}>
+                      <td className="data-cell"><div className="flex items-center gap-1"><WatchButton symbol={ticker} compact /><SymbolButton symbol={ticker} navigateToChart={false} /></div><span className="block max-w-48 truncate text-[10px] text-muted-foreground">{String(row.name || "")}</span></td>
+                      <td className="data-cell font-sans text-[11px] text-muted-foreground">{String(row.sector || "–")}</td>
+                      <td className="data-cell text-right">{compactMoney(row.cap as number)}</td>
+                      <td className="data-cell text-right"><Change value={row.y1 as number} /></td>
+                      {leaderView !== "1-year return" && <td className="data-cell text-right">{has(score as number) ? Math.round(score as number) : "–"}</td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!leaders.length && <EmptyState title="No ranked companies" description="The company measures did not load." />}
+        </Panel>
+
+        <Panel title="Sector returns" subtitle={`Weighted by market value, ${period === "YTD" ? "this year" : `over ${period}`}`} className="xl:col-span-5" contentClassName="p-3">
+          {sectors.length ? <div className="space-y-3">
+            {sectors.map((sector) => {
+              const change = sector.change as number;
+              const max = Math.max(...sectors.map((item) => Math.abs(item.change as number)), 0.0001);
+              const width = Math.min(100, (Math.abs(change) / max) * 48);
+              return (
+                <div key={sector.name}>
+                  <div className="mb-1 flex items-center justify-between gap-3"><span className="truncate text-xs">{sector.name}</span><Change value={change} className="text-[11px]" /></div>
+                  <div className="flex h-1.5 items-center bg-surface-inset"><div className={cn("h-full", change >= 0 ? "bg-market-up" : "bg-market-down")} style={{ width: `${Math.max(2, width)}%`, marginLeft: change < 0 ? `${50 - width}%` : "50%" }} /></div>
+                </div>
+              );
+            })}
+          </div> : <EmptyState title="No sector returns on file" description="The performance file is not on the site yet." />}
+        </Panel>
+
+        <Panel title="Recent filings" subtitle="The last 45 days at companies worth over $300 million" className="xl:col-span-4" contentClassName="p-0">
           <div className="divide-y divide-border/60">
-            {watched.map((item) => item && <div key={item.symbol} className="group flex items-center gap-2 px-3 py-2.5 hover:bg-accent/30">
-              <WatchButton symbol={item.symbol} compact />
-              <div className="min-w-0 flex-1"><SymbolButton symbol={item.symbol} /><div className="max-w-32 truncate text-[10px] text-muted-foreground">{item.name}</div></div>
-              <Sparkline values={item.sparkline} positive={item.change >= 0} width={62} height={24} />
-              <div className="w-[72px] text-right"><div className="font-mono text-xs">{money(item.price)}</div><Change value={item.change} className="text-[10px]" /></div>
-            </div>)}
+            {(index?.notable || []).slice(0, 8).map((row, i) => {
+              const [date, ticker, form, items] = row;
+              return (
+                <div key={`${ticker}-${date}-${i}`} className="px-3 py-2.5">
+                  <div className="flex items-center gap-2"><span className="font-mono text-xs font-semibold"><SymbolButton symbol={ticker} navigateToChart={false} /></span><span className="rounded-[2px] border px-1 font-mono text-[9px] text-muted-foreground">{form}</span><span className="ml-auto font-mono text-[10px] text-muted-foreground">{shortDate(date)}</span></div>
+                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{(items || []).join(", ")}</p>
+                </div>
+              );
+            })}
           </div>
+          {!(index?.notable || []).length && <EmptyState title="No recent filings on file" description="The site has not stored a filings list yet." />}
         </Panel>
 
-        <Panel title="Net options dollar flow" subtitle="Cumulative signed premium · simulated executions" className="xl:col-span-8" contentClassName="h-[260px] px-2 pb-2 pt-4" action={<span className="font-mono text-[10px] text-muted-foreground">ASK CALLS + BID PUTS / ASK PUTS + BID CALLS</span>}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={flowSeries} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="oklch(var(--border) / .38)" vertical={false} strokeDasharray="2 4" />
-              <XAxis dataKey="time" tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 10, fontFamily: "IBM Plex Mono" }} tickLine={false} axisLine={false} minTickGap={42} />
-              <YAxis tick={{ fill: "oklch(var(--muted-foreground))", fontSize: 10, fontFamily: "IBM Plex Mono" }} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value.toFixed(0)}M`} width={52} />
-              <Tooltip contentStyle={{ background: "oklch(var(--popover))", border: "1px solid oklch(var(--border))", borderRadius: 2, fontFamily: "IBM Plex Mono", fontSize: 11 }} formatter={(value) => [`$${Number(value).toFixed(2)}M`, "Net premium"]} labelFormatter={(label) => `${label} ET`} />
-              <Area type="monotone" dataKey="premium" stroke="oklch(var(--market-up))" strokeWidth={1.8} fill="oklch(var(--market-up) / .09)" isAnimationActive={false} />
-            </AreaChart>
-          </ResponsiveContainer>
-        </Panel>
-
-        <Panel title="Sector pressure" subtitle="Price change + signed option premium" className="xl:col-span-4" contentClassName="p-3">
-          <div className="space-y-3">
-            {sectorPerformance.map((sector) => <div key={sector.sector}>
-              <div className="mb-1 flex items-center justify-between gap-3"><span className="truncate text-xs">{sector.sector}</span><Change value={sector.change} className="text-[10px]" /></div>
-              <div className="flex h-1.5 items-center bg-surface-inset"><div className={cn("h-full", sector.flow >= 0 ? "bg-market-up" : "bg-market-down")} style={{ width: `${Math.min(100, 18 + Math.abs(sector.flow))}%`, marginLeft: sector.flow < 0 ? `${Math.max(0, 82 - Math.abs(sector.flow))}%` : 0 }} /></div>
-              <div className="mt-1 text-right font-mono text-[9px] text-muted-foreground">{sector.flow >= 0 ? "+" : "−"}${Math.abs(sector.flow).toFixed(1)}M flow</div>
-            </div>)}
+        <Panel title="Insider buying" subtitle="Directors, officers and large holders buying in the market, last 30 days" className="xl:col-span-4" contentClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead><tr><th className="data-head">Company</th><th className="data-head text-right">Insiders</th><th className="data-head text-right">Dollars</th><th className="data-head text-right">Last buy</th></tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {(index?.insiders || []).slice(0, 8).map((row, i) => {
+                  const [ticker, count, dollars, date, many] = row;
+                  return <tr key={`${ticker}-${i}`} className="tape-row"><td className="data-cell"><SymbolButton symbol={ticker} navigateToChart={false} />{many && <span className="ml-1 text-market-amber" title="Three or more insiders bought within a month">★</span>}</td><td className="data-cell text-right">{count}</td><td className="data-cell text-right">{compactMoney(dollars)}</td><td className="data-cell text-right text-muted-foreground">{shortDate(date)}</td></tr>;
+                })}
+              </tbody>
+            </table>
           </div>
+          {!(index?.insiders || []).length && <EmptyState title="No insider buying on file" description="The site has not stored Form 4 buying yet." />}
         </Panel>
 
-        <Panel title="Top post-alert performance" subtitle="Maximum gain since detection · not a realized return" className="xl:col-span-5" contentClassName="p-0">
-          <div className="overflow-x-auto"><table className="w-full border-collapse"><thead><tr><th className="data-head">Symbol</th><th className="data-head">Setup</th><th className="data-head text-right">Alert</th><th className="data-head text-right">High</th><th className="data-head text-right">Max gain</th></tr></thead><tbody>
-            {[...allAlerts].sort((a, b) => b.gain - a.gain).slice(0, 6).map((alert) => <tr key={alert.id} className="tape-row cursor-pointer" onClick={() => setSelectedAlertId(alert.id)}><td className="data-cell"><SymbolButton symbol={alert.symbol} navigateToChart={false} /></td><td className="data-cell font-sans text-[11px]">{alert.alertType}</td><td className="data-cell text-right">{money(alert.alertPrice)}</td><td className="data-cell text-right">{money(alert.high)}</td><td className="data-cell text-right text-market-up">+{alert.gain.toFixed(2)}%</td></tr>)}
-          </tbody></table></div>
+        <Panel title="Most shorted" subtitle="Shares sold short as a share of all shares, latest report" className="xl:col-span-4" contentClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead><tr><th className="data-head">Company</th><th className="data-head text-right">Shorted</th><th className="data-head text-right">Days to cover</th><th className="data-head text-right">Change</th></tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {(index?.shorted || []).slice(0, 8).map((row, i) => {
+                  const [ticker, share, days, change] = row;
+                  return <tr key={`${ticker}-${i}`} className="tape-row"><td className="data-cell"><SymbolButton symbol={ticker} navigateToChart={false} /></td><td className="data-cell text-right">{percent(share)}</td><td className="data-cell text-right">{has(days) ? days.toFixed(1) : "–"}</td><td className="data-cell text-right"><Change value={change} /></td></tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+          {!(index?.shorted || []).length && <EmptyState title="No short interest on file" description="The site has not stored a short interest report yet." />}
         </Panel>
 
-        <Panel title="Catalyst monitor" subtitle="Synthetic scenario headlines · relevance ranked" className="xl:col-span-7" contentClassName="p-0" action={<Button variant="ghost" size="sm" onClick={() => navigate("/news")}>All news<ArrowRight /></Button>}>
-          <div className="divide-y divide-border/60">{[...news].sort((a, b) => b.relevance - a.relevance).slice(0, 5).map((item) => <button key={item.id} onClick={() => navigate(`/news?symbol=${item.symbol}`)} className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-accent/30"><span className="mt-0.5 w-12 shrink-0 font-mono text-xs font-semibold text-market-blue">{item.symbol}</span><span className="min-w-0 flex-1"><span className="line-clamp-1 text-xs font-medium">{item.headline}</span><span className="mt-1 block font-mono text-[9px] uppercase tracking-wide text-muted-foreground">{item.source} · {item.category} · relevance {item.relevance}</span></span><DirectionBadge direction={item.sentiment}><span className="sr-only">{item.sentiment}</span></DirectionBadge></button>)}</div>
+        <Panel title="Options activity" subtitle={index?.flow?.at ? `Estimated premium at the latest quotes, ${dateLabel(index.flow.at)}` : "Market-wide options activity"} className="xl:col-span-12" contentClassName="p-0" action={<Button variant="ghost" size="sm" onClick={() => navigate("/options")}>Company options<ArrowRight /></Button>}>
+          {flowList.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[62rem] border-collapse">
+                <thead><tr><th className="data-head">Company</th><th className="data-head">Expiry</th><th className="data-head">Type</th><th className="data-head text-right">Strike</th><th className="data-head text-right">Price</th><th className="data-head text-right">Volume</th><th className="data-head text-right">Open interest</th><th className="data-head text-right">Volume / OI</th><th className="data-head text-right">Est. premium</th></tr></thead>
+                <tbody className="divide-y divide-border/60">
+                  {flowList.map((row) => <tr key={row.id} className="tape-row">
+                    <td className="data-cell"><SymbolButton symbol={row.symbol} navigateToChart={false} /></td>
+                    <td className="data-cell">{shortDate(row.expiry)}</td>
+                    <td className={cn("data-cell", row.right === "C" ? "text-market-up" : "text-market-down")}>{row.right === "C" ? "Call" : "Put"}</td>
+                    <td className="data-cell text-right">{money(row.strike)}</td>
+                    <td className="data-cell text-right">{money(row.price)}</td>
+                    <td className="data-cell text-right">{row.volume.toLocaleString("en-US")}</td>
+                    <td className="data-cell text-right">{row.openInterest.toLocaleString("en-US")}</td>
+                    <td className="data-cell text-right">{has(row.volumeOi) ? `${row.volumeOi.toFixed(1)}×` : "–"}</td>
+                    <td className="data-cell text-right font-semibold">{compactMoney(row.premium)}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+              <p className="border-t px-3 py-2 text-[11px] leading-5 text-muted-foreground">Premium is the midpoint of the bid and ask (or the last trade when no two-sided quote) times volume times 100, an estimate. It does not show whether a trade was a buy or a sell.</p>
+            </div>
+          ) : <EmptyState title="No option quotes on file" description="Option chains are stored separately; when they arrive, the largest and most unusual contracts show here." />}
         </Panel>
       </div>
-      <div className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-muted-foreground"><TrendingUp className="mt-0.5 size-3.5 shrink-0" />Scores measure rule strength and liquidity confirmation, not expected profitability. Validate every anomaly against price action, catalyst, spread, and your own risk plan.</div>
-      <RuleBuilder open={ruleOpen} onOpenChange={setRuleOpen} />
     </>
   );
-}
-
-function AlertFeedRow({ alert, onOpen }: { alert: Alert; onOpen: () => void }) {
-  return (
-    <button onClick={onOpen} className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent/40">
-      <div className="w-[58px] shrink-0 font-mono text-[10px] text-muted-foreground">{tapeTime(alert.timestamp, false)}<div className="mt-1 text-[8px] uppercase">{alert.kind === "stock" ? "STOCK" : "OPTION"}</div></div>
-      <div className="w-14 shrink-0 font-mono text-xs font-semibold group-hover:text-market-up">{alert.symbol}</div>
-      <div className="hidden w-24 shrink-0 sm:block"><DirectionBadge direction={alert.direction} /></div>
-      <div className="min-w-0 flex-1"><div className="truncate font-condensed text-xs font-medium">{alert.alertType}{alert.kind === "option" && <span className="ml-2 font-mono text-[10px] font-normal text-muted-foreground">${alert.strike}{alert.right} · {alert.expiration.slice(5)}</span>}</div><div className="mt-0.5 truncate text-[11px] text-muted-foreground">{alert.reason}</div></div>
-      <div className="hidden text-right md:block"><div className="font-mono text-xs">{money(alert.last, alert.last < 5 ? 3 : 2)}</div><div className={cn("font-mono text-[10px]", alert.gain >= 0 ? "text-market-up" : "text-market-down")}>{alert.gain >= 0 ? "+" : ""}{alert.gain.toFixed(2)}%</div></div>
-      <ScoreBadge score={alert.score} />
-    </button>
-  );
-}
-
-function median(values: number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
-  if (!sorted.length) return 0;
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }

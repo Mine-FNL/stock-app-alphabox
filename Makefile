@@ -135,6 +135,12 @@ data:             ## work out every page's data from what was fetched
 serve:            ## run it locally on http://localhost:8800/
 	scripts/serve.sh
 
+signalforge:      ## build the Terminal page (source in signalforge/) into web/
+	cd signalforge && npm ci --no-audit --no-fund && npm test && npm run build
+
+test-signalforge: ## run the Terminal's tests (source in signalforge/)
+	cd signalforge && npm ci --no-audit --no-fund && npm test
+
 test:
 	$(PY) -m pytest -q tests
 

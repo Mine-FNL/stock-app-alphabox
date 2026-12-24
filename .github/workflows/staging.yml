@@ -64,6 +64,7 @@ jobs:
           git worktree add -q --detach ../staged "$REF"
           ln -s "$PWD/.venv" ../staged/.venv
           make -C ../staged test
+          if [ -d ../staged/signalforge ]; then cd ../staged/signalforge && npm ci --no-audit --no-fund && npm test; fi
 
       - name: AWS key
         uses: aws-actions/configure-aws-credentials@v4

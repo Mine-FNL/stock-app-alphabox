@@ -175,6 +175,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Terminal tests
+        run: if [ -d signalforge ]; then cd signalforge && npm ci --no-audit --no-fund && npm test; fi
+
       - name: Build (the pages' data, then the Data page's status)
         run: |
           make data
