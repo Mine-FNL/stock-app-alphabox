@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news ingest-economy fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news ingest-economy ingest-transcripts fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -59,6 +59,10 @@ ingest-economy:   ## US economy series from the St. Louis Fed's free CSV downloa
 	$(PY) scripts/fetch.py economy
 	scripts/sync_s3.sh push
 
+ingest-transcripts: ## recent earnings-call transcript links from public Motley Fool quote pages for the Research Transcripts screen, then store them on S3
+	$(PY) scripts/fetch.py transcripts --workers 5
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -72,6 +76,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_estimates.py
 	$(PY) scripts/build_news.py
+	$(PY) scripts/build_transcripts.py
 	$(PY) scripts/build_profile.py
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py

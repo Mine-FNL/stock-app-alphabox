@@ -2,7 +2,7 @@
 # Share the app's raw data through the S3 bucket in settings.toml (the trading project's, same layout: raw/<dataset>/<UTC time>/).
 #   scripts/sync_s3.sh pull           bring down only what the build reads (scripts/pick_raw.py): each Sharadar table's newest
 #                                     whole-market snapshot and the daily fetches after it, the newest Yahoo (funds, fund facts,
-#                                     cross-listed, estimates, news, profiles), French and St. Louis Fed economy folders, the newest
+#                                     cross-listed, estimates, news, profiles), French, St. Louis Fed economy and Motley Fool transcript folders, the newest
 #                                     quarter of the SEC's fund holdings, every batch of bond term sheets, every 8-K fetch's
 #                                     filings.jsonl.gz (not its docs.zip), the insider trading data sets and forms, every FINRA short
 #                                     selling fetch, and the newest two Form 13F institutional holdings data sets
@@ -22,7 +22,7 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'french-factors/*' --include 'fred/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
@@ -37,6 +37,7 @@ case "${1:-}" in
       aws s3 ls --recursive "$BUCKET/raw/yahoo-news/" >> "$LIST" || echo "no company news pulled: raw/yahoo-news/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/yahoo-profile/" >> "$LIST" || echo "no profiles pulled: raw/yahoo-profile/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/fred/" >> "$LIST" || echo "no economy data pulled: raw/fred/ is empty, or this key can't list it" >&2
+      aws s3 ls --recursive "$BUCKET/raw/transcripts/" >> "$LIST" || echo "no transcript links pulled: raw/transcripts/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-8k/" >> "$LIST" || echo "no 8-K text pulled: raw/sec-8k/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-form4/" >> "$LIST" || echo "no insider trading pulled: raw/sec-form4/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/sec-13f/" >> "$LIST" || echo "no institutional holdings pulled: raw/sec-13f/ is empty, or this key can't list it" >&2
@@ -63,7 +64,7 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors $([[ -d yahoo-funds ]] && echo yahoo-funds) $([[ -d yahoo-crosslist ]] && echo yahoo-crosslist) $([[ -d yahoo-estimates ]] && echo yahoo-estimates) $([[ -d yahoo-news ]] && echo yahoo-news) $([[ -d yahoo-profile ]] && echo yahoo-profile) $([[ -d fred ]] && echo fred) $([[ -d sec-nport ]] && echo sec-nport) $([[ -d sec-8k ]] && echo sec-8k) $([[ -d sec-form4 ]] && echo sec-form4) $([[ -d sec-13f ]] && echo sec-13f) $([[ -d finra-short ]] && echo finra-short) -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' \) 2>/dev/null | sort)
+    here=$(cd "$RAW" && find sharadar yahoo-risk-funds french-factors $([[ -d yahoo-funds ]] && echo yahoo-funds) $([[ -d yahoo-crosslist ]] && echo yahoo-crosslist) $([[ -d yahoo-estimates ]] && echo yahoo-estimates) $([[ -d yahoo-news ]] && echo yahoo-news) $([[ -d yahoo-profile ]] && echo yahoo-profile) $([[ -d fred ]] && echo fred) $([[ -d transcripts ]] && echo transcripts) $([[ -d sec-nport ]] && echo sec-nport) $([[ -d sec-8k ]] && echo sec-8k) $([[ -d sec-form4 ]] && echo sec-form4) $([[ -d sec-13f ]] && echo sec-13f) $([[ -d finra-short ]] && echo finra-short) -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)
     (( missing == 0 )) || { echo "FAILED: $missing files are not on S3" >&2; exit 1; }

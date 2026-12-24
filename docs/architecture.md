@@ -3,11 +3,12 @@
 ## The shape of it
 
 ```
-Sharadar (paid) ─┐
-Yahoo Finance ───┤  ingest: fetch.py ─► data/raw/<source>/<UTC time>/  ─► S3 (shared with the trading project)
-Ken French ──────┤                         written once, never edited
-St. Louis Fed ───┤
-SEC (N-PORT, FWP, 13F, 8-K, Form 4)┘
+Sharadar (paid) ──────────┐
+Yahoo Finance ────────────┤  ingest: fetch.py ─► data/raw/<source>/<UTC time>/  ─► S3 (shared with the trading project)
+Ken French ───────────────┤                         written once, never edited
+St. Louis Fed ────────────┤
+SEC (N-PORT, FWP, 13F, 8-K, Form 4) ┤
+Motley Fool quote pages ──┘
                           build: extract.py ─► build_*.py ─► data/derived/  (JSON, rebuildable any time)
                           deploy: deploy_cloudflare.sh ─► Cloudflare Worker "stock-app": web/ + data as static files,
                                                           plus worker.js (Data page password, /api/v1)
@@ -28,6 +29,7 @@ is sent anywhere).
 | Yahoo Finance news (`yfinance`) | Recent company headlines: title, publisher, UTC time, link (no article text, summaries or thumbnails) | Weekday mornings | Unofficial; one compact gzipped snapshot in `raw/yahoo-news/` |
 | Yahoo Finance profiles (`yfinance`) | Company description, employees, address, executives and reported pay, governance risk scores | Sundays 06:00 UTC | Unofficial; one compact gzipped snapshot in `raw/yahoo-profile/` |
 | Yahoo Finance chart (live proxy) | Latest quote and one day of 5-minute bars (pre, regular and post market), fetched only when asked | On demand from the Worker, cached 60 seconds in Cloudflare's cache | Unofficial; not stored in `data/raw/` or S3; may be delayed or rate-limited; only on Cloudflare (`cloudflare/intraday.js`) |
+| Motley Fool quote pages | Recent earnings-call transcript links: date, title and link only (never the article page or transcript text) | Weekly (Mondays 05:00 UTC) | Free, public pages; unofficial and page markup can change. One compact gzipped snapshot in `raw/transcripts/`; coverage is partial |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | St. Louis Fed (FRED) | US Treasury constant-maturity yields, curve and credit spreads, fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial production, VIX and WTI crude oil | Weekly (Saturdays 05:00 UTC) | Free, keyless CSV downloads; one compact gzipped snapshot in `raw/fred/` |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text, Form 4 insider trades | Weekly / daily as configured | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
@@ -51,7 +53,8 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 - Builders that add to each company JSON after `build_stock_pages.py` (and run in this order in `make data`):
   `build_estimates.py` (analyst estimates, ratings, price targets, next ex-dividend and payment dates and recent changes as `est`,
   plus the compact market-wide `calendar.json` of upcoming earnings and dividend events for the next 60 days), `build_news.py` (latest 20
-  headlines as `news`), `build_profile.py` (company description, people and governance as `prof`), `build_liquidity.py` (`liq`),
+  headlines as `news`), `build_transcripts.py` (latest 8 earnings-call transcript links as `tr`: date, title and link only),
+  `build_profile.py` (company description, people and governance as `prof`), `build_liquidity.py` (`liq`),
   `build_insiders.py` (Form 4 market buys and sells as `ins`, plus the market-wide insider buying list), `build_short.py`
   (FINRA short interest and short volume as `short`, plus the most-shorted list), `build_holders.py` (US mutual funds and ETFs
   holding each company from Form N-PORT as `own`: latest filing per series including amendments, concentration and total shares),
@@ -113,18 +116,20 @@ Separate scheduled workflows keep the slower or newer sources on S3; the next re
 - `.github/workflows/yahoo-profile.yml` fetches company profiles Sundays 06:00 UTC into `raw/yahoo-profile/` and pushes it.
 - `.github/workflows/fred-economy.yml` fetches the St. Louis Fed's public CSV series Saturdays 05:00 UTC into `raw/fred/` and
   pushes the snapshot; no new secrets (existing AWS key only).
+- `.github/workflows/fool-transcripts.yml` fetches Motley Fool earnings-call transcript links Mondays 05:00 UTC into
+  `raw/transcripts/` and pushes the snapshot; existing AWS key only. Coverage is partial and the page layout can change.
 
 Secrets live in GitHub Actions (AWS key of the IAM user `stock-app-refresh`, limited by `.github/aws-policy.json` to list, read
 and add on the raw folders, never delete; Cloudflare token and account; the Sharadar key; `SEC_CONTACT`). The IAM user's inline
-policy must be kept the same as `.github/aws-policy.json`; the economy workflow adds `raw/fred/*` to the policy file, which the
-owner must also add to the IAM user before it can store snapshots.
+policy must be kept the same as `.github/aws-policy.json`; the economy and transcript workflows add `raw/fred/*` and
+`raw/transcripts/*` to the policy file, which the owner must also add to the IAM user before they can store snapshots.
 
 ## In the browser
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
   `intraday.js` (the Price screen's optional Intraday box: Load intraday/Refresh, tiles, SVG candles and volume in New York
-  time, previous-close guide line, plain fallback when the route or feed is unavailable),
+  time, previous-close guide line, plain fallback when the route or feed is unavailable), `transcripts.js` (the Transcripts screen),
   `profile.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js`, `inst.js`, `news.js`, `performance.js`, `debt.js`,
   `funds.js` (the Funds & ETFs screen on Rankings), `calendar.js` (the Calendar screen on Rankings), `economy.js` (the Economy screen on Rankings), `vol.js`, `risk-math.js` /
   `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
@@ -138,9 +143,11 @@ Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths 
 against sample files, bonds and N-PORT parsing, Form 13F reading, CUSIP matching, amendments, fund-holder matching, filings
 categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, economy CSV parsing,
 fetch/retry and partial snapshots, year-over-year and change sums, yield-curve date selection, the economy builder and missing
-raw case, news parsing, profiles, fund facts, intraday parsing, host fallback, timeout and cache behaviour, the API intraday
-route with a mocked Worker binding and the intraday screen's formats, and the maths and formatting of the Dividends,
-Technicals, Seasonality, Analysts, Institutions, Funds, Calendar and Economy screens. Node is needed.
+categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, economy CSV parsing,
+fetch/retry and partial snapshots, year-over-year and change sums, yield-curve date selection, the economy builder and missing
+raw case, news parsing, transcript link parsing and formatting, profiles, fund facts, intraday parsing, host fallback, timeout and
+cache behaviour, the API intraday route with a mocked Worker binding and the intraday screen's formats, and the maths and
+formatting of the Dividends, Technicals, Seasonality, Analysts, Institutions, Funds, Calendar, Economy and Transcripts screens. Node is needed.
 
 ## Decisions and why
 

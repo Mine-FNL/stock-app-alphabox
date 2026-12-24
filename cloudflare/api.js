@@ -82,6 +82,8 @@ const SECTIONS = {
   filings: (ix, c) => ({ticker: c.t, sec_filings_url: c.sec, filings: (c.events || []).map(([date, items, flag, form = "8-K", url]) => ({date, form: {"13G": "SC 13G", "13D": "SC 13D", NT: "NT 10-K/10-Q", TO: "SC TO"}[form] || form, items, often_negative: !!flag, url: url || null}))}),
   // recent company headlines (scripts/build_news.py): links go to the publishers' pages; only headlines, publishers and times are stored
   news: (ix, c) => ({ticker: c.t, data_as_of: ix.news ?? null, news: (Array.isArray(c.news) ? c.news : []).filter(r => Array.isArray(r) && r.length >= 4 && /^https?:/i.test(String(r[3]))).map(([published, title, publisher, url]) => ({published, title, publisher, url}))}),
+  // recent earnings-call transcript links (scripts/build_transcripts.py): titles, dates and links to the publisher's pages only
+  transcripts: (ix, c) => ({ticker: c.t, data_as_of: ix.transcripts ?? null, transcripts: (Array.isArray(c.tr) ? c.tr : []).filter(r => Array.isArray(r) && r.length >= 3 && /^https:\/\//i.test(String(r[2]))).map(([date, title, url]) => ({date, title, publisher: "Motley Fool", url}))}),
   // how easily the shares trade (scripts/build_liquidity.py); the price move uses the square-root rule at a fifth of each day's trading
   liquidity: (ix, c) => { const L = c.liq; if (!L) return {ticker: c.t, liquidity: null}; const move = q => c.m?.vol ? round(c.m.vol / Math.sqrt(252) * Math.sqrt(q / L.adv)) : null;
     return {ticker: c.t, dollars_traded_a_day: L.adv, share_of_company_traded_a_day: L.turn, price_move_per_1m_traded: L.impact, this_month_vs_past_year: L.rel, share_of_days_without_trades: L.quiet,
@@ -266,7 +268,7 @@ async function search(env, o, q) {
 async function meta(env, o) {
   const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json"),
     ec = await file(env, o, "stock-data/economy.json");
-  return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
+  return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, transcripts: ix.transcripts ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
     companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
     funds: fd ? {count: fd.funds.length, prices: fd.as_of, facts_fetched: fd.facts ?? null} : null,
     economy: ec ? {as_of: ec.as_of ?? null, fetched: ec.fetched ?? null} : null,
@@ -277,7 +279,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, profile, financials, valuation, prices?days=N, peers, filings, news, transcripts, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],

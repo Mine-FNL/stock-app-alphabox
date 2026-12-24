@@ -18,7 +18,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 - **Little explanatory text.** The owner had most of it cut on 2026-12-23. What remains says what a chart asks and how to read
   it, briefly.
 - **No disclaimers, no "not investment advice" footer, no naming of data sources on the pages.** (The Data page, behind a
-  password, is where sources live. News shows the publisher beside each headline.)
+  password, is where sources live. News and Transcripts show the publisher beside each item.)
 
 ## The pages
 
@@ -68,6 +68,7 @@ them:
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad, and insider buying and selling in the market from Form 4 |
 | News | NEWS | Recent company headlines, newest first: published time (UTC), publisher, headline linked to the publisher's page; "No recent news on file" when none is stored (`web/news.js`) |
+| Transcripts | TRNS | Recent earnings-call transcripts, newest first: date, publisher, title linked to the publisher's page; "Opens the transcript on the publisher's page."; "No earnings-call transcripts on file." when none is stored (`web/transcripts.js`) |
 | Fund holders | OWN | US mutual funds and ETFs holding the shares: how many, the reported value, how much of that value sits with the 5 and 10 largest holders, total shares when every fund reports them, estimated share of shares outstanding where single-class, and the largest holders by value, from quarterly reports that lag (`web/holders.js`) |
 | Institutions | INST | Who among large managers reports holding the company's shares: total reported value, number of filers, latest report date, the share of reported value in the ten largest holders, and the 20 largest holders with shares and change on the prior quarter (`web/inst.js`) |
 | Full report | ALL | Everything on one page, to read through or print |
@@ -175,12 +176,13 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors, fund count and dates, economy dates |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, profile, financials, valuation, prices?days=N, peers, filings, news, transcripts, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
 | `GET /api/v1/stocks/{ticker}/analysts` | Analyst estimates, price targets, rating distribution and trend, revisions, surprises and recent rating changes |
 | `GET /api/v1/stocks/{ticker}/institutions` | Quarterly institutional holdings: report dates, total reported value, filers, the 20 largest holders and their share changes on the prior quarter |
 | `GET /api/v1/stocks/{ticker}/fund_holders` | US mutual funds and ETFs holding the shares: quarter, value, funds, top holders and concentration |
 | `GET /api/v1/stocks/{ticker}/profile` | Company description, employees, headquarters, executives/pay and governance scores |
 | `GET /api/v1/stocks/{ticker}/news` | Recent company headlines with publisher, UTC time and link |
+| `GET /api/v1/stocks/{ticker}/transcripts` | Recent earnings-call transcript dates, titles, publisher and links |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
@@ -190,16 +192,17 @@ private document describing it.
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders outside the site. No full article text (news shows headlines, publishers and links to the publishers' pages). The daily prices are closes; the Price screen's optional Intraday box loads delayed 5-minute bars on request when the Cloudflare route can reach the feed, and otherwise shows plain words. It's not commercial and has no licence yet.
+No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders outside the site. No full article or transcript text (news and transcripts show headlines or titles, publishers, dates and links to the publishers' pages). The daily prices are closes; the Price screen's optional Intraday box loads delayed 5-minute bars on request when the Cloudflare route can reach the feed, and otherwise shows plain words. It's not commercial and has no licence yet.
 
 Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
 every company has them); calendar dates come from company and analyst indications and can change, estimated earnings dates are
 not confirmed, and ex-dividend and payment dates are missing for some companies; news keeps only headline, publisher, time and
 link; company profiles come from Yahoo and pay is as reported; intraday quotes and 5-minute bars come from Yahoo's public chart
 endpoint through the Cloudflare Worker, are unofficial, can be delayed, missing or rate-limited, and are never stored;
-institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in US-listed
-shares (filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not have to
-report, and shared discretion can count the same shares more than once); fund holders come from quarterly Form N-PORT reports by
-US mutual funds and ETFs and lag a few months; fund facts are Yahoo's latest reported profile data and some fields are often
-missing; economy figures come from the St. Louis Fed's public CSV downloads (yields and rates daily, prices and jobs monthly, GDP
-quarterly), lag their period, are revised, and a missing reading shows as a dash.
+transcripts are links to public Motley Fool pages and keep only the date, title and link (not every company has them, coverage
+varies, and the page structure can change); institutions counts long share positions reported on quarterly Form 13F filings by
+managers with over $100 million in US-listed shares (filings can lag up to 45 days, options, bonds and non-matching share classes
+are left out, some owners do not have to report, and shared discretion can count the same shares more than once); fund holders come
+from quarterly Form N-PORT reports by US mutual funds and ETFs and lag a few months; fund facts are Yahoo's latest reported profile
+data and some fields are often missing; economy figures come from the St. Louis Fed's public CSV downloads (yields and rates daily,
+prices and jobs monthly, GDP quarterly), lag their period, are revised, and a missing reading shows as a dash.
