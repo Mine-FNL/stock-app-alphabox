@@ -102,7 +102,7 @@ Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scri
 
 **Bond maturities.** `scripts/build_bond_expiries.py` reads `bonds.parquet` (from `extract.py bonds`) and the ticker table and writes `bond-expiries.json` for the Bonds page and API: every bond of a listed company due today or later, with due date (or only the year when the term sheet gave no day), coupon, floating and convertible flags, currency, amount sold, US fund holdings and price, plus a per-year summary. A bond no US fund holds and with no term sheet in the past year is missing; US fund holdings are quarterly and lag.
 
-The IAM user `stock-app-refresh` needs `raw/fred/*`, `raw/transcripts/*` and `raw/chokepoints/*` added to its inline policy to match `.github/aws-policy.json` before the workflows can store their snapshots.
+The IAM user `stock-app-refresh` gets its rights from the managed policy `stock-app-refresh-raw-and-run-log`, which must stay the same as `.github/aws-policy.json`; a fetch that writes a folder missing from it fails with AccessDenied.
 
 Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zip` in one folder)? `python scripts/fetch.py sharadar --import <folder>` stores them without downloading. On the same disk it hard-links them.
 
@@ -187,7 +187,7 @@ To use your own domain, open the project in the Cloudflare dashboard (Workers & 
 2. `make data`
 3. `make cloudflare`
 
-Separate scheduled workflows keep the slower sources fresh on S3; the next refresh builds them into the pages: analyst estimates Mondays and Thursdays 05:30 UTC (`.github/workflows/yahoo-estimates.yml`), company news weekday mornings (`.github/workflows/yahoo-news.yml`), company profiles Sundays 06:00 UTC (`.github/workflows/yahoo-profile.yml`), economy series Saturdays 05:00 UTC (`.github/workflows/fred-economy.yml`), earnings-call transcript links Mondays 05:00 UTC (`.github/workflows/fool-transcripts.yml`), Form 13F data sets on the 10th of each month (`.github/workflows/sec-13f.yml`), and fund facts in the Monday refresh. All of them, and the other raw folders they write, need the IAM user `stock-app-refresh` inline policy kept the same as `.github/aws-policy.json`; the economy, transcript and shipping fetches add `raw/fred/*`, `raw/transcripts/*` and `raw/chokepoints/*` to that policy.
+Separate scheduled workflows keep the slower sources fresh on S3; the next refresh builds them into the pages: analyst estimates Mondays and Thursdays 05:30 UTC (`.github/workflows/yahoo-estimates.yml`), company news weekday mornings (`.github/workflows/yahoo-news.yml`), company profiles Sundays 06:00 UTC (`.github/workflows/yahoo-profile.yml`), economy series Saturdays 05:00 UTC (`.github/workflows/fred-economy.yml`), earnings-call transcript links Mondays 05:00 UTC (`.github/workflows/fool-transcripts.yml`), Form 13F data sets on the 10th of each month (`.github/workflows/sec-13f.yml`), and fund facts in the Monday refresh. All of them, and the other raw folders they write, need the IAM user `stock-app-refresh`'s managed policy kept the same as `.github/aws-policy.json`.
 
 ## A new machine
 

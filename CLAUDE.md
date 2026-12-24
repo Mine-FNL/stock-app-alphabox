@@ -124,8 +124,10 @@ what an agent must know before changing anything.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
   app's raw folders (including `raw/sec-13f/`, `raw/yahoo-estimates/`, `raw/yahoo-news/`, `raw/yahoo-profile/`,
   `raw/yahoo-funds/`, `raw/fred/`, `raw/chokepoints/` and `raw/transcripts/`) and `stock-app/status/`, and nothing else, with no delete. Widen it
-  only on the owner's word, and keep the file and the user's inline policy the same. The `raw/fred/*`, `raw/chokepoints/*` and `raw/transcripts/*`
-  entries are in `.github/aws-policy.json`; the owner must add them to the IAM user's inline policy too.
+  only on the owner's word, and keep the file and AWS the same. In AWS it is the managed policy `stock-app-refresh-raw-and-run-log`
+  attached to the user (2026-12-24: the folder list outgrew the 2,048-byte limit on a user's inline policies; a managed policy
+  allows 6,144). To apply the file: `aws iam create-policy-version --policy-arn arn:aws:iam::264663828013:policy/stock-app-refresh-raw-and-run-log
+  --policy-document file://.github/aws-policy.json --set-as-default` (AWS keeps at most five versions: delete the oldest first).
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.
 
