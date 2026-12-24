@@ -2,7 +2,7 @@
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
 a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Rankings** (every company
-by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
+by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown, plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -103,6 +103,11 @@ what an agent must know before changing anything.
 
 - **Pull every related repo before working, and again before a change that spans repos:** `/Users/brank/trading/scripts/pull_repos.sh`.
   It only fast-forwards, and it reports any repo it couldn't update.
+- **Local portfolio tracking is in scope now** (owner, 2026-12-24): the **Holdings & P&L** tab on Portfolio risk keeps a
+  transaction ledger per tracked portfolio in the browser (`localStorage` key `risk-ledger`; pure sums in `web/ledger.js`,
+  tests in `tests/test_portfolio_ledger.py`), with first-in first-out lots, fees, cash dividends and CSV import/export. This
+  reverses the earlier decision that portfolio monitoring stays in the trading project, for local tracking only: still no
+  server, no accounts and no execution recommendations.
 - **Other sessions often edit this repo at the same time.** Stage only your own paths (`git add <paths>`, never `-A` or `.`).
   Leave other people's edits alone, and say so if one looks wrong.
 - **End commit messages with** `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Run `make test` before committing.

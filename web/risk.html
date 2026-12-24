@@ -12,7 +12,7 @@
 <div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="risk.html" aria-current="page">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections" hidden></nav></div>
 <div id="page"><p class="muted">Loading…</p></div>
 </main><div id="tip" hidden></div>
-<script src="ui.js"></script><script src="risk-math.js"></script><script src="risk-run.js"></script><script src="brokers.js"></script><script src="xlsx.js"></script>
+<script src="ui.js"></script><script src="risk-math.js"></script><script src="risk-run.js"></script><script src="brokers.js"></script><script src="xlsx.js"></script><script src="ledger.js"></script>
 <script>
 "use strict";
 const DATA = "risk-data/", KEY = "risk-portfolio", R = RISK;
@@ -318,7 +318,7 @@ let notice = null, draft = null;
 function landing(errors, text) { notice = errors || null; draft = text ?? null; if (A && location.hash !== "#portfolio") location.hash = "#portfolio"; else portfolio(); }
 function nav(at) {
   const T = $("tabs"); T.hidden = false;
-  T.replaceChildren(h("a", {href: "#portfolio", class: "home", "aria-current": at === "portfolio" ? "page" : null}, "Portfolio"), used().length > 0 ? h("a", {href: "#compare", class: "home", "aria-current": at === "compare" ? "page" : null}, "Compare") : "", A ? h("a", {href: "#trade", class: "home", "aria-current": at === "trade" ? "page" : null}, "Test a trade") : "", ...(A ? [["sum", "Overview"], ...GROUPS.map(([n, ks]) => [ks[0], n, ks]), ["how", "Methodology"], ["all", "Full report"]].map(([k, n, ks]) => h("a", {href: "#" + k, "aria-current": (ks ? ks.includes(at) : k === at) ? "page" : null}, n)) : []).filter(Boolean));
+  T.replaceChildren(h("a", {href: "#portfolio", class: "home", "aria-current": at === "portfolio" ? "page" : null}, "Portfolio"), h("a", {href: "#ledger", class: "home", "aria-current": at === "ledger" ? "page" : null}, "Holdings & P&L"), used().length > 0 ? h("a", {href: "#compare", class: "home", "aria-current": at === "compare" ? "page" : null}, "Compare") : "", A ? h("a", {href: "#trade", class: "home", "aria-current": at === "trade" ? "page" : null}, "Test a trade") : "", ...(A ? [["sum", "Overview"], ...GROUPS.map(([n, ks]) => [ks[0], n, ks]), ["how", "Methodology"], ["all", "Full report"]].map(([k, n, ks]) => h("a", {href: "#" + k, "aria-current": (ks ? ks.includes(at) : k === at) ? "page" : null}, n)) : []).filter(Boolean));
   let U = $("subtabs"); if (!U) { U = h("nav", {id: "subtabs", class: "seg noprint", "aria-label": "Tabs in this group"}); T.after(U); }
   const g = A && group(at); U.hidden = !g; U.replaceChildren(...(g ? g[1].map(k => h("a", {href: "#" + k, "aria-current": k === at ? "page" : null}, TABS.find(z => z[0] === k)[1])) : []));
   const on = T.querySelector("[aria-current]"); if (on && (on.offsetLeft - T.offsetLeft < T.scrollLeft || on.offsetLeft - T.offsetLeft + on.offsetWidth > T.scrollLeft + T.clientWidth)) T.scrollLeft = on.offsetLeft - T.offsetLeft - 120;
@@ -343,7 +343,7 @@ function portfolio() {
     h("p", {class: "muted small privacy"}, glyph("lock"), "Your portfolios stay in this browser.")].flat(3).filter(Boolean));
 }
 function trade() { tipOff(); nav("trade"); document.title = "Test a trade · " + APP; $("page").replaceChildren(...[settings(), h("h1", {}, "Test a trade"), h("p", {class: "muted"}, `How buying, selling or shorting one position would change the risk of ${cur().name}.`), ...S.add()].flat(3).filter(Boolean)); }
-function route() { if (location.hash === "#compare" && used().length > 0) compare(); else if (A && location.hash === "#trade") trade(); else if (!A || location.hash === "#portfolio") portfolio(); else show(); }
+function route() { if (location.hash === "#ledger") ledger(); else if (location.hash === "#compare" && used().length > 0) compare(); else if (A && location.hash === "#trade") trade(); else if (!A || location.hash === "#portfolio") portfolio(); else show(); }
 function show() {
   if (!A) return; tipOff(); const tab = TABS.some(z => z[0] === location.hash.slice(1)) ? location.hash.slice(1) : "sum"; nav(tab);
   document.title = `Portfolio risk: ${TABS.find(z => z[0] === tab)[1]}` + " · " + APP; $("page").replaceChildren(...[settings(), ...S[tab]()].flat(3).filter(Boolean));
@@ -418,12 +418,202 @@ async function compare() {
     R_.length > 1 && [h("h2", {}, "Correlation between portfolios"), table(["", ...rows.filter(x => !x.sum && !source(x.p)).map(x => x.p.name)], rows.filter(x => !x.sum && !source(x.p)).map((x, i) => [go(x), ...R_[i].map(v => num(v))]))],
     shared.length > 0 && [h("h2", {}, "Held in more than one"), h("p", {}, list(shared.map(([t, k]) => `${t} (${k})`)))]].flat(3))].flat(3).filter(Boolean));
 }
+// Holdings & P&L: a transaction ledger per saved tracker, in this browser only (risk-ledger). Lots are first in, first out.
+const LKEY = "risk-ledger";
+let led = null, ledEdit = null;
+const exact = v => has(v) ? neg(v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "–";
+const sdollars = v => has(v) ? (v > 0 ? "+" : "") + exact(v) : "–";
+const qty = v => has(v) ? v.toLocaleString("en-US", {maximumFractionDigits: 6}) : "–";
+function loadLedger() {
+  try { led = LEDGER.load(localStorage.getItem(LKEY)); } catch { led = null; }
+  if (!led || !led.list.length) { const l = {id: LEDGER.newId(), name: "My portfolio", tx: []}; led = {v: 1, cur: l.id, list: [l]}; }
+  let changed = false;
+  for (const l of led.list) for (const t of l.tx) if (!t.id) { t.id = LEDGER.newId(); changed = true; }
+  if (!led.list.some(l => l.id === led.cur)) { led.cur = led.list[0].id; changed = true; }
+  if (changed) saveLedger();
+}
+function saveLedger() { try { localStorage.setItem(LKEY, LEDGER.dump(led)); } catch {} }
+const curLedger = () => led.list.find(l => l.id === led.cur) || led.list[0];
+function newLedger() {
+  let n = led.list.length + 1, name = `Portfolio ${n}`;
+  while (led.list.some(l => l.name === name)) name = `Portfolio ${++n}`;
+  const l = {id: LEDGER.newId(), name, tx: []}; led.list.push(l); led.cur = l.id; saveLedger(); return l;
+}
+const ledgerAsset = raw => { const s = String(raw ?? "").trim().replace(/^\$/, "").toUpperCase(); return s ? ctx.byKey.get(RISK_RUN.squash(IX.alias[s] || s)) || null : null; };
+const ledgerResolve = raw => { const a = ledgerAsset(raw); return a ? a[0] : null; };
+const ledgerClose = t => X[t] ? X[t][6] : null;
+const ledgerName = t => X[t] ? X[t][1] : "";
+const ledgerCompute = tx => LEDGER.compute(tx, {close: ledgerClose, name: ledgerName});
+const saveCSV = (name, text) => { const a = h("a", {download: name, href: URL.createObjectURL(new Blob(["\uFEFF" + text], {type: "text/csv;charset=utf-8"}))}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+const holdingsCSV = res => {
+  const asPct = v => v == null ? "" : +(100 * v).toFixed(4) + "%";
+  return [["Ticker", "Name", "Shares", "Latest close", "Market value", "Weight", "Cost basis", "Average cost", "Unrealized P&L", "Realized P&L", "Dividends", "Total P&L", "Return"],
+    ...res.positions.map(p => [p.ticker, p.name, p.shares, p.close ?? "", p.marketValue ?? "", asPct(p.weight), p.costBasis, p.avgCost ?? "", p.unrealized ?? "", p.realized, p.dividends, p.pnl ?? "", asPct(p.returnPct)])];
+};
+
+function ledger() {
+  tipOff(); draft = null; notice = null; ledEdit = null; nav("ledger"); document.title = "Holdings & P&L · " + APP;
+  const l0 = curLedger();
+  const shelf = h("div", {class: "book seg", role: "group", "aria-label": "Your tracked portfolios"},
+    led.list.map(l => h("button", {type: "button", "aria-pressed": String(l === l0), onclick: () => { if (l !== l0) { led.cur = l.id; ledEdit = null; saveLedger(); ledger(); } }}, l.name)),
+    h("button", {type: "button", class: "add", onclick: () => { newLedger(); ledEdit = null; ledger(); }}, "+ New portfolio"));
+  const nameIn = h("input", {class: "field", value: l0.name, "aria-label": "Portfolio name", maxlength: 60, onchange: e => { const v = e.target.value.trim(); if (v) { l0.name = v; e.target.value = v; saveLedger(); ledger(); } else e.target.value = l0.name; }});
+  const del = h("button", {class: "btn", type: "button", onclick: () => {
+    if (!confirm(`Delete ledger “${l0.name}”? Its ${l0.tx.length} transaction${ones(l0.tx.length)} will be removed.`)) return;
+    led.list = led.list.filter(x => x !== l0);
+    if (!led.list.length) { const l = {id: LEDGER.newId(), name: "My portfolio", tx: []}; led.list.push(l); }
+    led.cur = led.list[0].id; ledEdit = null; saveLedger(); ledger();
+  }}, "Delete portfolio");
+  const countEl = h("span");
+
+  const kind = h("select", {onchange: () => syncLabels()}, [["buy", "Buy"], ["sell", "Sell"], ["dividend", "Dividend"]].map(([v, t]) => h("option", {value: v}, t)));
+  const tick = h("input", {class: "field", list: "ledger-ticks", placeholder: "AAPL", autocapitalize: "characters", spellcheck: "false", autocomplete: "off"});
+  const ticks = h("datalist", {id: "ledger-ticks"});
+  const fillTicks = () => { const v = RISK_RUN.squash(tick.value); ticks.replaceChildren(...(v ? IX.assets.filter(a => RISK_RUN.squash(a[0]).startsWith(v)).concat(v.length > 2 ? IX.assets.filter(a => RISK_RUN.squash(a[1] || "").includes(v)) : []).slice(0, 8) : []).map(a => h("option", {value: a[0]}, a[1]))); };
+  tick.addEventListener("input", fillTicks);
+  const dateIn = h("input", {class: "field", type: "date", value: stamp()});
+  const sharesIn = h("input", {class: "field", inputmode: "decimal", placeholder: "10", autocomplete: "off"});
+  const priceIn = h("input", {class: "field", inputmode: "decimal", placeholder: "100", autocomplete: "off"});
+  const feeIn = h("input", {class: "field", inputmode: "decimal", placeholder: "0", autocomplete: "off"});
+  const noteIn = h("input", {class: "field", placeholder: "Optional", autocomplete: "off"});
+  const sharesT = h("span", {}, "Shares"), priceT = h("span", {}, "Price per share"), feeT = h("span", {}, "Fee (optional)");
+  const msg = h("p", {class: "note", role: "alert", hidden: true});
+  const showMsg = t => { msg.hidden = !t; msg.textContent = t || ""; };
+  const submitBtn = h("button", {class: "btn main", type: "submit"}, "Add transaction");
+  const cancelBtn = h("button", {class: "btn", type: "button", hidden: true, onclick: () => { ledEdit = null; resetForm(); }}, "Cancel");
+  const exportTxBtn = h("button", {class: "btn", type: "button", onclick: () => saveCSV(`transactions-${stamp()}.csv`, LEDGER.toCSV(l0.tx))}, "Export transactions (CSV)");
+  const fileIn = h("input", {type: "file", accept: ".csv,text/csv,text/plain", hidden: true, "aria-label": "Transactions CSV", onchange: async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; if (f.size > 1e6) return showMsg("That file is too large for a transaction list."); try { importText(await f.text()); } catch { showMsg("Couldn't read that file."); } }});
+  const importBtn = h("button", {class: "btn", type: "button", onclick: () => fileIn.click()}, "Import CSV");
+  const pasteArea = h("textarea", {placeholder: "Kind,Ticker,Date,Shares,Price,Fee,Note\nBuy,AAPL,2026-01-05,10,100,4.95,first lot", "aria-label": "Transactions to paste", style: "min-height:110px"});
+  const form = h("form", {class: "ledger-form box", onsubmit: addFromForm},
+    h("h2", {}, "Add a transaction"),
+    h("div", {class: "set"},
+      h("label", {}, "Action", kind), h("label", {}, "Ticker", tick), h("label", {}, "Date", dateIn),
+      h("label", {}, sharesT, sharesIn), h("label", {}, priceT, priceIn), h("label", {}, feeT, feeIn),
+      h("label", {class: "note-field"}, "Note", noteIn)),
+    ticks, msg,
+    h("div", {class: "set ledger-actions"}, submitBtn, cancelBtn, importBtn, exportTxBtn),
+    fileIn,
+    h("details", {class: "noprint"}, h("summary", {}, "Paste transactions"), pasteArea,
+      h("div", {class: "set"}, h("button", {class: "btn", type: "button", onclick: () => importText(pasteArea.value)}, "Import pasted rows"))));
+  const outHost = h("div", {}), txHost = h("div", {});
+
+  function syncLabels() {
+    const div = kind.value === "dividend";
+    sharesT.textContent = div ? "Shares held" : "Shares";
+    priceT.textContent = div ? "Dividend per share" : "Price per share";
+    feeT.textContent = div ? "Fee or tax (optional)" : "Fee (optional)";
+  }
+  function resetForm() {
+    kind.value = "buy"; tick.value = ""; dateIn.value = stamp(); sharesIn.value = ""; priceIn.value = ""; feeIn.value = ""; noteIn.value = "";
+    syncLabels(); ledEdit = null; submitBtn.textContent = "Add transaction"; cancelBtn.hidden = true; showMsg(""); fillTicks();
+  }
+  function editTx(t) {
+    ledEdit = t.id; kind.value = t.kind; tick.value = t.ticker; dateIn.value = t.date; sharesIn.value = String(t.shares);
+    priceIn.value = String(t.price); feeIn.value = t.fee ? String(t.fee) : ""; noteIn.value = t.note || "";
+    syncLabels(); submitBtn.textContent = "Save changes"; cancelBtn.hidden = false; showMsg(""); form.scrollIntoView({block: "nearest"}); tick.focus();
+  }
+  function addFromForm(ev) {
+    ev.preventDefault();
+    const a = ledgerAsset(tick.value);
+    if (!a) { showMsg(tick.value.trim() ? `${tick.value.trim().toUpperCase()} isn't in the data. It covers US-listed stocks, about 120 large US funds, and BTC and ETH.` : "Enter a ticker."); tick.focus(); return; }
+    const chk = LEDGER.check({kind: kind.value, ticker: a[0], date: dateIn.value, shares: sharesIn.value, price: priceIn.value, fee: feeIn.value, note: noteIn.value});
+    if (chk.errors.length) { showMsg(chk.errors.map(x => x[0].toUpperCase() + x.slice(1)).join(" ")); return; }
+    const t = {...chk.tx, id: ledEdit || LEDGER.newId()};
+    const next = (ledEdit ? l0.tx.map(x => x.id === ledEdit ? t : x) : [...l0.tx, t]).sort((x, y) => x.date.localeCompare(y.date));
+    const res = ledgerCompute(next);
+    if (res.errors.length) { showMsg(res.errors[0]); return; }
+    l0.tx = next; saveLedger(); ledEdit = null; resetForm(); draw();
+  }
+  function importText(text) {
+    const parsed = LEDGER.parseCSV(text, ledgerResolve);
+    if (parsed.errors.length) { showMsg(parsed.errors.slice(0, 4).join(" ") + (parsed.errors.length > 4 ? ` And ${parsed.errors.length - 4} more.` : "")); return; }
+    if (!parsed.rows.length) { showMsg("No transactions found in that CSV."); return; }
+    const added = parsed.rows.map(r => ({...r, id: LEDGER.newId()}));
+    const next = [...l0.tx, ...added].sort((x, y) => x.date.localeCompare(y.date));
+    const res = ledgerCompute(next);
+    if (res.errors.length) { showMsg(res.errors[0]); return; }
+    if (l0.tx.length && !confirm(`Add ${added.length} transaction${ones(added.length)} to “${l0.name}”?`)) return;
+    l0.tx = next; saveLedger(); draw(); showMsg(""); pasteArea.value = "";
+  }
+  function draw() {
+    countEl.textContent = `${l0.tx.length} transaction${ones(l0.tx.length)}`;
+    exportTxBtn.disabled = !l0.tx.length;
+    const res = ledgerCompute(l0.tx);
+    if (!l0.tx.length) txHost.replaceChildren();
+    else {
+      const rows = l0.tx.map(t => {
+        const editBtn = h("button", {class: "act", type: "button", onclick: () => editTx(t)}, "Edit");
+        const delBtn = h("button", {class: "act", type: "button", onclick: () => {
+          if (!confirm(`Delete ${LEDGER.KINDS[t.kind]} ${qty(t.shares)} ${t.ticker} on ${day(t.date)}?`)) return;
+          l0.tx = l0.tx.filter(x => x.id !== t.id); if (ledEdit === t.id) { ledEdit = null; resetForm(); } saveLedger(); draw();
+        }}, "Delete");
+        const actions = h("td", {class: "l"}, h("div", {class: "row", style: "gap:6px"}, editBtn, delBtn));
+        return [day(t.date), LEDGER.KINDS[t.kind], t.ticker, qty(t.shares), exact(t.price), exact(t.fee), h("td", {class: "l"}, t.note || ""), actions];
+      });
+      txHost.replaceChildren(h("h2", {}, `Transactions (${l0.tx.length})`), table(["Date", "Action", "Ticker", "Shares", "Price", "Fee", "Note", ""], rows));
+    }
+    if (res.errors.length) { outHost.replaceChildren(h("div", {class: "note", role: "alert"}, res.errors.join(" "))); return; }
+    if (!l0.tx.length) {
+      outHost.replaceChildren(h("div", {class: "box ledger-empty"}, h("h2", {}, "No transactions yet"), h("p", {}, "Add a buy above, or import a CSV. Cost basis uses first-in, first-out lots and profit uses the latest close.")));
+      return;
+    }
+    const T = res.totals, metric = (v, label, cls) => h("div", {class: "tile"}, h("b", {class: cls || ""}, v), h("span", {}, label));
+    const shares = res.positions.filter(p => p.shares > 0);
+    const useBtn = h("button", {class: "btn", type: "button", disabled: !shares.length, onclick: () => {
+      const text = "Ticker,Shares\n" + shares.map(p => `${p.ticker},${+(+p.shares.toFixed(6))}`).join("\n");
+      draft = text; st.text = text; st.kind = "shares"; st.value = "";
+      notice = [`Net shares from “${l0.name}” are in the portfolio box. Press Analyse to update the risk breakdown.`];
+      location.hash = "#portfolio";
+    }}, "Use these holdings in Portfolio risk");
+    const tiles = h("div", {class: "tiles"},
+      metric(exact(T.marketValue), "market value"), metric(exact(T.costBasis), "cost basis"),
+      metric(sdollars(T.unrealized), "unrealized profit", tone(T.unrealized)), metric(sdollars(T.realized), "realized profit", tone(T.realized)),
+      metric(exact(T.dividends), "dividends"), metric(sdollars(T.pnl), "total profit", tone(T.pnl)),
+      metric(sgn(T.returnPct, 1), "return on all buys", tone(T.returnPct)));
+    const linkOrText = p => X[p.ticker] && X[p.ticker][4] === "stock" ? h("a", {href: "company.html#" + encodeURIComponent(p.ticker)}, p.ticker) : p.ticker;
+    const posRows = res.positions.map(p => [
+      h("td", {class: "l"}, linkOrText(p), p.name ? h("div", {class: "muted small"}, p.name) : ""),
+      qty(p.shares), exact(p.close), exact(p.marketValue), p.weight == null ? "–" : pct(p.weight, 1),
+      exact(p.costBasis), exact(p.avgCost), h("td", {class: tone(p.unrealized)}, sdollars(p.unrealized)), h("td", {class: tone(p.realized)}, sdollars(p.realized)),
+      exact(p.dividends), h("td", {class: tone(p.pnl)}, sdollars(p.pnl)), h("td", {class: tone(p.returnPct)}, p.returnPct == null ? "–" : sgn(p.returnPct, 1))
+    ]);
+    const lotRows = res.lots.map(l => {
+      const c = ledgerClose(l.ticker), mv = c == null ? null : l.shares * c, un = mv == null ? null : mv - l.cost;
+      return [h("td", {class: "l"}, l.ticker), day(l.date), qty(l.shares), exact(l.costPerShare), exact(l.cost), exact(c), exact(mv), h("td", {class: tone(un)}, sdollars(un))];
+    });
+    const drawn = shares.slice().sort((a, b) => (b.marketValue ?? -1) - (a.marketValue ?? -1)).filter(p => p.marketValue != null).slice(0, 15);
+    const chartOut = drawn.length ? [h("h2", {}, "Market value by holding"), h("div", {class: "box"}, bars(drawn.map(p => ({n: p.ticker, full: p.ticker + (p.name ? " · " + p.name : ""), v: [p.marketValue]})), ["Market value"], v => usd(v), "Market value of each holding at the latest close")), h("p", {class: "muted small"}, shares.length > 15 ? "The 15 largest holdings at the latest close; longer bars are bigger positions." : "Each bar is one holding's market value at the latest close; longer bars are bigger positions.")] : [];
+    outHost.replaceChildren(
+      tiles,
+      h("div", {class: "set noprint"}, useBtn, h("button", {class: "btn", type: "button", disabled: !res.positions.length, onclick: () => fileOf(holdingsCSV(res), `holdings-${stamp()}.csv`)}, "Export holdings (CSV)")),
+      ...chartOut,
+      h("h2", {}, "Holdings and profit by ticker"),
+      table(["Holding", "Shares", "Latest close", "Market value", "Weight", "Cost basis", "Average cost", "Unrealized", "Realized", "Dividends", "Total profit", "Return"], posRows),
+      h("h2", {}, "Open lots"),
+      res.lots.length ? table(["Holding", "Bought", "Shares left", "Cost per share", "Cost basis", "Latest close", "Market value", "Unrealized"], lotRows) : h("p", {class: "muted"}, "No open lots."),
+      how("First in, first out: each sale takes the oldest shares first. Fees add to buy cost and come off sell proceeds and dividends. Long only; trades are as entered, with no split adjustment, and market value uses the latest close. Return is total profit divided by everything bought.")
+    );
+  }
+
+  $("page").replaceChildren(
+    h("h1", {}, "Holdings & P&L"),
+    h("p", {class: "muted"}, countEl, ` · latest close ${day(IX.prices)}`),
+    shelf,
+    h("div", {class: "set"}, h("label", {}, "Portfolio name", nameIn), del),
+    form, outHost, txHost,
+    h("p", {class: "muted small privacy"}, glyph("lock"), "Your transactions stay in this browser.")
+  );
+  syncLabels();
+  draw();
+}
+
 fetch(DATA + "index.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
   IX = x; ctx = RISK_RUN.prepare(x, R); ({X, byKey, d} = ctx);
   addEventListener("hashchange", () => { route(); scrollTo(0, 0); }); try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) st = {...st, ...o}; } catch {}
   try { const b = JSON.parse(localStorage.getItem(BOOK)); if (b && Array.isArray(b.list)) book = {cur: b.cur, list: b.list.filter(p => p && p.id && typeof p.text === "string")}; } catch {}
   if (!book.list.length) { const p = blank(); if (typeof st.text === "string") Object.assign(p, {text: st.text, kind: st.kind || "", value: st.value || ""}); book.cur = p.id; shelve(); }
-  if (!cur()) book.cur = book.list[0].id; const c = cur(); Object.assign(st, {text: c.text, kind: c.kind, value: c.value}); st.text ? run() : landing();
+  if (!cur()) book.cur = book.list[0].id; const c = cur(); Object.assign(st, {text: c.text, kind: c.kind, value: c.value}); loadLedger(); if (location.hash === "#ledger") ledger(); else if (st.text) run(); else landing();
 }).catch(e => { console.error(e); $("page").replaceChildren(h("h1", {}, "Portfolio risk"), h("p", {}, "Couldn't load the price data. Reload the page to try again.")); });
 </script>
 </body></html>

@@ -590,6 +590,20 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .privacy { display: flex; align-items: center; gap: 7px; margin-top: 16px }
 .privacy .glyph { height: 15px; width: 15px }
 .settings { margin: 0 0 26px; padding-bottom: 20px; border-bottom: 1px solid var(--line) }
+/* Holdings & P&L ledger: transaction form and tables. */
+.ledger-form .set { margin: 0 0 12px; gap: 10px 12px; align-items: end }
+.ledger-form .set label { min-width: 96px; flex: 1 1 120px }
+.ledger-form .set label.note-field { flex: 2 1 220px }
+.ledger-form .field, .ledger-form select { width: 100% }
+.ledger-form h2 { margin: 0 0 14px; font-size: 19px }
+.ledger-form .ledger-actions { margin: 0; }
+.ledger-form .ledger-actions .btn { min-height: 36px }
+.ledger-form details { margin: 14px 0 0 }
+.ledger-form textarea { background: var(--soft) }
+.ledger-form textarea:focus { background: var(--card) }
+.ledger-form .note { margin: 8px 0 0 }
+.ledger-empty { padding: var(--pad) }
+.ledger-empty h2 { margin-top: 0 }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 20px 0 26px }
 .card { display: flex; flex-direction: column; gap: 6px }
 .card .ch { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-weight: 550; font-size: 14px }

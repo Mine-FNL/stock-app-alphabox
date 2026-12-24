@@ -84,10 +84,14 @@ and add the answer here afterwards. All dates are 2026.
 - **Overview is a bird's eye view** ("I want something easier to see birds eye view, for Overview", 12-23): pictures before words. One
   strip of key numbers, the holdings as tiles (size: share of the account, colour: risk for that size), then two small charts.
 - **The portfolio never leaves the browser.**
+- **Local portfolio tracking in the browser is wanted** (owner, 2026-12-24): a Holdings & P&L ledger on Portfolio risk keeps
+  transactions for each tracked portfolio in localStorage, with first-in, first-out cost basis, latest-close profit, CSV
+  import/export and a button to fill the portfolio risk box with net shares. This reverses the earlier decision that
+  **portfolio monitoring and execution stay in the trading project** (owner, 2026-12-23) for local tracking only: still no
+  server, no accounts, and no execution recommendations. The watchlist stays for research, not monitoring.
 - **Longer-term direction** (12-19, said of the trading project's stack): exploratory research → risk management → portfolio
-  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two.
-  **Portfolio monitoring and execution stay in the trading project** (owner, 2026-12-23); the watchlist here is for research,
-  not monitoring.
+  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers research, risk and
+  local portfolio tracking; execution stays in the trading project.
 
 ## Data
 

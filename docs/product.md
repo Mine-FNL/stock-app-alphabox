@@ -126,6 +126,12 @@ Paste or drop in a portfolio: CSV, plain text, a broker's Excel export, or add h
 the same. Several portfolios can be saved and compared. All the maths runs in the browser (`risk-math.js`), so a portfolio
 never reaches a server. Stocks, funds and coins are covered.
 
+- **Holdings & P&L** (`#ledger`, `ledger.js`): a transaction ledger for each tracked portfolio, kept in the browser
+  (`localStorage`, `risk-ledger`). Buys, sells and cash dividends with ticker, date, shares, price, optional fee and note;
+  add, edit and delete rows; import and export transactions as CSV, or paste rows. Cost basis uses first-in, first-out lots;
+  fees are added to buy cost and taken off sell proceeds and dividends; market value, weights, realized and unrealized
+  profit, total return, open lots and per-ticker totals use the latest close from the risk-page prices. Long only; trades
+  are as entered, with no split adjustment. A button fills the portfolio box with net shares.
 - **Portfolio:** the holdings, broker imports, the account, and **Test a trade** (what buying or selling does to the risk).
 - **Overview** first, then grouped detail:
   - Exposure: **Positions**, **Factor exposure** (Fama-French five factors with momentum, plus rates and credit), **Correlation**
