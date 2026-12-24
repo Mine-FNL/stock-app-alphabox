@@ -82,7 +82,7 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
-  `performance.js`, `debt.js`, `vol.js`, `div.js`, `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
+  `performance.js`, `debt.js`, `vol.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
 - Everything personal is in `localStorage`: `research-watch`, `research-notes`, `research-screens`, `watch-since`,
   `watch-seen`, `watch-count`, `stocks-recent`, and the risk page's saved portfolios.
 - Text always goes into the page as text, never as markup (`h()` in `ui.js`).
