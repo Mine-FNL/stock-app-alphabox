@@ -23,6 +23,7 @@ TABLES = ("tickers", "sf1", "sep", "daily", "events")
 SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events for every US company (paid)",
              "prices daily, accounts monthly", 5),        # weekday runs Tue-Sat: Saturday to Tuesday is the longest gap
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
+           ("yahoo-funds", "Yahoo fund facts", "Fees, size, yield, category and top holdings of about 120 funds (Funds & ETFs screen)", "weekly", 9),
            ("yahoo-crosslist", "Yahoo cross-listed", "Daily closes of 98 companies listed in New York and abroad, and exchange rates (Arbitrage page)", "every run", 5),
            ("yahoo-estimates", "Yahoo estimates", "Analyst estimates, ratings, price targets and rating changes for US companies", "twice a week", 8),
            ("yahoo-news", "Yahoo news", "Recent company headlines, publishers and links (Research News screen)", "weekday mornings", 5),
@@ -112,6 +113,8 @@ def main() -> None:
                 row["status"] = "missing"
         sources.append(row)
     stock, risk = site(pathlib.Path("stock-lookup")), site(pathlib.Path("risk-page"))
+    fp = stockapp.DERIVED / "stock-lookup/site/funds.json"
+    funds = json.loads(fp.read_text()) if fp.is_file() else None
     runs = [json.loads(x) for x in RUNS.read_text().splitlines() if x.strip()] if RUNS.is_file() else []
     gh = os.environ.get("GITHUB_RUN_ID")
     out = {"built": NOW.isoformat(timespec="seconds"), "days": DAYS,
@@ -120,7 +123,8 @@ def main() -> None:
            "sources": sources,
            "site": {"companies": len(stock.get("list", [])), "prices": stock.get("prices"), "filings": stock.get("filings"),
                     "assets": len(risk.get("assets", [])), "risk_prices": risk.get("prices"), "factors_to": risk.get("factors_to"),
-                    "left_out": risk.get("dropped")},
+                    "left_out": risk.get("dropped"), "funds": len(funds.get("funds", [])) if funds else None,
+                    "funds_as_of": funds.get("as_of") if funds else None},
            "runs": runs[-200:]}
     bad = [s["name"] for s in sources if s["status"] != "fresh"]
     last_run = runs[-1] if runs else None

@@ -12,6 +12,7 @@
             "raw/",
             "raw/sharadar/*",
             "raw/yahoo-risk-funds/*",
+            "raw/yahoo-funds/*",
             "raw/yahoo-crosslist/*",
             "raw/yahoo-estimates/*",
             "raw/yahoo-news/*",
@@ -37,6 +38,7 @@
       "Resource": [
         "arn:aws:s3:::trading-data-264663828013/raw/sharadar/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-risk-funds/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/yahoo-funds/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-crosslist/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-estimates/*",
         "arn:aws:s3:::trading-data-264663828013/raw/yahoo-news/*",

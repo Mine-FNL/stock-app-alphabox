@@ -151,6 +151,51 @@ async function rankings(env, o, q) {
       score: round(score(r), 2), lenses: Object.fromEntries(Object.keys(LENSES).map(k => [k, r[`${k}_${vs}`] ?? null])), metrics: lens !== "all" ? Object.fromEntries(Object.keys(ix.metrics).filter(k => ix.metrics[k][0] === lens).map(k => [k, round(r[k])])) : undefined}))};
 }
 
+// --- funds and ETFs (scripts/build_funds.py) ---
+const FUND_SORT = {
+  ticker: f => f.t, name: f => f.name, category: f => f.category || "", group: f => f.group || "",
+  expense_ratio: f => f.expense, assets: f => f.assets, yield: f => f.yield,
+  return_1m: f => f.returns?.["1M"], return_3m: f => f.returns?.["3M"], return_6m: f => f.returns?.["6M"],
+  return_ytd: f => f.returns?.YTD, return_1y: f => f.returns?.["1Y"], return_3y: f => f.returns?.["3Y"],
+  return_5y: f => f.returns?.["5Y"], volatility: f => f.vol, sharpe: f => f.sharpe,
+  max_drawdown: f => f.max_drawdown, inception: f => f.inception
+};
+async function fundsFile(env, o) {
+  const d = await file(env, o, "stock-data/funds.json");
+  if (!d) throw new Fail(404, "no_funds", "No fund data is on this site yet.");
+  return d;
+}
+const fundReturns = r => Object.fromEntries(Object.entries(r || {}).map(([k, v]) => [k, round(v)]));
+async function fundsList(env, o, q) {
+  const D = await fundsFile(env, o), group = q.get("group") || "", category = q.get("category") || "", search = (q.get("q") || "").trim().toLowerCase();
+  const sort = q.get("sort") || "assets", key = FUND_SORT[sort];
+  if (!key) throw new Fail(400, "bad_sort", `sort must be one of ${Object.keys(FUND_SORT).join(", ")}`);
+  const order = q.get("order") === "asc" ? 1 : -1;
+  const pool = D.funds.filter(f => (!group || f.group === group) && (!category || (f.category || "") === category) &&
+      (!search || [f.t, f.name, f.category, f.group, f.family].some(s => (s || "").toLowerCase().includes(search))))
+    .sort((a, b) => { const x = key(a), y = key(b), hx = x != null, hy = y != null; if (!hx && !hy) return a.t.localeCompare(b.t);
+      if (!hx) return 1; if (!hy) return -1; const d = typeof x === "string" ? x.localeCompare(y) : x - y; return order * d || a.t.localeCompare(b.t); });
+  const limit = Math.max(1, Math.min(500, toNum(q.get("limit")) || 100)), offset = Math.max(0, toNum(q.get("offset")) || 0);
+  const groups = [...new Set(D.funds.map(f => f.group).filter(Boolean))].sort(), categories = [...new Set(D.funds.map(f => f.category).filter(Boolean))].sort();
+  return {as_of: D.as_of, facts_fetched: D.facts ?? null, total: pool.length, offset, limit, sort, order: order === 1 ? "asc" : "desc", groups, categories,
+    results: pool.slice(offset, offset + limit).map(f => ({ticker: f.t, name: f.name, group: f.group, category: f.category, family: f.family,
+      expense_ratio: round(f.expense), assets: round(f.assets, 2), yield: round(f.yield), inception: f.inception, returns: fundReturns(f.returns),
+      volatility: round(f.vol), sharpe: round(f.sharpe), max_drawdown: round(f.max_drawdown), drawdown_from: f.dd_from ?? null, drawdown_to: f.dd_to ?? null}))};
+}
+async function fundOne(env, o, raw) {
+  const D = await fundsFile(env, o), t = String(raw || "").toUpperCase(), f = D.funds.find(x => x.t === t);
+  if (!f) throw new Fail(404, "unknown_fund", `No fund data for ${t}. List funds with ${BASE}/funds.`);
+  return {as_of: D.as_of, facts_fetched: D.facts ?? null, fund: {
+    ticker: f.t, name: f.name, group: f.group, category: f.category, family: f.family, legal_type: f.legal_type,
+    expense_ratio: round(f.expense), assets: round(f.assets, 2), yield: round(f.yield), turnover: round(f.turnover),
+    inception: f.inception, price: round(f.price, 4), returns: fundReturns(f.returns), volatility: round(f.vol), sharpe: round(f.sharpe),
+    max_drawdown: round(f.max_drawdown), drawdown: {from: f.dd_from ?? null, to: f.dd_to ?? null},
+    holdings: (f.holdings || []).map(([symbol, name, weight]) => ({symbol, name, weight: round(weight)})),
+    allocation: f.allocation || {}, sectors: f.sectors || {}, bond_ratings: f.bond_ratings || {},
+    bond_duration: round(f.bond_duration), bond_maturity: round(f.bond_maturity),
+    monthly_total_return: D.months.map((month, i) => ({month, index: round(f.monthly?.[i] ?? null, 4)})).filter(x => x.index != null)}};
+}
+
 // --- portfolio risk ---
 function holdingsText(b) {
   if (typeof b.holdings === "string") return b.holdings;
@@ -209,8 +254,10 @@ async function search(env, o, q) {
   return {query: s, results: [...exact, ...starts, ...names].slice(0, limit).map(([ticker, name, industry, cap]) => ({ticker, name, industry, market_cap_usd: cap}))};
 }
 async function meta(env, o) {
-  const ix = await stockIndex(env, o), ctx = await riskCtx(env, o);
-  return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to}, companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
+  const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json");
+  return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
+    companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
+    funds: fd ? {count: fd.funds.length, prices: fd.as_of, facts_fetched: fd.facts ?? null} : null,
     lenses: LENSES, metrics: Object.fromEntries(Object.entries(ix.metrics).map(([k, [lens, name, format, higher]]) => [k, {name, lens, format, higher_is_better: higher}])), banks_only_metrics: ix.banks_only,
     stock_sections: Object.keys(SECTIONS), factors: FACTOR, benchmarks: ["SPY", "VTI", "QQQ", "IWM", "ACWI", "AGG"], brokers: BROKERS.GUIDES.map(([id, name]) => ({id, name}))};
 }
@@ -220,6 +267,8 @@ const ENDPOINTS = [
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
   ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
+  ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
+  ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
 
@@ -240,6 +289,8 @@ export async function api(request, env) {
     if (p[0] === "meta" && p.length === 1) return json(await meta(env, o));
     if (p[0] === "search" && p.length === 1) return json(await search(env, o, url.searchParams));
     if (p[0] === "rankings" && p.length === 1) return json(await rankings(env, o, url.searchParams));
+    if (p[0] === "funds" && p.length === 1) return json(await fundsList(env, o, url.searchParams));
+    if (p[0] === "funds" && p.length === 2) return json(await fundOne(env, o, p[1]));
     if (p[0] === "stocks" && (p.length === 2 || p.length === 3)) {
       const sec = p[2] || "summary"; if (!SECTIONS[sec]) throw new Fail(404, "unknown_section", `Sections: ${Object.keys(SECTIONS).join(", ")}`);
       const {ix, c} = await stock(env, o, p[1]); return json(SECTIONS[sec](ix, c, url.searchParams));

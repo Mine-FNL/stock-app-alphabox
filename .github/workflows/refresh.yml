@@ -6,8 +6,9 @@
 #   Tue-Sat 10:00 UTC        the newest Sharadar prices and valuations (make ingest-daily: TICKERS, plus a week of SEP and DAILY
 #                            on top of the monthly snapshot) and the free sources, then rebuild and redeploy. The free sources come
 #                            daily too: the risk page's prices stop at the newest Yahoo SPY day
-#   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), then rebuild and redeploy; also the SEC's bond
-#                            data (fund holdings when a new quarter is out, and new term sheets) if SEC_CONTACT is set
+#   every Monday 07:00 UTC   the free sources (Yahoo funds, French factors), fund facts (fees, holdings, size) for the
+#                            Funds & ETFs screen, then rebuild and redeploy; also the SEC's bond data (fund holdings when a new
+#                            quarter is out, and new term sheets) if SEC_CONTACT is set
 #   every run                the SEC's 8-Ks filed since the last one (make ingest-8k), if SEC_CONTACT is set; the year before
 #                            is filled by hand once: Actions > Fetch a year of 8-Ks (.github/workflows/sec-8k.yml)
 #   the 2nd of each month    the same plus a new Sharadar snapshot (paid; prices and filings for every company)
@@ -99,6 +100,12 @@ jobs:
 
       - name: Ingest the free sources (Yahoo, French), store them on S3
         run: make ingest-free
+
+      # Fund facts change slowly (fees, holdings, size), so weekly: Yahoo being down leaves the last snapshot and the build goes on
+      - name: Ingest fund facts (Yahoo), store them on S3
+        if: github.event.schedule == '0 7 * * 1' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: make ingest-fundsmeta
 
       - name: Ingest Sharadar, store it on S3
         if: env.SHARADAR == 'true'

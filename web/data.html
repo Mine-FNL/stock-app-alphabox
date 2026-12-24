@@ -58,6 +58,7 @@ function render(S) {
     h("h2", {}, "On the site now"),
     table(["", "Count", "Up to"], [["Companies on Research and Rankings", site.companies.toLocaleString("en-US"), site.prices ? "prices " + fmtDay(site.prices) + ", filings " + fmtDay(site.filings) : "–"],
       ["Stocks, funds and coins on Portfolio risk", site.assets.toLocaleString("en-US"), site.risk_prices ? "prices " + fmtDay(site.risk_prices) + ", factors " + fmtDay(site.factors_to) : "–"],
+      ["Funds and ETFs on Rankings", has(site.funds) ? site.funds.toLocaleString("en-US") : "–", site.funds_as_of ? "prices " + fmtDay(site.funds_as_of) : "–"],
       ["Left out of Portfolio risk (too little or stale history)", has(site.left_out) ? site.left_out.toLocaleString("en-US") : "–", ""]]),
     h("h2", {}, "Refresh runs"),
     h("p", {class: "muted"}, ["A failed run leaves the site unchanged. Built by ", S.run_url ? h("a", {href: S.run_url}, S.by) : S.by, "."]),

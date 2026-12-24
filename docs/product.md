@@ -101,6 +101,11 @@ measures don't apply.
 - **All lenses** and one tab per lens: every company ranked, scored against the whole market or its own industry, by sector and
   size, sortable on any column, downloadable as CSV. A **Chart** button under any row opens its price chart.
 - **Performance:** which factors (top fifth against bottom fifth), sectors and industries have been doing well.
+- **Funds & ETFs** (`#funds`): the 122 funds and ETFs on Portfolio risk, sortable and filterable by group, category, ticker or
+  name. Columns: ticker and name, category and group, expense ratio, assets, yield, 1-year return, 3-year and 5-year returns a
+  year, volatility a year and worst drawdown. A row opens to show the family and inception date, top 10 holdings with weights,
+  asset and sector mix, bond credit ratings, duration and maturity, returns by period, and a monthly total-return chart against
+  the S&P 500 over 1, 3, 5 years or all. Tick up to four funds to compare them in a table and one chart. Download as CSV.
 
 ### Portfolio risk (`risk.html`)
 
@@ -121,8 +126,9 @@ never reaches a server. Stocks, funds and coins are covered.
 
 ### Data (`/data`, behind a password)
 
-Each source's freshness, what arrived each day, what's on the site now, and the refresh runs. Not linked from the bar; the
-trading project's home page links to it. The browser remembers the password for 30 days.
+Each source's freshness, what arrived each day, what's on the site now (including the fund count and prices date), and the
+refresh runs. Not linked from the bar; the trading project's home page links to it. The browser remembers the password for 30
+days.
 
 ### API (`/api/v1`)
 
@@ -131,7 +137,7 @@ private document describing it.
 
 | Call | Gives |
 |---|---|
-| `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors |
+| `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors, fund count and dates |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
 | `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
@@ -139,6 +145,8 @@ private document describing it.
 | `GET /api/v1/stocks/{ticker}/analysts` | Analyst estimates, price targets, rating distribution and trend, revisions, surprises and recent rating changes |
 | `GET /api/v1/stocks/{ticker}/fund_holders` | US mutual funds and ETFs holding the shares: quarter, value, funds, top holders and concentration |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
+| `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
+| `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)

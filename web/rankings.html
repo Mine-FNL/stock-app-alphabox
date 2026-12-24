@@ -12,7 +12,7 @@
 <div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html" aria-current="page">Rankings</a><a href="risk.html">Portfolio risk</a></nav><nav id="tabs" aria-label="Sections"></nav></div>
 <div id="page"><p class="muted">Loading every company’s scores…</p></div>
 </main><div id="tip" hidden></div>
-<script src="ui.js"></script><script src="performance.js"></script>
+<script src="ui.js"></script><script src="performance.js"></script><script src="funds.js"></script>
 <script src="pricechart.js"></script>
 <script>
 "use strict";
@@ -30,9 +30,10 @@ function cols() {
   return at.lens === "all" ? [{k: "score", n: "Average of the six", v: r => score(r), f: n}, ...Object.entries(LENS).map(([k, v]) => ({k, n: v[0], v: r => score(r, k), f: n}))]
     : [{k: "score", n: LENS[at.lens][0] + " score", v: r => score(r), f: n}, ...measures(at.lens).map(k => ({k, n: IX.metrics[k][1], v: r => r[k], f: FMT[IX.metrics[k][2]], up: IX.metrics[k][3]}))];
 }
-const tabs = now => $("tabs").replaceChildren(...[["all", "All lenses"], ["perf", "Performance"], ...Object.entries(LENS).map(([k, v]) => [k, v[0]])].map(([k, n]) => h("a", {href: k === "perf" ? "#perf" : href({lens: k, col: "score", dir: "down"}), "aria-current": k === now ? "page" : null, onclick: () => { shown = 50; }}, n)));
+const tabs = now => $("tabs").replaceChildren(...[["all", "All lenses"], ["perf", "Performance"], ["funds", "Funds & ETFs"], ...Object.entries(LENS).map(([k, v]) => [k, v[0]])].map(([k, n]) => h("a", {href: k === "perf" ? "#perf" : k === "funds" ? "#funds" : href({lens: k, col: "score", dir: "down"}), "aria-current": k === now ? "page" : null, onclick: () => { shown = 50; }}, n)));
 function draw() {
   read(); tipOff(); if (/^#perf(\/|$)/.test(location.hash)) { at = {lens: "all", vs: at.vs, sector: "", size: "2e9", col: "score", dir: "down"}; tabs("perf"); return PERFORMANCE.draw(LENS, href); }
+  if (/^#funds(\?|$|\/)/.test(location.hash)) { at = {lens: "all", vs: "all", sector: "", size: "2e9", col: "score", dir: "down"}; tabs("funds"); return FUNDS.draw(); }
   const C = [...cols(), {k: "cap", n: "Market value", v: r => r.cap, f: usd}, {k: "y1", n: "1-year return", v: r => r.y1, f: v => sgn(v, 0)}], by = C.find(c => c.k === at.col) || C[0], what = at.lens === "all" ? "All six lenses" : LENS[at.lens][0];
   const pool = D.rows.filter(r => r.cap >= +at.size && (!at.sector || r.sector === at.sector)), rows = pool.filter(r => has(by.v(r))).sort((a, b) => (at.dir === "up" ? 1 : -1) * (by.v(a) - by.v(b)) || b.cap - a.cap);
   tabs(at.lens);
