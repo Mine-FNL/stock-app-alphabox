@@ -69,6 +69,12 @@ def filings(ev: pd.DataFrame) -> list[tuple]:
     return out
 
 
+def filing_url(cik: str, acc: str) -> str:
+    """The EDGAR page of one filing, from the company's number and the filing's accession number: the folder's index page,
+    which lists the filing's documents, its EX-99 press release among them."""
+    return f"{sec8k.ARCHIVE}edgar/data/{cik}/{acc.replace('-', '')}/{acc}-index.htm"
+
+
 def edgar(all_: dict[str, dict], recs: list[dict]) -> int:
     """Join the SEC's 8-Ks and 6-Ks (stockapp/sec8k.py) to each company's filings: a row gets the link to its own filing, and an
     "other event" says what it was when the rules can tell. Sharadar files a foreign company's 6-K under 8.01 too: those rows become
@@ -91,7 +97,7 @@ def edgar(all_: dict[str, dict], recs: list[dict]) -> int:
             if len(same) == 1 or (same and e[1] == other):
                 r = same[0]
                 e[3] = r.get("form", "8-K")
-                e.append(f"{sec8k.ARCHIVE}edgar/data/{r['cik']}/{r['acc'].replace('-', '')}/{r['acc']}-index.htm")
+                e.append(filing_url(r["cik"], r["acc"]))
                 if e[1] == other:
                     k = sec8k.kind(r.get("text"), r.get("exhibit"))
                     e[1] = [k] if k else [FOREIGN] if e[3] == "6-K" else other
