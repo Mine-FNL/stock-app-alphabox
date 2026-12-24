@@ -1,5 +1,6 @@
 // The Rankings page's Economy tab: US Treasury yields, real yields and breakevens, spreads, the policy rate, inflation,
-// jobs, growth, consumers, housing, trade and money, from stock-data/economy.json (scripts/build_economy.py). Needs ui.js.
+// jobs, growth, consumers, housing, trade and money, and the next four weeks of scheduled US releases, from
+// stock-data/economy.json (scripts/build_economy.py). Needs ui.js.
 // ECONOMY.draw fills the page; the address is #economy.
 "use strict";
 const ECONOMY = (() => {
@@ -64,6 +65,62 @@ const ECONOMY = (() => {
     if (freq === "quarterly") return "Q" + (Math.floor((m - 1) / 3) + 1) + " " + y;
     return day(date);
   }
+
+  // --- Release calendar: the "calendar" section of economy.json (scripts/build_economy.py works the dates out) ---
+  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const pad2 = n => String(n).padStart(2, "0");
+  const stamp = d => { const t = Date.parse(d + "T00:00:00Z");
+    return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== d ? null : t; };
+  const clock = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ""));
+    if (!m || +m[1] > 23 || +m[2] > 59) return "–";
+    return (+m[1] % 12 || 12) + ":" + m[2] + (+m[1] < 12 ? " am" : " pm"); };
+  const todayLocal = () => { const t = new Date();
+    return t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()); };
+  function weekOf(date) {                    // the Monday of the week the date falls in
+    const t = stamp(date);
+    return t == null ? "" : new Date(t - (new Date(t).getUTCDay() + 6) % 7 * 864e5).toISOString().slice(0, 10);
+  }
+  function daysAhead(date, today) {
+    const a = stamp(date), b = stamp(today);
+    return a == null || b == null ? null : Math.round((a - b) / 864e5);
+  }
+  function calendarRows(events, today) {
+    // Upcoming calendar events as plain rows, past dates dropped: name, date, Eastern time, estimated flag,
+    // whole days from `today`, and the Monday of the event's week for grouping.
+    const rows = [];
+    for (const e of Array.isArray(events) ? events : []) {
+      if (!e || stamp(e.date) == null) continue;
+      const n = daysAhead(e.date, today);
+      if (n === null || n < 0) continue;                       // the release is already out
+      rows.push({name: e.name || "–", date: e.date, time: e.time || null, est: !!e.est, days: n, week: weekOf(e.date)});
+    }
+    return rows.sort((a, b) => a.date.localeCompare(b.date) || String(a.name).localeCompare(String(b.name)));
+  }
+  function calendarBox(data) {
+    const cal = data.calendar || {};
+    if (!cal.as_of || !Array.isArray(cal.events)) return null;      // an older build has no calendar section
+    const sub = "Scheduled releases for the four weeks from " + day(cal.as_of) +
+      "; dates marked estimated are estimates and can change, and times are Eastern.";
+    const rows = calendarRows(cal.events, todayLocal());
+    if (!rows.length)
+      return eBox("Next four weeks", sub, h("p", {class: "muted small"},
+        "The four weeks in the latest data have passed. Wait for the next refresh."));
+    const body = [];
+    let week = null;
+    for (const r of rows) {
+      if (r.week !== week) {
+        body.push(h("tr", {class: "econ-cal-week"}, h("td", {colspan: 4}, "Week of Mon " + day(r.week))));
+        week = r.week;
+      }
+      body.push(h("tr", {},
+        h("td", {}, r.name),
+        h("td", {}, day(r.date), r.est ? h("span", {class: "cal-est"}, "(estimated)") : null),
+        h("td", {}, clock(r.time)),
+        h("td", {}, r.days === 0 ? "today" : r.days === 1 ? "tomorrow" : r.days + " days")));
+    }
+    return eBox("Next four weeks", sub, table(["Release", "Date", "Time (Eastern)", "Days away"], body));
+  }
+
   function summary(data) {
     const c = (data && data.curve && data.curve.latest && data.curve.latest.values) || {};
     const ten = c["10Y"], two = c["2Y"];
@@ -156,6 +213,7 @@ const ECONOMY = (() => {
       meta ? h("p", {class: "muted"}, meta) : null,
       stale,
       h("div", {class: "tiles econ-tiles"}, TILES.map(([k, label]) => tileFor(k, label))),
+      calendarBox(D),
       curveBox(D),
       h("div", {class: "econ-charts"},
         multiHistoryBox(D, [{key: "real_yield_10y", name: "Real yield", col: S1}, {key: "breakeven_10y", name: "Breakeven inflation", col: S2}],
@@ -186,6 +244,7 @@ const ECONOMY = (() => {
     load().then(x => { D = x || {}; if (/^#economy/.test(location.hash)) page(); })
       .catch(e => { console.error(e); root.replaceChildren(h("h1", {}, "Economy"), h("p", {}, "Couldn't load the economy data. Reload the page to try again.")); });
   }
-  return {draw, format, formatChange, dateLabel, summary, points, signed, valueText, curveRows, TILES};
+  return {draw, format, formatChange, dateLabel, summary, points, signed, valueText, curveRows, calendarRows,
+    weekOf, daysAhead, clock, TILES};
 })();
 if (typeof module !== "undefined") module.exports = ECONOMY;

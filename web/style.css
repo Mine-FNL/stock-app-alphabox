@@ -1114,6 +1114,8 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
 .econ-box .scroll th:first-child, .econ-box .scroll td:first-child { white-space: normal; text-wrap: pretty; min-width: 130px }
 .econ-box .muted.small { margin: 8px 0 0; text-wrap: pretty }
 .econ-box > .muted.small:first-of-type { margin-top: 0 }
+.econ-cal-week td { padding-top: 14px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
+.econ-cal-week:first-child td { padding-top: 0 }
 @media (max-width: 560px) {
   .econ-tiles .tile b { font-size: 20px }
 }
