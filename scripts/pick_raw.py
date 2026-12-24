@@ -29,7 +29,7 @@ import stockapp  # noqa: E402
 from stockapp import thirteenf  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short", "congress-trades")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short", "congress-trades")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -76,7 +76,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "congress-trades"):
+    for d in ("yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "congress-trades"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]

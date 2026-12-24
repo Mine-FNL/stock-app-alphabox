@@ -22,7 +22,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 
 ## The pages
 
-The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · Macro · IPOs · Markets · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
+The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · Macro · IPOs · Heatmap · Gamma · Markets · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
 Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/` focuses it and `?` lists the codes.
 
 ### Market Overview (the home, `index.html`)
@@ -213,6 +213,32 @@ inflation expectations (TIP against IEF).
 
 A company's **Macro** tab (`MAC`) does the same for its own weekly returns, beside its sector fund's, with how sure each figure is
 and a chart of each one over every past year. Past links, not a forecast.
+
+### Liquidation heatmap (`heatmap.html`)
+
+A cross-stock cascade map: rows are companies, columns are price moves ±2%, ±5%, ±10% and ±20% from the last price, and each
+cell is how much gets forced out if the stock moves that far (pink for longs on a fall, teal for shorts on a rise). Tradfi
+venues come first:
+
+- **Tradfi venues:** real open interest by strike from Yahoo option chains (expiries up to 120 days), FINRA short interest and
+  Yahoo float shares. Cells are the dollar value of stock behind puts whose strike a fall reaches, or calls a rise reaches. US
+  brokers do not publish per-stock margin balances, so this is option open interest, not forced margin selling. Below the
+  heatmap, **Short squeeze watch** shows a squeeze chance score 0 to 100 (40% short interest as a share of float, 25% days to
+  cover, 20% short-interest change since the last report, 15% smaller float), a scatter map, top setups and a sortable table
+  with float available, float value, short shares and short dollars.
+- **Crypto venues:** real open interest, funding and maximum leverage from Binance, Bitget, Bybit, Gate, Hyperliquid (xyz and
+  HIP-3 perpetual dexes), KuCoin, MEXC and OKX stock perpetuals. The venue filter defaults to **All venues** and lists every
+  exchange individually. Estimated liquidation notional uses mmflow's leverage mix capped at each market's maximum leverage.
+  A separate table lists OKX's actual forced closes in the last 24 hours.
+
+### Gamma squeeze (`gamma.html`)
+
+Where listed call and put gamma sit against the float and short interest, worked out from real Yahoo option open interest and
+implied volatility (expiries up to 60 days), Black-Scholes gamma with a 4% rate. Shows a gamma squeeze map, top setups, a
+sortable table of call gamma dollars per 1% move, near-spot call open interest as a share of float, call/put open interest,
+call and put walls, short % of float, days to cover and float available, plus gamma by strike for any stock. The gamma squeeze
+score 0 to 100 is 35% call gamma as a share of float value, 30% near-spot call open interest against float, 20% short % of
+float and 15% days to cover. A model of hedging pressure, not dealer positions.
 
 ### Portfolio risk (`risk.html`)
 

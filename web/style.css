@@ -1102,6 +1102,7 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
   .cal-control { flex-basis: 100%; flex-wrap: wrap }
   .cal-control .seg { margin-top: 0 }
   .cal-table td, .cal-table th { padding-inline: 8px }
+}
 /* Rankings: Economy. */
 .econ-tiles { margin: 18px 0 4px }
 .econ-tiles .tile b { font-size: 22px }
@@ -1170,3 +1171,74 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
 .opt-stats div { min-width: 130px }
 .opt-stats span { display: block; font-size: 12px; color: var(--muted) }
 .opt-stats b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums }
+
+/* Liquidation heatmap page (web/heatmap.html, web/heatmap.js) */
+:root { --hm-long: #be185d; --hm-short: #0f766e }
+@media screen and (prefers-color-scheme: dark) { :root { --hm-long: #f472b6; --hm-short: #2dd4bf } }
+.hm-head h1 { margin: 2px 0 8px }
+.hm-kicker { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: .16em; text-transform: uppercase; color: var(--link) }
+.hm-intro { max-width: 88ch; margin: 0; font-size: 14.5px }
+.hm-tiles { margin: 18px 0 4px }
+.hm-ctl { margin: 16px 0 6px; gap: 8px 12px; align-items: center }
+.hm-ctl .seg:not(.book) { margin: 0 }
+.hm-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; margin: 8px 0 18px; font-variant-numeric: tabular-nums }
+.hm-section h2 { margin: 24px 0 5px; font-size: 19px }
+.hm-desc { max-width: 96ch; margin: 0 0 8px; font-size: 13.5px }
+.hm-key { margin: 8px 0 12px }
+.hm-key i { width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px }
+.hm-box { padding: 0; overflow: hidden }
+.hm-scroll { margin: 0; border: 0; border-radius: 0 }
+.hm-table { width: 100%; min-width: 920px; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums }
+.hm-table th { position: sticky; top: 0; z-index: 1; padding: 10px 10px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 620; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap }
+.hm-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap }
+.hm-table tbody tr:last-child td { border-bottom: 0 }
+.hm-table th:first-child, .hm-table td:first-child { position: sticky; left: 0; z-index: 2; text-align: left; background: var(--card) }
+.hm-table th:first-child { z-index: 3; background: var(--soft) }
+.hm-table th.hm-move { font-size: 10.5px; letter-spacing: .03em }
+.hm-table .hm-long { color: var(--hm-long) }
+.hm-table .hm-short { color: var(--hm-short) }
+.hm-name { min-width: 160px }
+.hm-name a { font-weight: 650; text-decoration: none }
+.hm-name a:hover { text-decoration: underline }
+.hm-co { font-weight: 400; margin-left: 5px }
+.hm-cell { min-width: 88px; font-weight: 540 }
+.hm-cell.empty { color: var(--dim); text-align: center }
+.hm-liq-table { min-width: 520px }
+.hm-liq-table td:first-child { min-width: 160px }
+.hm-sq-table { min-width: 980px }
+.hm-sq-table th button { text-transform: inherit; letter-spacing: inherit; font: inherit }
+.hm-squeeze { margin-top: 28px }
+.hm-squeeze .btn { margin-top: 4px }
+.hm-sq-top { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, .95fr); gap: var(--gap); margin: 14px 0 16px }
+.hm-sq-top > .box { margin: 0 }
+.hm-sq-plot svg { display: block; width: 100%; height: auto; overflow: visible }
+.hm-sq-plot text { font-size: 11px; fill: var(--muted) }
+.hm-leaders { display: grid; gap: 8px; margin-top: 12px }
+.hm-leader { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); color: inherit; text-decoration: none }
+.hm-leader:hover { border-color: color-mix(in srgb, var(--link) 45%, var(--edge)); background: var(--tint) }
+.hm-rank { color: var(--muted); font-size: 11px; font-weight: 650; text-align: center; font-variant-numeric: tabular-nums }
+.hm-leader-main { min-width: 0 }
+.hm-leader-main b { font-weight: 650 }
+.hm-leader-meta { margin-top: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hm-score-badge { min-width: 44px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; text-align: center; font-size: 14px; font-weight: 720; font-variant-numeric: tabular-nums }
+.hm-score-badge.hot { color: var(--hm-long); border-color: color-mix(in srgb, var(--hm-long) 32%, var(--line)); background: color-mix(in srgb, var(--hm-long) 11%, var(--card)) }
+.hm-score-badge.warm { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 34%, var(--line)); background: color-mix(in srgb, var(--amber) 10%, var(--card)) }
+.hm-score-badge.cool { color: var(--muted); background: var(--soft) }
+.hm-scorebar, .hm-pctbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end }
+.hm-scorebar b, .hm-pctbar b { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums }
+.hm-track { display: inline-block; width: 62px; height: 6px; border-radius: 99px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden }
+.hm-track i { display: block; height: 100%; border-radius: 99px; background: var(--hm-long) }
+.hm-pctbar .hm-track i { background: var(--hm-short) }
+.hm-top td { background: color-mix(in srgb, var(--hm-long) 4%, transparent) }
+.hm-top td:first-child { background: color-mix(in srgb, var(--hm-long) 4%, var(--card)) }
+@media (max-width: 900px) {
+  .hm-sq-top { grid-template-columns: minmax(0, 1fr) }
+}
+.hm-section .box { margin-top: 8px }
+.hm-section .box .scroll { margin: 0 }
+@media (max-width: 620px) {
+  .hm-intro, .hm-desc { font-size: 13px }
+  .hm-meta { font-size: 12px }
+  .hm-name { min-width: 132px }
+  .hm-cell { min-width: 78px; padding-inline: 7px }
+}

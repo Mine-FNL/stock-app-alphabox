@@ -11,7 +11,7 @@ by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), *
 industry heat maps, movers, factor performance and breadth), **Bonds** (`web/bonds.html`: when listed
 companies' bonds fall due, with a screener, issuer summaries and a yield calculator, from the SEC bond records) and **Shipping** (`web/shipping.html`: daily ship
 transit and cargo-volume traffic through the Strait of Hormuz and other maritime chokepoints, from IMF PortWatch), **Recent
-IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
+IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Liquidation heatmap** (`web/heatmap.html`), **Gamma squeeze** (`web/gamma.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -45,7 +45,7 @@ what an agent must know before changing anything.
   - Mondays: Yahoo, French, fund facts (Yahoo) and the SEC's bonds when `SEC_CONTACT` is set.
   - Tuesday to Saturday: Sharadar's daily prices.
   - The 2nd of each month: a full Sharadar snapshot.
-  - Mon-Fri 22:30 UTC (separate workflow `.github/workflows/options.yml`): listed option quotes and crypto stock perpetuals, stored on S3; the next refresh builds them into the site.
+  - Mon-Fri 22:30 UTC (separate workflow `.github/workflows/options.yml`): listed option quotes, crypto stock perpetuals, stock perpetuals on all crypto venues and Yahoo float shares, stored on S3; the next refresh builds them into the Options, Liquidation heatmap and Gamma squeeze pages.
   - The 10th of each month: the SEC's Form 13F data sets not stored yet (`.github/workflows/sec-13f.yml`), about 100 MB each,
     kept on S3 for the next refresh to build into the Institutions screen.
   - Analyst estimates (`.github/workflows/yahoo-estimates.yml`, Mon/Thu 05:30 UTC), company news (`.github/workflows/yahoo-news.yml`,
@@ -64,7 +64,8 @@ what an agent must know before changing anything.
   `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders),
   `raw/sec-13f/` (institutional holdings), `raw/sec-8k/`, `raw/sec-form4/` (insider trading), `raw/finra-short/` (short selling,
   short volume and dark-pool/off-exchange volume), `raw/yahoo-crosslist/` (the Arbitrage page's prices), `raw/crypto-stocks/`,
-  `raw/yahoo-options/` (listed option quotes), `raw/crypto-perps/` (stock perpetuals and recent liquidations, a supporting check), `raw/prediction-markets/`
+  `raw/yahoo-options/` (listed option quotes), `raw/crypto-perps/` (stock perpetuals and recent liquidations, a supporting check), `raw/liquidation-heatmap/`
+  (stock perpetuals on eight crypto venues and Yahoo float shares), `raw/prediction-markets/`
   (Kalshi and Polymarket next-results markets), `raw/congress-trades/` (House and Senate share disclosures), `raw/yahoo-estimates/`
   (analyst estimates, ratings, price targets and next event dates), `raw/yahoo-news/` (company headlines), `raw/yahoo-profile/`
   (company profiles, people and governance), `raw/yahoo-funds/` (fund facts for the Funds & ETFs screen), `raw/fred/` (US economy
@@ -76,7 +77,7 @@ what an agent must know before changing anything.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free`, `make ingest-bonds`,
   `make ingest-8k`, `make ingest-form4`, `make ingest-short`, `make ingest-congress`, `make ingest-13f`, `make ingest-estimates`,
   `make ingest-news`, `make ingest-profile`, `make ingest-fundsmeta`, `make ingest-economy`, `make ingest-transcripts`,
-  `make ingest-chokepoints`, `make ingest-options`, `make ingest-perps` and `make ingest-predictions` fetch into `data/raw/` and then push to S3.
+  `make ingest-chokepoints`, `make ingest-options`, `make ingest-perps`, `make ingest-heatmap` and `make ingest-predictions` fetch into `data/raw/` and then push to S3.
   `make data` builds `data/derived/`, which can always be rebuilt.
 - **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,

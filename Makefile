@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-perps ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-perps ingest-heatmap ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -79,6 +79,10 @@ ingest-perps:     ## stock perpetuals and recent liquidations from OKX and Hyper
 	$(PY) scripts/fetch.py perps
 	scripts/sync_s3.sh push
 
+ingest-heatmap:   ## stock perpetuals on 8 crypto venues and Yahoo float shares for the heatmap and gamma screens, then store them on S3 (free)
+	$(PY) scripts/fetch.py heatmap
+	scripts/sync_s3.sh push
+
 ingest-predictions: ## Kalshi and Polymarket expectations for the next quarterly results (free), then store them on S3
 	$(PY) scripts/fetch.py predictions
 	scripts/sync_s3.sh push
@@ -102,6 +106,8 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py
+	$(PY) scripts/build_heatmap.py
+	$(PY) scripts/build_gamma.py
 	$(PY) scripts/build_dark.py
 	$(PY) scripts/build_congress.py
 	$(PY) scripts/build_options.py
