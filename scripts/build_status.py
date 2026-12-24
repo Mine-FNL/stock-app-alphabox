@@ -25,7 +25,7 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
            ("yahoo-risk-funds", "Yahoo funds", "Daily prices of about 125 funds, Bitcoin and Ether", "weekly", 9),
            ("yahoo-crosslist", "Yahoo cross-listed", "Daily closes of 98 companies listed in New York and abroad, and exchange rates (Arbitrage page)", "every run", 5),
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),
-           ("sec-nport", "SEC bonds", "Bonds that US funds report holding, and companies' own bond term sheets", "weekly", 9)]
+           ("sec-nport", "SEC fund data", "Bonds and stocks that US funds report holding, and companies' own bond term sheets", "weekly", 9)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"
 
 

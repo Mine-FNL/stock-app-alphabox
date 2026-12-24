@@ -24,7 +24,7 @@ is sent anywhere).
 | Sharadar (Nasdaq Data Link) | TICKERS, SF1 (fundamentals), SEP (daily prices, OHLC and volume), DAILY (valuations), EVENTS (8-K items) | Full snapshot monthly; SEP and DAILY daily | Paid, about $69 a month, key `NASDAQ_DATA_LINK_API_KEY`. Accounts as first reported (ARQ/ART/ARY), never restated |
 | Yahoo Finance (`yfinance`) | Funds and coins for the risk page | Weekly | Unofficial; can break |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
-| SEC EDGAR | Form N-PORT (every bond US funds hold), Form FWP (term sheets), 8-K text | Weekly | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
+| SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text | Weekly | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
 
 **Sharadar is fetched the trading project's way:** each table whole as one zip; if refused, pages of 30 tickers from 2003. Each
 snapshot keeps `requests.json` and `fetch-log.jsonl`. **Daily deltas** fetch TICKERS whole plus a week of SEP and DAILY on top
@@ -41,6 +41,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures), `index.json` (the company list, metric
   definitions, notable filings, data dates), group files.
 - `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes),
+  `build_holders.py` (US mutual funds and ETFs holding each company, from Form N-PORT),
   `build_risk_data.py` (daily returns per stock, fund and coin, in 1,024 bundles, and the factor series).
 - `scripts/build_status.py`: the Data page's status.
 - The whole build takes about 11 minutes on the runner and must stay under its 7.7 GB of memory (chunk big tables, as

@@ -161,12 +161,20 @@ const RESEARCH = (() => {
         [h("td", {class: "l"}, h("a", {href: to("gp", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), pct(p, 0), has(d) ? num(d, 1) : "–", sgn(c, 0)]))];
   }
 
+  // the companies with the most value held by US funds, from index.json (scripts/build_holders.py)
+  function held() {
+    const N = IX.held || []; if (!N.length) return [];
+    return [h("h2", {}, "Most held by funds"), h("p", {class: "muted small"}, "Value of shares held by US mutual funds and ETFs, at companies worth over $300M, latest quarterly reports."),
+      table([h("span", {class: "l"}, "Company"), "Funds", "Value"], N.slice(0, 15).map(([t, n, v]) =>
+        [h("td", {class: "l"}, h("a", {href: to("own", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), n.toLocaleString("en-US"), usd(v)]))];
+  }
+
   function home() {
     const r = recent().filter(row), list_ = r.length ? r : ["AAPL", "NVDA", "JPM", "COST", "XOM"], top = h("div", {}), rest = h("div", {class: "research-tools"});
     const fill = () => { top.replaceChildren(...(PF ? [market()] : [])); rest.replaceChildren(
       h("div", {class: "tools"}, h("section", {class: "box watch"}, ...watchlist()),
         h("section", {class: "box presets"}, h("h2", {}, glyph("filters"), "Screens"), h("div", {class: "chips"}, PRESETS.map(([n, p]) => h("a", {href: "#:screen?" + p}, n)), saved().map(([n, p]) => h("a", {href: "#:screen?" + p}, "★ " + n)), h("a", {href: "#:screen?c=2e9&o=cap"}, "Build your own →"), h("a", {href: "#:compare"}, "Compare companies →")))),
-      h("section", {class: "filings"}, ...filed()), h("section", {class: "filings"}, ...bought()), h("section", {class: "filings"}, ...shorted()), h("h2", {}, glyph("research"), "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
+      h("section", {class: "filings"}, ...filed()), h("section", {class: "filings"}, ...bought()), h("section", {class: "filings"}, ...shorted()), h("section", {class: "filings"}, ...held()), h("h2", {}, glyph("research"), "Company screens"), h("p", {class: "muted small"}, "Type a ticker in the box above, then one of these codes to open a screen."), codes()); };
     fill(); Promise.allSettled([loadRK(), loadPF()]).then(() => { if (!C && !location.hash.startsWith("#:")) fill(); });
     return [h("div", {class: "research-heading"}, h("h1", {}, "Market Overview"),
       h("div", {class: "chips"}, h("span", {class: "muted small"}, r.length > 0 && glyph("clock"), r.length ? "Recent" : "Try"), ...list_.map(t => h("a", {href: to("des", "", t)}, t)))), top, rest];

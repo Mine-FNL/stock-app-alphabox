@@ -62,6 +62,7 @@ jumps between them:
 | Seasonality | SEAS | Worked out in the browser from the daily bars (`web/season.js`): monthly price change by calendar year as a heatmap, average, median, share of months up, best and worst by calendar month over 5, 10 or 20 years or all, and average daily change by day of the week. Price only, adjusted for splits, not dividends; the month so far is marked MTD and left out of the averages |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
+| Fund holders | OWN | US mutual funds and ETFs holding the shares: how many, the reported value and the largest holders, from quarterly reports that lag |
 | Full report | ALL | Everything on one page, to read through or print |
 
 **The six lenses** and their measures (each scored as a percentile, 0 to 100, against the company's industry, or its sector
@@ -127,11 +128,11 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, quality, raw |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, quality, raw |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no email or push alerts, no analysts' forecasts or price targets, no news, no insider trading or
-ownership tables, no short interest, no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
+No accounts or sign-in, no email or push alerts, no analysts' forecasts or price targets, no news, no hedge-fund holdings
+(13F), no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.

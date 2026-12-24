@@ -86,6 +86,10 @@ const SECTIONS = {
     return {ticker: c.t, short_interest: Q.date ? {settlement_date: Q.date, shares_short: Q.shares, share_of_shares_outstanding: Q.pct ?? null, days_to_cover: Q.cover ?? null, change_since_previous: Q.chg ?? null, percentile_among_companies: Q.pr ?? null,
         history: Q.hist.d.map((settlement_date, i) => ({settlement_date, shares_short: Q.hist.v[i]}))} : null,
       short_volume: V ? {share_short_last_20_days: V.r20, share_short_last_63_days: V.r63, median_day_last_year: V.med, monthly: V.months.end.map((month, i) => ({month, share_short: V.months.r[i]}))} : null}; },
+  // fund holders from Form N-PORT (scripts/build_holders.py): US mutual funds and ETFs that reported holding the company's shares
+  fund_holders: (ix, c) => { const O = c.own;
+    return {ticker: c.t, fund_holders: O ? {quarter: O.q ?? null, report_date: O.date ?? null, funds: O.funds, reported_value_usd: O.value,
+      top_holders: (O.top || []).map(([name, value_usd, shares]) => ({name, value_usd, shares: shares ?? null}))} : null}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
 };
@@ -174,7 +178,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];

@@ -49,6 +49,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py
+	$(PY) scripts/build_holders.py
 	$(PY) scripts/build_performance.py
 	$(PY) scripts/build_arbitrage.py
 	$(PY) scripts/build_debt.py
