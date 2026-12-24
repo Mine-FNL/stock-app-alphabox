@@ -18,7 +18,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 - **Little explanatory text.** The owner had most of it cut on 2026-12-23. What remains says what a chart asks and how to read
   it, briefly.
 - **No disclaimers, no "not investment advice" footer, no naming of data sources on the pages.** (The Data page, behind a
-  password, is where sources live.)
+  password, is where sources live. News shows the publisher beside each headline.)
 
 ## The pages
 
@@ -37,7 +37,8 @@ Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/
   measure between two values, by sector, industry and size. The address holds the screen, so it can be bookmarked or shared.
 - **Filings worth a look:** the market's recent 8-Ks and ownership filings, filterable by All, Bad news, Activist stakes,
   Deals.
-- **Most held by funds:** companies worth over $300M with the most value of shares held by US mutual funds and ETFs, from
+- **Insider buying, short selling and most held by funds:** the last 30 days' insider buying at companies over $300M; the most
+  shorted companies; and companies worth over $300M with the most value of shares held by US mutual funds and ETFs, from
   quarterly reports that lag.
 - **Compare** (`#:compare?t=AAPL,MSFT`): up to five companies side by side, the best in each row marked, their returns on one
   chart.
@@ -46,29 +47,29 @@ Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/
 ### Research (a company's sheet, `company.html#AAPL`)
 
 A bar with the ticker, price, 1-year change and name, and on the right **☆ Add to watchlist** and **⇄ Compare** (on a phone
-these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key
-  jumps between them:
+these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key jumps between
+them:
 
 | Screen | Code | What it shows |
 |---|---|---|
 | Summary | DES | "What stands out": the case for (In its favour) and against (Worth a question), each with "Why →" to the figure; the 1-year return; key data; the lens scores; the price chart; your notes |
+| Profile | PRO | Company description, employee count, headquarters, website, phone, key executives and directors with age and reported pay, and governance risk scores (`web/profile.js`) |
 | Factor lenses | LENS | Six lens scores (below), each open to its measures, their workings, history and full peer ranking |
 | Latest quarter | ERN | The latest results against the quarter before and the year before, and how the price reacted to past results |
-| Analysts | ANR | Analyst consensus: price targets (mean, median, high, low) against the last close; rating counts now and one and three months ago; earnings-a-share and revenue estimates for the current and next quarter and year with forward price to earnings; earnings estimate revisions over 90 days and raised/cut counts; past results against estimates; next results date and time; recent rating and price-target changes |
+| Analysts | ANR | Analyst consensus: price targets (mean, median, high, low) against the last close; rating counts now and one and three months ago; earnings-a-share and revenue estimates for the current and next quarter and year with forward price to earnings; earnings estimate revisions over 90 days and raised/cut counts; past results against estimates; next results date and time; recent rating and price-target changes (`web/estimates.js`) |
 | Valuation | VAL | Multiples now and in history, and the growth today's price needs |
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
 | Dividends | DVD | What it pays a share (the last four consecutive quarters added together when they cover about a year and end near the latest accounts, otherwise the latest full year), dividend yield, shareholder yield (dividends plus net buybacks), payout against earnings and free cash flow, dividend safety checks with the figures and thresholds shown, yield and payout against its peers, earnings and dividend growth over one, three and five years, the run of increases in the last ten years, dividends a share by fiscal year and quarter, and a fiscal-year table of dividends, earnings a share and payout (`web/div.js`) |
-| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500 |
+| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500; trading liquidity; short interest and short volume |
 | Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
 | Technicals | TECH | Worked out in the browser from the same daily bars and volume (`web/tech.js`): where the price sits against its 20-, 50-, 100- and 200-day averages and its 52-week range with high and low dates and distances; the 50-day against the 200-day average, last cross and days since, and the 200-day average's 20-day slope; RSI, MACD, Bollinger bands, stochastic, ATR, ADX; volume against its 50-day average, the 20-day volume-weighted average price and on-balance volume over 20 days; price relative to the S&P 500 with relative returns over 1, 3, 6 and 12 months, price only; classic and Fibonacci pivot levels from the last day, last completed week and last completed month; conditions leaning up or down listed by name, with charts of relative strength, RSI, MACD, price against its averages and Bollinger bands. Not signals |
 | Seasonality | SEAS | Worked out in the browser from the daily bars (`web/season.js`): a calendar-month chart of average price change with one-standard-deviation whiskers, a heatmap of each month's price change by calendar year, a table by calendar month (average, median, share up, standard deviation, margin of error, best, worst, years), the strongest and weakest month only with at least three complete years, the worst fall inside a month, and average daily change by weekday; over 5, 10 or 20 years or all. Price only, adjusted for splits, not dividends; the latest month is marked MTD when current or PARTIAL when the data is older, and is left out of the averages |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
-| Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
-these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key
-jumps between them:
-these sit with the notes on the Summary). Eleven screens and a full report, each with a code (Bloomberg's own where one
-exists); a number key jumps between them:
+| Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad, and insider buying and selling in the market from Form 4 |
+| News | NEWS | Recent company headlines, newest first: published time (UTC), publisher, headline linked to the publisher's page; "No recent news on file" when none is stored (`web/news.js`) |
+| Fund holders | OWN | US mutual funds and ETFs holding the shares: how many, the reported value, how much of that value sits with the 5 and 10 largest holders, total shares when every fund reports them, estimated share of shares outstanding where single-class, and the largest holders by value, from quarterly reports that lag (`web/holders.js`) |
+| Institutions | INST | Who among large managers reports holding the company's shares: total reported value, number of filers, latest report date, the share of reported value in the ten largest holders, and the 20 largest holders with shares and change on the prior quarter (`web/inst.js`) |
 | Full report | ALL | Everything on one page, to read through or print |
 
 **The six lenses** and their measures (each scored as a percentile, 0 to 100, against the company's industry, or its sector
@@ -140,10 +141,12 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors, fund count and dates |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
-| `GET /api/v1/stocks/{ticker}/institutions` | Quarterly institutional holdings: report dates, total reported value, filers, the 20 largest holders and their share changes on the prior quarter |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
 | `GET /api/v1/stocks/{ticker}/analysts` | Analyst estimates, price targets, rating distribution and trend, revisions, surprises and recent rating changes |
+| `GET /api/v1/stocks/{ticker}/institutions` | Quarterly institutional holdings: report dates, total reported value, filers, the 20 largest holders and their share changes on the prior quarter |
 | `GET /api/v1/stocks/{ticker}/fund_holders` | US mutual funds and ETFs holding the shares: quarter, value, funds, top holders and concentration |
+| `GET /api/v1/stocks/{ticker}/profile` | Company description, employees, headquarters, executives/pay and governance scores |
+| `GET /api/v1/stocks/{ticker}/news` | Recent company headlines with publisher, UTC time and link |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
@@ -151,6 +154,13 @@ private document describing it.
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no email or push alerts, no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
+No accounts or sign-in, no email or push alerts, no full article text (news shows headlines, publishers and links to the
+publishers' pages), no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
 
-Institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in US-listed shares. Filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not have to report, and shared discretion can count the same shares more than once.
+Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
+every company has them); news keeps only headline, publisher, time and link; company profiles come from Yahoo and pay is as
+reported; institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in
+US-listed shares (filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not
+have to report, and shared discretion can count the same shares more than once); fund holders come from quarterly Form N-PORT
+reports by US mutual funds and ETFs and lag a few months; fund facts are Yahoo's latest reported profile data and some fields are
+often missing.

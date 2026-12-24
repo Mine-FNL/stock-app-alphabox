@@ -30,14 +30,15 @@ what an agent must know before changing anything.
   When the Cloudflare address changes, set `cloudflare_url` in `settings.toml` and run `REDIRECT_SERVER=... make redirect`.
   The trading repo's home page links to the site and to its Data page (`pages/site/site.toml` there).
 - **The refresh job** is `.github/workflows/refresh.yml`, on GitHub Actions:
-  - Mondays: Yahoo and French.
+  - Mondays: Yahoo, French, fund facts (Yahoo) and the SEC's bonds when `SEC_CONTACT` is set.
   - Tuesday to Saturday: Sharadar's daily prices.
   - The 2nd of each month: a full Sharadar snapshot.
-  - The 10th of each month: the SEC's Form 13F data sets not stored yet (`.github/workflows/sec-13f.yml`), about 100 MB each, kept
-    on S3 for the next refresh to build into the Institutions screen.
+  - The 10th of each month: the SEC's Form 13F data sets not stored yet (`.github/workflows/sec-13f.yml`), about 100 MB each,
+    kept on S3 for the next refresh to build into the Institutions screen.
+  - Analyst estimates (`.github/workflows/yahoo-estimates.yml`, Mon/Thu 05:30 UTC), company news (`.github/workflows/yahoo-news.yml`,
+    weekday mornings) and company profiles (`.github/workflows/yahoo-profile.yml`, Sundays 06:00 UTC) are fetched separately and
+    stored on S3, so they don't slow the main refresh; the next refresh builds them into the pages.
   - By hand: Actions > Refresh data.
-  Analyst estimates (`.github/workflows/yahoo-estimates.yml`) are fetched separately on Mondays and Thursdays at 05:30 UTC and
-  stored on S3, so the fetch doesn't slow the main refresh; the next refresh builds them into the pages.
   Each run pulls from S3, ingests, tests, builds, deploys, and records its result in the run log (`scripts/runs.sh`). A failed
   run leaves the site as it was. A run takes about 17 minutes, 11 of them the build. The runner has 7.7 GB of memory, so keep
   the build under that.
@@ -45,20 +46,31 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders), `raw/sec-13f/` (institutional holdings), `raw/yahoo-crosslist/` (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings and price targets), `raw/sec-8k/`, `raw/sec-form4/` and `raw/finra-short/`. Each fetch is a new `<UTC time>/` folder, written once.
-  Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
-- **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free` and
-  `make ingest-estimates` fetch into `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders),
+  `raw/sec-13f/` (institutional holdings), `raw/sec-8k/`, `raw/sec-form4/` (insider trading), `raw/finra-short/`, `raw/yahoo-crosslist/`
+  (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings and price targets), `raw/yahoo-news/` (company
+  headlines), `raw/yahoo-profile/` (company profiles, people and governance) and `raw/yahoo-funds/` (fund facts for the Funds & ETFs
+  screen). Each fetch is a new `<UTC time>/` folder, written once. Never overwrite, rename or delete a raw file, here or on S3. The
+  trading repo reads the same folders.
+- **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free`, `make ingest-bonds`,
+  `make ingest-8k`, `make ingest-form4`, `make ingest-short`, `make ingest-13f`, `make ingest-estimates`, `make ingest-news`,
+  `make ingest-profile` and `make ingest-fundsmeta` fetch into `data/raw/` and then push to S3. `make data` builds `data/derived/`,
+  which can always be rebuilt.
 - **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
   change `pick_raw.py` in the same commit, or the runner won't download the new files. `pull --all` downloads everything;
   `pull --prune` is only for the runner.
 - **Bonds and fund holders** come from the SEC (`stockapp/nport.py` fetches; `stockapp/bonds.py` and `stockapp/fundholders.py`
-  read). The fetch needs `SEC_CONTACT`, an email address the owner supplies. It goes to www.sec.gov only: never write it down, log it or send it elsewhere.
+  read). The fetch needs `SEC_CONTACT`, an email address the owner supplies. It goes to www.sec.gov only: never write it down,
+  log it or send it elsewhere.
 - **Institutional holdings** come from the SEC's Form 13F data sets (`stockapp/thirteenf.py` fetches and reads, `scripts/build_13f.py`
   writes `inst`). The newest two data sets are kept for quarter-on-quarter changes; `INFOTABLE` is streamed in PyArrow blocks.
   Only long share positions whose CUSIP matches a listed company are counted; options, principal amounts and other securities are
   left out, and each manager's latest restatement or original plus later new-holdings amendments counts for a period.
+- **Yahoo sources** (funds, cross-listed prices, estimates, news, profiles, fund facts) use `yfinance`, which is unofficial and can
+  break; each stores a compact gzipped snapshot in its own `raw/yahoo-*/` folder. Pages degrade to dashes or empty states when a
+  snapshot is absent. Analyst estimates are consensus figures, news keeps headlines/publishers/times/links only, fund facts are
+  Yahoo's latest reported profile data.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
 - **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its
@@ -69,9 +81,11 @@ what an agent must know before changing anything.
 ## Secrets and keys
 
 - **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
-  `NASDAQ_DATA_LINK_API_KEY`.
+  `NASDAQ_DATA_LINK_API_KEY`, `SEC_CONTACT`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
-  app's raw folders (`raw/sec-13f/` included) and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
+  app's raw folders (including `raw/sec-13f/`, `raw/yahoo-estimates/`, `raw/yahoo-news/`, `raw/yahoo-profile/` and
+  `raw/yahoo-funds/`) and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
+  file and the user's inline policy the same.
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.
 

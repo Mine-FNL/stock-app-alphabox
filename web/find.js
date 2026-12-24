@@ -11,6 +11,7 @@ const TABS = [
   ["prof", "PRO", "Profile"],
   ["lens", "LENS", "Factor lenses"],
   ["ern", "ERN", "Latest quarter"],
+  ["anr", "ANR", "Analysts"],
   ["val", "VAL", "Valuation"],
   ["fa", "FA", "Financials"],
   ["debt", "DEBT", "Debt and accounts"],
@@ -21,10 +22,9 @@ const TABS = [
   ["season", "SEAS", "Seasonality"],
   ["rv", "RV", "Peers"],
   ["cf", "CF", "Filings"],
-  ["anr", "ANR", "Analysts"],
-  ["inst", "INST", "Institutions"],
   ["news", "NEWS", "News"],
   ["own", "OWN", "Fund holders"],
+  ["inst", "INST", "Institutions"],
   ["all", "ALL", "Full report"]];
 const to = (tab, sub, tick) => SHEET + "#" + encodeURIComponent(tick || C.t) + (tab === "des" ? "" : "/" + tab + (sub ? "/" + sub : ""));
 const LENS = {value: ["Value", "how cheap it is for what it earns and owns"], quality: ["Quality", "how much it earns on what it uses, and whether the profit is cash"], growth: ["Growth", "how fast sales and margins are rising"], momentum: ["Momentum", "how the share price has done lately"], stability: ["Stability", "how steady the price is, and how little debt it carries"], payout: ["Payout", "what it hands back to shareholders"]};

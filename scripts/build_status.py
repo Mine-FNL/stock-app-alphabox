@@ -30,7 +30,7 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
            ("yahoo-profile", "Yahoo profiles", "Company description, employees, headquarters, executives and their pay, and governance risk scores", "weekly", 9),
            ("french-factors", "French factors", "Kenneth French's daily factors and the T-bill rate", "weekly", 9),
            ("sec-nport", "SEC fund data", "Bonds and stocks that US funds report holding, and companies' own bond term sheets", "weekly", 9),
-             ("sec-13f", "SEC institutions", "Quarterly holdings of large institutional managers (Form 13F)", "quarterly", 130)]
+           ("sec-13f", "SEC institutions", "Quarterly holdings of large institutional managers (Form 13F)", "quarterly", 130)]
 RUNS = stockapp.DATA / "status" / "runs.jsonl"
 
 
