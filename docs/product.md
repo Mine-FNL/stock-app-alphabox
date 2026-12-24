@@ -61,7 +61,7 @@ them:
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
 | Dividends | DVD | What it pays a share (the last four consecutive quarters added together when they cover about a year and end near the latest accounts, otherwise the latest full year), dividend yield, shareholder yield (dividends plus net buybacks), payout against earnings and free cash flow, dividend safety checks with the figures and thresholds shown, yield and payout against its peers, earnings and dividend growth over one, three and five years, the run of increases in the last ten years, dividends a share by fiscal year and quarter, and a fiscal-year table of dividends, earnings a share and payout (`web/div.js`) |
-| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500; trading liquidity; short interest and short volume |
+| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500; an **Intraday** box loaded on request with the latest quote, the day's 5-minute bars in New York time, volume, the previous close as a guide line, and pre- and post-market prices when available (`web/intraday.js`; quotes may be delayed, and the box shows a plain fallback when the route or feed is unavailable); trading liquidity; short interest and short volume |
 | Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
 | Technicals | TECH | Worked out in the browser from the same daily bars and volume (`web/tech.js`): where the price sits against its 20-, 50-, 100- and 200-day averages and its 52-week range with high and low dates and distances; the 50-day against the 200-day average, last cross and days since, and the 200-day average's 20-day slope; RSI, MACD, Bollinger bands, stochastic, ATR, ADX; volume against its 50-day average, the 20-day volume-weighted average price and on-balance volume over 20 days; price relative to the S&P 500 with relative returns over 1, 3, 6 and 12 months, price only; classic and Fibonacci pivot levels from the last day, last completed week and last completed month; conditions leaning up or down listed by name, with charts of relative strength, RSI, MACD, price against its averages and Bollinger bands. Not signals |
 | Seasonality | SEAS | Worked out in the browser from the daily bars (`web/season.js`): a calendar-month chart of average price change with one-standard-deviation whiskers, a heatmap of each month's price change by calendar year, a table by calendar month (average, median, share up, standard deviation, margin of error, best, worst, years), the strongest and weakest month only with at least three complete years, the worst fall inside a month, and average daily change by weekday; over 5, 10 or 20 years or all. Price only, adjusted for splits, not dividends; the latest month is marked MTD when current or PARTIAL when the data is older, and is left out of the averages |
@@ -185,22 +185,21 @@ private document describing it.
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
 | `GET /api/v1/economy` | US economy: Treasury yield curve (latest, a month and a year earlier), indicators with prior readings, and chart histories |
+| `GET /api/v1/intraday/{ticker}` (alias `/quote/{ticker}`) | Latest quote and one day of 5-minute bars (regular, pre-market and after-hours with a session flag), cached 60 seconds; unofficial, may be delayed or rate-limited |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the
-browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders
-outside the site. No full article text (news shows headlines, publishers and links to the publishers' pages), no intraday
-prices. Prices are daily closes. It's not commercial and has no licence yet.
+No accounts or sign-in, no server-side sync and no email or background push alerts. Watchlist alerts are checked in the browser when the Watchlist page is opened; browser notifications appear only then, and the calendar file handles reminders outside the site. No full article text (news shows headlines, publishers and links to the publishers' pages). The daily prices are closes; the Price screen's optional Intraday box loads delayed 5-minute bars on request when the Cloudflare route can reach the feed, and otherwise shows plain words. It's not commercial and has no licence yet.
 
 Sources and limits worth knowing: analyst estimates are consensus figures from Yahoo (unofficial, can be missing or stale, not
 every company has them); calendar dates come from company and analyst indications and can change, estimated earnings dates are
 not confirmed, and ex-dividend and payment dates are missing for some companies; news keeps only headline, publisher, time and
-link; company profiles come from Yahoo and pay is as reported; institutions counts long share positions reported on quarterly
-Form 13F filings by managers with over $100 million in US-listed shares (filings can lag up to 45 days, options, bonds and
-non-matching share classes are left out, some owners do not have to report, and shared discretion can count the same shares more
-than once); fund holders come from quarterly Form N-PORT reports by US mutual funds and ETFs and lag a few months; fund facts are
-Yahoo's latest reported profile data and some fields are often missing; economy figures come from the St. Louis Fed's public CSV
-downloads (yields and rates daily, prices and jobs monthly, GDP quarterly), lag their period, are revised, and a missing reading
-shows as a dash.
+link; company profiles come from Yahoo and pay is as reported; intraday quotes and 5-minute bars come from Yahoo's public chart
+endpoint through the Cloudflare Worker, are unofficial, can be delayed, missing or rate-limited, and are never stored;
+institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in US-listed
+shares (filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not have to
+report, and shared discretion can count the same shares more than once); fund holders come from quarterly Form N-PORT reports by
+US mutual funds and ETFs and lag a few months; fund facts are Yahoo's latest reported profile data and some fields are often
+missing; economy figures come from the St. Louis Fed's public CSV downloads (yields and rates daily, prices and jobs monthly, GDP
+quarterly), lag their period, are revised, and a missing reading shows as a dash.

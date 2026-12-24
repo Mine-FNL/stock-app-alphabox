@@ -19,7 +19,7 @@
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
-<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="profile.js"></script><script src="div.js"></script><script src="tech.js"></script><script src="season.js"></script><script src="holders.js"></script><script src="estimates.js"></script><script src="inst.js"></script><script src="news.js"></script>
+<script src="pricechart.js"></script><script src="intraday.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="profile.js"></script><script src="div.js"></script><script src="tech.js"></script><script src="season.js"></script><script src="holders.js"></script><script src="estimates.js"></script><script src="inst.js"></script><script src="news.js"></script>
 <script src="find.js"></script>
 <script src="research.js"></script>
 <script>
@@ -228,6 +228,7 @@ function market() {
   return [h("h2", {}, y ? `Share price: ${sgn(y[0], 0)} in a year, ${pct(Math.abs(y[0] - y[1]), 0).replace("%", " points")} ${y[0] >= y[1] ? "ahead of" : "behind"} the S&P 500` : "Share price"),
     PriceChart(C.t),
     h("div", {class: "two"}, box("Return with dividends", null, table(["", C.t, "S&P 500", "Gap"], Object.keys(label).filter(k => r[k]).map(k => [label[k], sgn(r[k][0]), sgn(r[k][1]), h("td", {class: tone(r[k][0] - r[k][1])}, pts(r[k][0] - r[k][1]))]))), h("div", {}, table(["Risk", ""], [["Volatility, 1 year", pct(C.m.vol, 0)], ["Beta to the S&P 500, 2 years", num(C.m.beta)], ["Deepest fall, 1 year", pct(C.m.dd, 0)], ["Traded a day, typically", usd(C.dollar_volume)]]))),
+    INTRADAY.section(C.t),
     how("Total returns with dividends, not annualised. Beta against SPY.")];
 }
 // how easily the shares trade: from daily prices and volume (scripts/build_liquidity.py)

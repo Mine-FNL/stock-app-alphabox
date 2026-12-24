@@ -14,8 +14,11 @@ what an agent must know before changing anything.
 
 - **Cloudflare only.** It is a Worker named `stock-app` (`settings.toml` `cloudflare_project`) that serves `web/` and the built
   data as static files, at https://stock-app.tmp-r-9-u-y0.workers.dev. `cloudflare/worker.js` is its only code: it asks for a
-  password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`).
-  `make cloudflare` deploys the pages from git HEAD (commit first) together with `data/derived/`, as one version.
+  password on the Data page and `status.json` (the Worker secret `DATA_PASSWORD`), and it answers the API (`cloudflare/api.js`),
+  including the intraday quote route (`cloudflare/intraday.js`, which calls Yahoo's public chart endpoint from the Worker and
+  caches the answer for 60 seconds). `make cloudflare` deploys the pages from git HEAD (commit first) together with
+  `data/derived/`, as one version. The intraday route runs on Cloudflare only; local `scripts/serve.sh` serves static files
+  without `/api`, so the Price screen shows its fallback there.
 - **Nobody pushes to main** (owner, 2026-12-23): push a branch and open a pull request (`gh pr create`); the owner merges it.
   `.githooks/pre-push` refuses a push to main (turned on by `make setup`); never get round it. GitHub can't enforce it on this
   private repo without GitHub Pro.
@@ -75,6 +78,12 @@ what an agent must know before changing anything.
   break; each stores a compact gzipped snapshot in its own `raw/yahoo-*/` folder. Pages degrade to dashes or empty states when a
   snapshot is absent. Analyst estimates are consensus figures, calendar dates can change (estimated earnings dates are flagged),
   news keeps headlines/publishers/times/links only, fund facts are Yahoo's latest reported profile data.
+- **Intraday quotes are live, not stored.** `GET /api/v1/intraday/{ticker}` (alias `/quote/{ticker}`) resolves the ticker
+  through the site index and aliases (BRK.B becomes Yahoo's BRK-B), fetches one day of 5-minute bars from Yahoo's public chart
+  endpoint in the Worker and caches the compact answer for 60 seconds in Cloudflare's cache (`cloudflare/intraday.js`). No key,
+  no secret, no S3 or `data/raw/` folder, no workflow and no file per company. Yahoo's endpoint is unofficial and may delay,
+  omit or rate-limit quotes; errors come back as clean 502/404 JSON and the Price screen's optional Intraday box (loaded only on
+  request, `web/intraday.js`) shows a plain fallback.
 - **US economy series** come from the St. Louis Fed's public CSV downloads (`fredgraph.csv`, free, no key): Treasury yields
   across the curve, curve and credit spreads, the fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial
   production, the VIX and WTI crude oil. `stockapp/economy.py` stores one compact gzipped snapshot in `raw/fred/<UTC time>/`,
@@ -117,4 +126,6 @@ what an agent must know before changing anything.
 - **A change to the pages isn't done until it is on staging** (`git push -f origin HEAD:staging`) and checked there; tell the owner,
   who puts it live. Data changes show at the next refresh. Don't deploy the live site without the owner's word.
 - **Write for the owner:** plain words and no unexplained shorthand. Each chart gets one short line saying what it asks and
-  how to read it, and no more (owner, 2026-12-23). The site stays public, apart from the Data page.
+  how to read it, and no more (owner, 2026-12-23). The site stays public, apart from the Data page. The Intraday box never
+  names its data source; its chart line says 5-minute bars in New York time may be delayed and include pre/post market when
+  available.

@@ -347,6 +347,15 @@ svg[role=img] line[stroke="var(--line)"] { stroke-dasharray: 4 4 }
   .market-chart .pc-ctl .seg:first-child { flex-basis: 100% }
   .market-chart .pc-legend { justify-content: flex-start }
 }
+.intraday-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px }
+.intraday-head h3 { margin: 0 }
+.intraday-body { min-width: 0 }
+.intraday-tiles { margin: 14px 0 10px }
+.intraday-meta { margin: 0 0 6px; overflow-wrap: anywhere }
+.intraday-ext { margin: 0 0 8px; overflow-wrap: anywhere }
+.intraday-ext-item b { font-weight: 580 }
+.intraday-chart { margin: 10px 0 6px; min-width: 0 }
+.intraday-line { margin-top: 8px }
 .pc-btn { font-size: 12px; padding: 4px 8px; min-width: max-content; min-height: 28px; border-radius: 6px; gap: 5px; color: var(--muted); box-shadow: none; border-color: var(--line) }
 .pc-btn .glyph { width: 14px; height: 14px }
 tr.pc-row > td { padding: 0 8px 4px; text-align: left; white-space: normal; background: var(--bg) }

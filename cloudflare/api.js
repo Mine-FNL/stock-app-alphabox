@@ -1,9 +1,12 @@
-// The JSON API at /api/v1/: the same data and sums as the pages, for programs (an MCP server, a notebook, a spreadsheet).
-// Read-only except POST /portfolio/risk, which works out a portfolio and keeps nothing. The data files are the site's own
-// (stock-data/, risk-data/), read through the ASSETS binding and parsed once per Worker instance.
+// The JSON API at /api/v1/: the same data and sums as the pages, for programs (an MCP server, a notebook, a spreadsheet),
+// plus the latest quote and 5-minute bars (/intraday/{ticker}, also /quote/{ticker}) fetched by the Worker on request and
+// cached for a minute (cloudflare/intraday.js). Read-only except POST /portfolio/risk, which works out a portfolio and keeps
+// nothing. The data files are the site's own (stock-data/, risk-data/), read through the ASSETS binding and parsed once per
+// Worker instance.
 import RISK from "../web/risk-math.js";
 import RUN from "../web/risk-run.js";
 import BROKERS from "../web/brokers.js";
+import INTRADAY from "./intraday.js";
 
 const V = "v1", BASE = `/api/${V}`;
 const LENSES = {value: "How cheap it is for what it earns and owns", quality: "How much it earns on what it uses, and whether profit is cash", growth: "How fast sales and margins are rising", momentum: "How the share price has done lately", stability: "How steady the price is, and how little debt it carries", payout: "What it hands back to shareholders"};
@@ -42,7 +45,7 @@ async function stock(env, o, raw) {
   const real = ix.list.some(r => r[0] === (ix.alias[t] || t)) ? ix.alias[t] || t : memo.get("tickers").get(RUN.squash(ix.alias[t] || t));
   if (!real || !/^[A-Z0-9.\-]{1,12}$/.test(real)) throw new Fail(404, "unknown_ticker", `No company data for ${t}. Search with ${BASE}/search?q=…`);
   if (memo.size > 400) for (const k of [...memo.keys()].filter(k => (k.startsWith("stock-data/") || k.startsWith("risk-data/p/")) && !k.endsWith("index.json") && !k.endsWith("ranks.json")).slice(0, 200)) memo.delete(k);
-  return {ix, c: await file(env, o, `stock-data/${encodeURIComponent(real)}.json`)};
+  return {ix, c: await file(env, o, `stock-data/${encodeURIComponent(real)}.json`), ticker: real};
 }
 
 // --- shaping ---
@@ -279,6 +282,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
   ["GET", `${BASE}/economy`, "US economy: Treasury yield curve, policy rate, inflation, jobs, growth and market indicators"],
+  ["GET", `${BASE}/intraday/{ticker}`, "Latest quote and one day of 5-minute bars (also /quote/{ticker}); may be delayed"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
 
@@ -302,6 +306,12 @@ export async function api(request, env) {
     if (p[0] === "funds" && p.length === 1) return json(await fundsList(env, o, url.searchParams));
     if (p[0] === "funds" && p.length === 2) return json(await fundOne(env, o, p[1]));
     if (p[0] === "economy" && p.length === 1) return json(await economyFile(env, o));
+    if ((p[0] === "intraday" || p[0] === "quote") && p.length === 2) {
+      const {c, ticker} = await stock(env, o, p[1]);
+      const out = await INTRADAY.quote({t: c?.t || ticker, name: c?.name || null}, url.searchParams, {origin: o});
+      if (!out.ok) throw new Fail(out.status, out.code, out.message, out.more);
+      return json(out.body, 200, {"Cache-Control": out.cacheControl || INTRADAY.CACHE_CONTROL});
+    }
     if (p[0] === "stocks" && (p.length === 2 || p.length === 3)) {
       const sec = p[2] || "summary"; if (!SECTIONS[sec]) throw new Fail(404, "unknown_section", `Sections: ${Object.keys(SECTIONS).join(", ")}`);
       const {ix, c} = await stock(env, o, p[1]); return json(SECTIONS[sec](ix, c, url.searchParams));

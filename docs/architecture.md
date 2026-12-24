@@ -27,6 +27,7 @@ is sent anywhere).
 | Yahoo Finance estimates (`yfinance`) | Analyst estimates, ratings, price targets, revisions, next results dates, next ex-dividend and dividend payment dates and recent rating changes for US-listed companies | Twice weekly (Mon/Thu 05:30 UTC) | Unofficial; one quoteSummary request per ticker; one compact gzipped snapshot in `raw/yahoo-estimates/` |
 | Yahoo Finance news (`yfinance`) | Recent company headlines: title, publisher, UTC time, link (no article text, summaries or thumbnails) | Weekday mornings | Unofficial; one compact gzipped snapshot in `raw/yahoo-news/` |
 | Yahoo Finance profiles (`yfinance`) | Company description, employees, address, executives and reported pay, governance risk scores | Sundays 06:00 UTC | Unofficial; one compact gzipped snapshot in `raw/yahoo-profile/` |
+| Yahoo Finance chart (live proxy) | Latest quote and one day of 5-minute bars (pre, regular and post market), fetched only when asked | On demand from the Worker, cached 60 seconds in Cloudflare's cache | Unofficial; not stored in `data/raw/` or S3; may be delayed or rate-limited; only on Cloudflare (`cloudflare/intraday.js`) |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | St. Louis Fed (FRED) | US Treasury constant-maturity yields, curve and credit spreads, fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial production, VIX and WTI crude oil | Weekly (Saturdays 05:00 UTC) | Free, keyless CSV downloads; one compact gzipped snapshot in `raw/fred/` |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text, Form 4 insider trades | Weekly / daily as configured | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
@@ -85,6 +86,13 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 - `cloudflare/worker.js` runs first on every request: Basic-auth password on `/data` and `status.json` (Worker secret
   `DATA_PASSWORD`, remembered by a signed 30-day cookie), and the API (`cloudflare/api.js`), which reads the same JSON through
   the assets binding and reuses the browser's risk maths (`risk-math.js`, `risk-run.js`, `brokers.js`).
+- **Intraday quotes** are the one live route: `GET /api/v1/intraday/{ticker}` (alias `/quote/{ticker}`) validates the ticker
+  through the site index and aliases, turns a dotted class (BRK.B) into Yahoo's symbol (BRK-B), fetches one day of 5-minute
+  bars from Yahoo's public chart endpoint in the Worker (`cloudflare/intraday.js`; query2 with query1 as fallback, retries,
+  browser-like User-Agent, 5-second timeout and clean 502/404 JSON errors), compacts the answer (quote, day figures, optional
+  pre/post prices, session-flagged bar arrays) and caches it for 60 seconds in `caches.default` per ticker and interval. It uses
+  no key or secret, writes nothing to S3 or `data/raw/`, and needs no workflow or new file per company. `scripts/serve.sh` only
+  serves static files, so the route exists on Cloudflare only and the page shows a plain fallback locally.
 - Pages answer without `.html` (`/rankings`); the `.html` names redirect.
 - **The old address** on the trading server only redirects here (302, so browsers don't cache it forever).
 
@@ -115,6 +123,8 @@ owner must also add to the IAM user before it can store snapshots.
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
+  `intraday.js` (the Price screen's optional Intraday box: Load intraday/Refresh, tiles, SVG candles and volume in New York
+  time, previous-close guide line, plain fallback when the route or feed is unavailable),
   `profile.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js`, `inst.js`, `news.js`, `performance.js`, `debt.js`,
   `funds.js` (the Funds & ETFs screen on Rankings), `calendar.js` (the Calendar screen on Rankings), `economy.js` (the Economy screen on Rankings), `vol.js`, `risk-math.js` /
   `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
@@ -128,8 +138,9 @@ Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths 
 against sample files, bonds and N-PORT parsing, Form 13F reading, CUSIP matching, amendments, fund-holder matching, filings
 categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, economy CSV parsing,
 fetch/retry and partial snapshots, year-over-year and change sums, yield-curve date selection, the economy builder and missing
-raw case, news parsing, profiles, fund facts, and the maths and formatting of the Dividends, Technicals, Seasonality, Analysts,
-Institutions, Funds, Calendar and Economy screens. Node is needed.
+raw case, news parsing, profiles, fund facts, intraday parsing, host fallback, timeout and cache behaviour, the API intraday
+route with a mocked Worker binding and the intraday screen's formats, and the maths and formatting of the Dividends,
+Technicals, Seasonality, Analysts, Institutions, Funds, Calendar and Economy screens. Node is needed.
 
 ## Decisions and why
 
@@ -144,4 +155,5 @@ Institutions, Funds, Calendar and Economy screens. Node is needed.
 | Rules, not an LLM, for filing categories | Owner's choice (12-23): repeatable and free |
 | Keep only the newest two Form 13F data sets; stream `INFOTABLE` in blocks | About 100 MB each and millions of rows; two gives quarter-on-quarter changes while staying well inside the runner's 7.7 GB |
 | Yahoo sources fetched separately and stored as snapshots; pages degrade to dashes when absent | Keeps the main refresh fast and the build working if Yahoo is down |
+| Intraday quotes proxied live by the Worker, cached 60 seconds, loaded only on request | No paid feed or key and nothing stored; Cloudflare-only route with a phone-friendly fallback when the unofficial upstream is delayed, rate-limited or absent |
 | No API key yet | Owner's choice (12-23); the API shares only what the site already shows |
