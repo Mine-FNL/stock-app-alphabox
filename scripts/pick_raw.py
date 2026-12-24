@@ -10,10 +10,10 @@ or the pages of a fetch whose requests.json gives "names" as a count), then ever
 (requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies, estimates) and French, the newest folder;
 for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
 every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading, each quarter's data set and every recent.zip
-(stockapp/form4.py); for institutional holdings, the newest two Form 13F data sets (stockapp/thirteenf.py); for FINRA's short
-selling, every fetch (stockapp/finra.py). Each Sharadar folder's
-requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
-GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
+(stockapp/form4.py); for institutional holdings, the newest two Form 13F data sets (stockapp/thirteenf.py); for company news, the newest folder
+(stockapp/news.py); for FINRA's short selling, every fetch (stockapp/finra.py). Each Sharadar folder's requests.json must already be here
+(the pull fetches them all first; they are small). --prune is for a throwaway copy such as the GitHub Actions runner's: every file stays on S3,
+and nothing outside these datasets is touched.
 """
 import json
 import pathlib
@@ -26,7 +26,7 @@ import stockapp  # noqa: E402
 from stockapp import thirteenf  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "yahoo-estimates", "french-factors", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "french-factors", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -73,7 +73,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "yahoo-crosslist", "yahoo-estimates", "french-factors"):
+    for d in ("yahoo-risk-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "french-factors"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]

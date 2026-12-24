@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -43,6 +43,10 @@ ingest-estimates: ## analyst estimates, ratings and price targets from Yahoo, th
 	$(PY) scripts/fetch.py estimates
 	scripts/sync_s3.sh push
 
+ingest-news:      ## recent company headlines from Yahoo for the Research News screen, then store them on S3
+	$(PY) scripts/fetch.py news
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -55,6 +59,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
 	$(PY) scripts/build_estimates.py
+	$(PY) scripts/build_news.py
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py

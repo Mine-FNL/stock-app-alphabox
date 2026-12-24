@@ -455,6 +455,19 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .filings { margin-top: 36px }
 .filings .small, .research-tools > .small { max-width: none }
 .filings td:nth-child(2) a { display: inline-block; min-width: 52px }
+.news td { vertical-align: top }
+.news td:nth-child(1), .news td:nth-child(2) { white-space: nowrap }
+@media (max-width: 600px) {
+  .news .scroll { overflow-x: visible; border: 0; border-radius: 0; box-shadow: none }
+  .news table, .news tbody, .news tr, .news td { display: block; width: 100% }
+  .news thead { display: none }
+  .news tbody tr { border-bottom: 1px solid var(--line); padding: 11px 0 }
+  .news tbody tr:last-child { border-bottom: 0 }
+  .news td { padding: 0; border: 0; white-space: normal; text-align: left; min-width: 0 }
+  .news td:nth-child(1), .news td:nth-child(2) { display: inline; white-space: normal }
+  .news td:nth-child(1)::after { content: " · " }
+  .news td:nth-child(3) { margin-top: 4px }
+}
 .filings td:nth-child(2), .watch td:last-child { max-width: 320px; white-space: normal; overflow-wrap: anywhere }
 .filters { margin-block: var(--gap) 24px }
 .filters .set:first-child { margin-top: 0 }
