@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Markets · AlphaBox</title>
+<meta name="description" content="Market heat maps by sector and industry, movers, factor performance and breadth.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+.mkt-controls { margin: 14px 0 4px }
+.mkt-controls .seg:not(.book) { margin: 0 }
+.mkt-tiles { margin: 14px 0 }
+.mkt-sub { margin: 0 0 6px }
+.mkt-panel .scroll { max-height: 560px; overflow: auto }
+.mkt-panel .scroll thead th { position: sticky; top: 0; z-index: 1 }
+.mkt-panel .scroll td, .mkt-panel .scroll th { padding: 7px 10px }
+.mkt-panel td.mkt-num { min-width: 56px }
+.mkt-panel td.mkt-name { white-space: normal; min-width: 120px; max-width: 230px; overflow-wrap: anywhere }
+.mkt-factor td:nth-child(4) { font-weight: 600 }
+.mkt-filter { margin: 0 0 8px }
+.mkt-filter label { display: grid; gap: 5px; max-width: 240px; font-size: 13px; color: var(--muted) }
+@media (max-width: 640px) {
+  .mkt-panel .scroll td, .mkt-panel .scroll th { padding: 6px 7px; font-size: 12px }
+  .mkt-panel td.mkt-name { min-width: 96px; max-width: 150px }
+}
+</style>
+</head>
+<body><main>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="markets.html" aria-current="page">Markets</a><a href="bonds.html">Bonds</a><a href="shipping.html">Shipping</a><a href="risk.html">Portfolio risk</a></nav></div>
+<div id="page"><p class="muted">Loading markets…</p></div>
+</main><div id="tip" hidden></div>
+<script src="ui.js"></script><script src="markets.js"></script>
+<script>MARKETS.draw();</script>
+</body></html>

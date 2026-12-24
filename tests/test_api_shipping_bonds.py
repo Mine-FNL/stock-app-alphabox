@@ -37,7 +37,9 @@ const call = async (path) => {
   return {status: r.status, cc: r.headers.get("cache-control"), cors: r.headers.get("access-control-allow-origin"), body};
 };
 const out = {};
-out.endpoints = (await call("/api")).body.endpoints.map(e => e.path).filter(p => p.includes("shipping") || p.includes("bond-expiries"));
+out.endpoints = (await call("/api")).body.endpoints.map(e => e.path).filter(p => p.includes("shipping") || p.includes("bond-expiries") || p.includes("markets"));
+const markets = await call("/api/v1/markets");
+out.markets = {status: markets.status, as_of: markets.body.as_of, sectors: markets.body.sectors.length};
 const ship = await call("/api/v1/shipping");
 out.ship = {status: ship.status, cc: ship.cc, cors: ship.cors, as_of: ship.body.as_of, n: ship.body.chokepoints.length,
   name: ship.body.chokepoints[0].name};
@@ -101,13 +103,14 @@ const call = async (path) => {
   const body = await r.json();
   return [r.status, body && body.error && body.error.code];
 };
-console.log(JSON.stringify([await call("/api/v1/shipping"), await call("/api/v1/bond-expiries")]));
+console.log(JSON.stringify([await call("/api/v1/shipping"), await call("/api/v1/bond-expiries"), await call("/api/v1/markets")]));
 })().catch(e => { console.error(e); process.exit(1); });
 """
 
 SAMPLE = {
     "stock-data/chokepoints.json": {"v": 1, "as_of": "2026-12-20", "fetched": "2026-12-24", "chokepoints": [
         {"id": "chokepoint6", "name": "Strait of Hormuz", "latest": {"date": "2026-12-20", "total": 3}}]},
+    "stock-data/markets.json": {"v": 1, "as_of": "2026-12-24", "sectors": [{"name": "Technology"}], "industries": [{"name": "Software"}]},
     "stock-data/bond-expiries.json": {"v": 1, "as_of": "2026-12-24", "summary": {"bonds": 4, "companies": 3},
         "years": [{"y": 2027, "n": 1}, {"y": 2028, "n": 2}, {"y": 2029, "n": 1}],
         "bonds": [
@@ -130,6 +133,8 @@ def test_api_shipping_and_bond_expiries_routes():
     got = run(SAMPLE)
     assert any("/api/v1/shipping" in p for p in got["endpoints"])
     assert any("/api/v1/bond-expiries" in p for p in got["endpoints"])
+    assert any("/api/v1/markets" in p for p in got["endpoints"])
+    assert got["markets"] == {"status": 200, "as_of": "2026-12-24", "sectors": 1}
     assert got["ship"] == {"status": 200, "cc": "public, max-age=300", "cors": "*", "as_of": "2026-12-20", "n": 1, "name": "Strait of Hormuz"}
     a = got["all"]
     assert a["status"] == 200 and a["total"] == 4 and a["limit"] == 100 and a["sort"] == "soonest"
@@ -157,4 +162,4 @@ def test_api_shipping_and_bond_expiries_routes():
 def test_api_shipping_and_bond_expiries_absent():
     r = subprocess.run(["node", "--experimental-vm-modules", "-e", MISSING_JS], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == [[404, "no_shipping"], [404, "no_bonds"]]
+    assert json.loads(r.stdout) == [[404, "no_shipping"], [404, "no_bonds"], [404, "no_markets"]]

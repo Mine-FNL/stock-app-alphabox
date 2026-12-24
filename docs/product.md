@@ -22,7 +22,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 
 ## The pages
 
-The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
+The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Markets · Bonds · Shipping · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
 Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/` focuses it and `?` lists the codes.
 
 ### Market Overview (the home, `index.html`)
@@ -61,6 +61,7 @@ them:
 | Factor lenses | LENS | Six lens scores (below), each open to its measures, their workings, history and full peer ranking |
 | Latest quarter | ERN | The latest results against the quarter before and the year before, how the price reacted to past results, and near the next results what Kalshi and Polymarket expect (earnings, revenue, guidance, results date), with every threshold priced |
 | Valuation | VAL | Multiples now and in history, and the growth today's price needs |
+| Valuation models | MOD | WACC, dividend discount model, five-year free cash flow model with projection and sensitivity tables, enterprise-value-to-equity bridge, implied growth and multiples, with every assumption editable (`web/models.js`); models worked out from reported figures, not forecasts |
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
 | Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500, short selling and dark pools (FINRA off-exchange share of trading, recent days and short sales within it), and liquidation levels: if the price falls or rises to a level, the call price for a 1.5×, 2×, 3× or 4× long or short from today's close at standard upkeep (25% long, 30% short), with how often the stock has fallen that far from a high (or risen that far from a low) |
@@ -74,6 +75,7 @@ them:
 | Latest quarter | ERN | The latest results against the quarter before and the year before, and how the price reacted to past results |
 | Analysts | ANR | Analyst consensus: price targets (mean, median, high, low) against the last close; rating counts now and one and three months ago; earnings-a-share and revenue estimates for the current and next quarter and year with forward price to earnings; earnings estimate revisions over 90 days and raised/cut counts; past results against estimates; next results date and time; recent rating and price-target changes (`web/estimates.js`) |
 | Valuation | VAL | Multiples now and in history, and the growth today's price needs |
+| Valuation models | MOD | WACC, dividend discount model, five-year free cash flow model with projection and sensitivity tables, enterprise-value-to-equity bridge, implied growth and multiples, with every assumption editable (`web/models.js`); models worked out from reported figures, not forecasts |
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
 | Dividends | DVD | What it pays a share (the last four consecutive quarters added together when they cover about a year and end near the latest accounts, otherwise the latest full year), dividend yield, shareholder yield (dividends plus net buybacks), payout against earnings and free cash flow, dividend safety checks with the figures and thresholds shown, yield and payout against its peers, earnings and dividend growth over one, three and five years, the run of increases in the last ten years, dividends a share by fiscal year and quarter, and a fiscal-year table of dividends, earnings a share and payout (`web/div.js`) |
@@ -138,15 +140,24 @@ Filter by period (3 months to 3 years) and sector; sort any column; tiles show t
 first-day close and the best and weakest since listing, with a chart of listings by month. Includes ordinary IPOs, SPACs,
 direct listings and up-listings; companies since delisted or bought out are not in the data.
 
+### Markets (`markets.html`)
+
+Market-wide heat maps and movers (`markets.json`, `scripts/build_markets.py`), built from the site's existing files. Period controls
+(1M/3M/6M/YTD/1Y); summary tiles for the S&P 500's return and best/worst sectors; sector and industry heat maps; best and worst
+companies by period; factor performance tables; market breadth overall and by market-value bucket; and selected rates and
+volatility readings from the Economy data. Missing inputs leave only their own section empty.
+
 ### Bonds (`bonds.html`)
 
 When the bonds of listed US companies fall due, across the market (`bond-expiries.json`, `scripts/build_bond_expiries.py`).
 Tiles show bonds due in the next 12 months and their reported amount sold, convertible bonds due within 3 years, and companies
 with bonds due in the next 12 months. A chart switches between amount sold in US dollars and number of bonds by maturity year
-(next 10 years and later), split into other bonds and convertibles. Filters by all upcoming, next 12 months or a year, type
-(all, convertible, other), ticker or company, and sort by soonest due, largest amount sold or most held by US funds. Each
-row shows the due date (or year only), company, coupon, type, amount sold, what US funds hold and price; the company opens its
-Debt screen. The address holds the filters. The data is the same SEC bond records as the Debt screen: bonds no US fund holds
+(next 10 years and later), split into other bonds and convertibles. The screener filters by maturity year range, coupon range,
+currency, floating-rate, convertible, in-default and ticker/company search, with a Companies view summarising each issuer's
+bonds, amount sold, US fund holdings and next maturity. Each bond has a yield-to-maturity, current-yield and Treasury-spread
+calculator, with an editable price per 100 and dashes when a figure cannot be worked out. The table shows due date (or year
+only), company, coupon, type, amount sold, US fund holdings and price; each company opens its Debt screen. The address holds
+the filters. The data is the same SEC bond records as the Debt screen: bonds no US fund holds
 and with no term sheet in the past year are missing, and fund holdings lag.
 
 ### Shipping (`shipping.html`)
@@ -179,11 +190,13 @@ the page shows an empty state.
   the next event. A ticker opens the company page (the Analysts screen for earnings). Shows "No upcoming events on file yet" when
   no calendar has been built (`web/calendar.js`).
 - **Economy** (`#economy`): the latest Treasury yield curve against a month and a year earlier, by maturity, with a table;
-  tiles for the federal funds rate, 10-year Treasury yield, 10-year minus 2-year spread, consumer prices year over year,
-  unemployment and real gross domestic product growth; charts of the Baa-rated corporate minus 10-year credit spread, consumer
-  prices year over year and the unemployment rate; and a key indicators table with each reading's latest value, prior value,
-  change and date. Shows the latest data date, the fetch date, and notes when some readings are older than usual; a missing
-  figure shows as a dash. With no stored snapshot the tab shows an empty state (`web/economy.js`).
+  tiles for the federal funds rate, 10-year Treasury yield, 10-year real yield, 10-year breakeven inflation, 10-year minus
+  2-year spread, consumer prices year over year, unemployment and real gross domestic product growth; charts of the real
+  yield and breakeven inflation, Baa-rated corporate minus 10-year credit spread, high-yield spread, consumer prices,
+  initial jobless claims, unemployment, retail sales, real consumer spending, consumer sentiment and housing starts; and a
+  key indicators table with every reading's latest value, prior value, change and date (including capacity utilization,
+  personal consumption, trade balance and M2). Shows the latest data date, the fetch date, and notes when some readings are
+  older than usual; a missing figure shows as a dash. With no stored snapshot the tab shows an empty state (`web/economy.js`).
 
 ### Portfolio risk (`risk.html`)
 
@@ -236,6 +249,7 @@ private document describing it.
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
 | `GET /api/v1/economy` | US economy: Treasury yield curve (latest, a month and a year earlier), indicators with prior readings, and chart histories |
+| `GET /api/v1/markets` | Market heat maps, sector and industry returns, movers, factor performance, breadth, summary and economy readings |
 | `GET /api/v1/shipping` | Daily ship traffic and cargo volume through major maritime chokepoints (latest day, averages, histories) |
 | `GET /api/v1/bond-expiries` | Upcoming bond maturities by year and company; filters: `year` (a year or `next12`), `ticker`, `q`, `convertible`, `sort` (`soonest`, `amount`, `held`), `limit`, `offset` |
 | `GET /api/v1/intraday/{ticker}` (alias `/quote/{ticker}`) | Latest quote and one day of 5-minute bars (regular, pre-market and after-hours with a session flag), cached 60 seconds; unofficial, may be delayed or rate-limited |

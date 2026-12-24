@@ -79,7 +79,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   `build_13f.py` (institutional holdings as `inst`: total reported value, filer count, top 20 holders and prior-quarter share
   changes).
 - `build_performance.py` (factor, sector and industry returns), `build_arbitrage.py` (cross-listed gaps), `build_debt.py` (bonds,
-  financing filings, share classes), `build_bond_expiries.py` (Bonds page: upcoming maturities by year and company), `build_chokepoints.py` (Shipping page: chokepoint traffic summaries), `build_risk_data.py` (daily returns per stock, fund and coin in 1,024 bundles, plus factor
+  financing filings, share classes), `build_bond_expiries.py` (Bonds page: upcoming maturities, screener, issuer summaries and currencies), `build_chokepoints.py` (Shipping page: chokepoint traffic summaries, vessel mix and tanker shares), `build_markets.py` (Markets page: heat maps, breadth, movers, factors and summary), `build_risk_data.py` (daily returns per stock, fund and coin in 1,024 bundles, plus factor
   series), `build_funds.py` (fund facts joined with risk returns, one `funds.json`), `build_economy.py` (latest yield curve,
   month- and year-earlier curves, indicators with priors, rounded chart histories, one `economy.json`; left out without raw data),
   `build_status.py` (the Data page's status).
@@ -154,8 +154,9 @@ policy must be kept the same as `.github/aws-policy.json`; the economy, transcri
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
-  `performance.js`, `debt.js`, `bonds.js` (Bonds page: market-wide bond maturity wall), `shipping.js` (Shipping page:
-  chokepoint traffic), `vol.js` (the Volatility screen), `options.js` (the Options screen), `margin.js` (the Price screen's liquidation levels),
+  `performance.js`, `debt.js`, `bonds.js` (Bonds page: market-wide bond maturity wall, screener and yield calculator),
+  `shipping.js` (Shipping page: chokepoint traffic, vessel mix and comparisons), `markets.js` (Markets page: heat maps,
+  movers, factors and breadth), `models.js` (Research Valuation models screen), `vol.js` (the Volatility screen), `options.js` (the Options screen), `margin.js` (the Price screen's liquidation levels),
   `ipos.html` (the Recent IPOs page), `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
   `intraday.js` (the Price screen's optional Intraday box: Load intraday/Refresh, tiles, SVG candles and volume in New York
   time, previous-close guide line, plain fallback when the route or feed is unavailable), `transcripts.js` (the Transcripts screen),

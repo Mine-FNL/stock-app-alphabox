@@ -2,11 +2,12 @@
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
 a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`, with profile, analysts,
-dividends, technicals, seasonality, news, transcripts, fund holders, institutions, options, technicals and other screens), **Watchlist**
+dividends, valuation models, technicals, seasonality, news, transcripts, fund holders, institutions, options and other screens), **Watchlist**
 (`web/watchlist.html`: what changed, local alert rules and browser notifications checked when the page is opened, an `.ics`
 calendar export, and a local Sync & backup code/file with no server), **Rankings** (every company
-by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Bonds** (`web/bonds.html`: when listed
-companies' bonds fall due, by year and company, from the SEC bond records) and **Shipping** (`web/shipping.html`: daily ship
+by lens or measure, the Funds & ETFs screen and the upcoming-events Calendar), **Markets** (`web/markets.html`: sector and
+industry heat maps, movers, factor performance and breadth), **Bonds** (`web/bonds.html`: when listed
+companies' bonds fall due, with a screener, issuer summaries and a yield calculator, from the SEC bond records) and **Shipping** (`web/shipping.html`: daily ship
 transit and cargo-volume traffic through the Strait of Hormuz and other maritime chokepoints, from IMF PortWatch), **Recent
 IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown plus a local **Holdings & P&L** transaction ledger, both worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it

@@ -223,6 +223,13 @@ async function economyFile(env, o) {
   return d;
 }
 
+// --- markets (scripts/build_markets.py) ---
+async function marketsFile(env, o) {
+  const d = await file(env, o, "stock-data/markets.json");
+  if (!d) throw new Fail(404, "no_markets", "No market data is on this site yet.");
+  return d;
+}
+
 // --- shipping (scripts/build_chokepoints.py) ---
 async function shippingFile(env, o) {
   const d = await file(env, o, "stock-data/chokepoints.json");
@@ -373,13 +380,14 @@ async function search(env, o, q) {
 async function meta(env, o) {
   const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json"),
     ec = await file(env, o, "stock-data/economy.json"), sc = await file(env, o, "stock-data/chokepoints.json"),
-    be = await file(env, o, "stock-data/bond-expiries.json");
+    be = await file(env, o, "stock-data/bond-expiries.json"), mk = await file(env, o, "stock-data/markets.json");
   return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, transcripts: ix.transcripts ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
     companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
     funds: fd ? {count: fd.funds.length, prices: fd.as_of, facts_fetched: fd.facts ?? null} : null,
     economy: ec ? {as_of: ec.as_of ?? null, fetched: ec.fetched ?? null} : null,
     shipping: sc ? {as_of: sc.as_of ?? null, fetched: sc.fetched ?? null, chokepoints: (sc.chokepoints || []).length} : null,
     bond_expiries: be ? {as_of: be.as_of ?? null, bonds: be.summary?.bonds ?? (be.bonds || []).length} : null,
+    markets: mk ? {as_of: mk.as_of ?? null, sectors: (mk.sectors || []).length, industries: (mk.industries || []).length} : null,
     lenses: LENSES, metrics: Object.fromEntries(Object.entries(ix.metrics).map(([k, [lens, name, format, higher]]) => [k, {name, lens, format, higher_is_better: higher}])), banks_only_metrics: ix.banks_only,
     stock_sections: Object.keys(SECTIONS), factors: FACTOR, benchmarks: ["SPY", "VTI", "QQQ", "IWM", "ACWI", "AGG"], brokers: BROKERS.GUIDES.map(([id, name]) => ({id, name}))};
 }
@@ -392,6 +400,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
   ["GET", `${BASE}/economy`, "US economy: Treasury yield curve, policy rate, inflation, jobs, growth and market indicators"],
+  ["GET", `${BASE}/markets`, "Market heat maps, sector and industry returns, movers, factor performance, breadth and summary"],
   ["GET", `${BASE}/shipping`, "Daily ship traffic and cargo volume through major maritime chokepoints"],
   ["GET", `${BASE}/bond-expiries?year=2027&year_from=2027&year_to=2030&convertible=true&floating=false&in_default=false&coupon_min=2&coupon_max=6&currency=USD&ticker=AAPL&q=&sort=amount&view=issuers&limit=100&offset=0`, "Bonds of listed companies due today or later: filter by maturity year or range, coupon range, currency, convertible, floating, default and company; per-issuer totals with view=issuers"],
   ["GET", `${BASE}/intraday/{ticker}`, "Latest quote and one day of 5-minute bars (also /quote/{ticker}); may be delayed"],
@@ -418,6 +427,7 @@ export async function api(request, env) {
     if (p[0] === "funds" && p.length === 1) return json(await fundsList(env, o, url.searchParams));
     if (p[0] === "funds" && p.length === 2) return json(await fundOne(env, o, p[1]));
     if (p[0] === "economy" && p.length === 1) return json(await economyFile(env, o));
+    if (p[0] === "markets" && p.length === 1) return json(await marketsFile(env, o));
     if (p[0] === "shipping" && p.length === 1) return json(await shippingFile(env, o));
     if (p[0] === "bond-expiries" && p.length === 1) return json(await bondExpiries(env, o, url.searchParams));
     if ((p[0] === "intraday" || p[0] === "quote") && p.length === 2) {

@@ -117,6 +117,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_funds.py
 	$(PY) scripts/build_economy.py
 	$(PY) scripts/build_chokepoints.py
+	$(PY) scripts/build_markets.py
 	$(PY) scripts/build_status.py
 
 serve:            ## run it locally on http://localhost:8800/
