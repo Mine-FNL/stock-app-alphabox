@@ -153,11 +153,14 @@ and with no term sheet in the past year are missing, and fund holdings lag.
 
 Daily ship traffic and estimated cargo volume through the Strait of Hormuz and 27 other maritime chokepoints
 (`chokepoints.json`, `scripts/build_chokepoints.py`; from IMF PortWatch's public feed). A chokepoint selector (Hormuz first)
-and 3-month, 1-year or 2-year period; tiles show ships and tankers on the latest day, 7-day averages of each, the change in
-ships from the week before and the 7-day average cargo volume. Two daily charts show ships (all ships and tankers) and cargo
-volume in metric tons (all ships and tankers). A table lists every chokepoint with its latest day, 7-day averages, weekly
-change, cargo volume and data date; picking one shows it above. The address holds the chokepoint and period. Without a stored
-snapshot the page shows an empty state.
+and 3-month, 1-year or 2-year period; tiles show ships and tankers on the latest day, 7-day averages, tanker shares of
+ships and cargo volume, the change in ships from the week before and the 7-day average cargo volume. Two daily charts show
+ships (all ships and tankers) and cargo volume in metric tons (all ships and tankers). Vessel types add a latest-day mix
+table with 7-day and 30-day averages and change against the previous week, a daily ships-by-type chart and a tanker-share
+chart for ships and cargo volume. Comparison views show the top and bottom three chokepoints by ships a day, tanker share
+and cargo volume a day, a 14-day ships-a-day heatmap of all chokepoints, and a table of every chokepoint sortable on any
+column; picking a chokepoint shows it above. The address holds the chokepoint, period and sort. Without a stored snapshot
+the page shows an empty state.
 
 ### Rankings (`rankings.html`)
 
