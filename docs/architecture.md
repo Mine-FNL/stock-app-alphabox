@@ -81,7 +81,8 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
-  `performance.js`, `debt.js`, `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
+  `performance.js`, `debt.js`, `vol.js` (the Volatility screen), `margin.js` (the Price screen's liquidation levels),
+  `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
 - Everything personal is in `localStorage`: `research-watch`, `research-notes`, `research-screens`, `watch-since`,
   `watch-seen`, `watch-count`, `stocks-recent`, and the risk page's saved portfolios.
 - Text always goes into the page as text, never as markup (`h()` in `ui.js`).
@@ -89,7 +90,8 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 ## Tests (`make test`, about 3 seconds)
 
 Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths in node against numpy and scipy, broker imports
-against sample files, bonds and N-PORT parsing, filings categories, debt, performance, risk bundles. Node is needed.
+against sample files, bonds and N-PORT parsing, filings categories, debt, performance, risk bundles, volatility and margin maths.
+Node is needed.
 
 ## Decisions and why
 
