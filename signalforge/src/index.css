@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Primitive palette → semantic tokens → component surfaces (OKLCH). */
+    --ink-0: 0.155 0.008 170;
+    --ink-1: 0.19 0.01 170;
+    --ink-2: 0.225 0.012 170;
+    --ink-3: 0.265 0.012 170;
+    --paper: 0.96 0.006 160;
+    --muted-ink: 0.69 0.008 165;
+    --emerald: 0.70 0.17 163;
+    --red: 0.64 0.22 25;
+    --blue: 0.62 0.19 260;
+    --amber: 0.80 0.16 80;
+
+    --background: var(--ink-0);
+    --foreground: var(--paper);
+    --surface: var(--ink-1);
+    --surface-raised: var(--ink-2);
+    --surface-inset: 0.13 0.007 170;
+    --card: var(--ink-1);
+    --card-foreground: var(--paper);
+    --popover: var(--ink-2);
+    --popover-foreground: var(--paper);
+    --primary: var(--paper);
+    --primary-foreground: var(--ink-0);
+    --secondary: var(--ink-2);
+    --secondary-foreground: var(--paper);
+    --muted: var(--ink-2);
+    --muted-foreground: var(--muted-ink);
+    --accent: var(--ink-3);
+    --accent-foreground: var(--paper);
+    --destructive: var(--red);
+    --destructive-foreground: var(--paper);
+    --border: 0.29 0.009 170;
+    --input: 0.32 0.009 170;
+    --ring: var(--emerald);
+    --market-up: var(--emerald);
+    --market-down: var(--red);
+    --market-blue: var(--blue);
+    --market-amber: var(--amber);
+    --radius: 6px;
+    --sidebar-background: var(--ink-0);
+    --sidebar-foreground: var(--paper);
+    --sidebar-primary: var(--emerald);
+    --sidebar-primary-foreground: var(--ink-0);
+    --sidebar-accent: var(--ink-2);
+    --sidebar-accent-foreground: var(--paper);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--emerald);
+  }
+
+  * { @apply border-border; }
+  html { color-scheme: dark; background: oklch(var(--background)); }
+  body {
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    min-width: 320px;
+    min-height: 100dvh;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    font-feature-settings: "tnum" 1, "ss01" 1;
+  }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, [role="button"], a, select { cursor: pointer; }
+  button:disabled, [role="button"][aria-disabled="true"] { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid oklch(var(--ring)); outline-offset: 2px; }
+  ::selection { background: oklch(var(--market-up) / 0.25); color: oklch(var(--foreground)); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: oklch(var(--surface-inset)); }
+  ::-webkit-scrollbar-thumb { background: oklch(var(--border)); border-radius: 8px; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: oklch(var(--muted-foreground) / 0.6); }
+  input[type="number"] { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .terminal-panel { @apply border bg-surface; border-radius: var(--radius); }
+  .terminal-header { @apply flex min-h-11 items-center justify-between gap-3 border-b px-3 py-2; }
+  .terminal-title { @apply font-condensed text-[13px] font-semibold uppercase tracking-[0.09em] text-foreground; }
+  .data-cell { @apply px-3 py-2 font-mono text-xs tabular-nums; }
+  .data-head { @apply h-9 px-3 text-left font-condensed text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground; }
+  .terminal-input { @apply flex h-9 w-full rounded-sm border border-input bg-surface-inset px-3 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring; }
+  .terminal-label { @apply mb-1.5 block font-condensed text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground; }
+  .segmented { @apply inline-flex items-center gap-0.5 rounded-sm border bg-surface-inset p-0.5; }
+  .segmented button { @apply min-h-8 rounded-[2px] px-2.5 font-condensed text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground; }
+  .segmented button[data-active="true"] { @apply bg-surface-raised text-foreground; }
+  .tape-row { @apply border-b border-border/60 transition-colors hover:bg-accent/40 focus-within:bg-accent/40; }
+  .text-balance { text-wrap: balance; }
+  .mask-ticker { mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent); }
+}
+
+@media (max-width: 767px) {
+  button, [role="button"], a, select { min-height: 44px; }
+  .data-cell { padding-top: 10px; padding-bottom: 10px; }
+  .terminal-input, input, select { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+.density-comfortable .data-cell { padding-top: 14px; padding-bottom: 14px; }
+.density-comfortable .tape-row { min-height: 52px; }
