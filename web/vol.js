@@ -271,9 +271,66 @@ const VOL = (() => {
           chart({x: STRIKES.map(lab), series: show.map((T, i) => ({name: NAMES[T], v: at(T).v, col: cols[i]})), fmt: v => pct(v, 1), w: 560, h: 240, name: "Implied volatility by strike, for three expiries"})),
         box("Forecast volatility by expiry", "Where the model expects volatility to go: above today's means it expects calmer days ahead, and the reverse.",
           chart({x: HORIZONS.map(T => NAMES[T]), series: [{name: "Model forecast", v: HORIZONS.map(T => term(g, T)), col: S1}], ref: ["Long run", Math.sqrt(g.v * YEAR)], fmt: v => pct(v, 1), w: 560, h: 240, name: "GARCH forecast of volatility by expiry"}))),
-      h("div", {class: "box"}, h("h3", {}, "The whole surface"), h("div", {class: "muted small"}, "Each expiry (row) and strike (column); darker is higher. A dash: too few paths reach that strike to price it."),
-        h("div", {class: "scroll heat"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Expiry"), STRIKES.map(k => h("th", {}, lab(k))))),
-          h("tbody", {}, S.map(x => h("tr", {}, h("td", {}, NAMES[x.T]), x.v.map((v, i) => { const e = h("td", {title: `${NAMES[x.T]}, strike ${lab(STRIKES[i])}: ${vp(v)}`}, vp(v)); if (has(v)) e.style.background = shade(v, lo, hi); return e; })))))))];
+      h("div", {class: "box"}, h("h3", {}, "The whole surface"), h("div", {class: "muted small"}, "Volatility at every expiry and strike; higher and darker is more volatile. Drag (or use the arrow keys) to turn it. Gaps: too few paths reach that strike to price it."),
+        switcher([["3d", "3D"], ["table", "Table"]], k => k === "3d" ? surface3d(S, lo, hi) :
+          h("div", {class: "scroll heat"}, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Expiry"), STRIKES.map(k => h("th", {}, lab(k))))),
+            h("tbody", {}, S.map(x => h("tr", {}, h("td", {}, NAMES[x.T]), x.v.map((v, i) => { const e = h("td", {title: `${NAMES[x.T]}, strike ${lab(STRIKES[i])}: ${vp(v)}`}, vp(v)); if (has(v)) e.style.background = shade(v, lo, hi); return e; }))))))))];
+  }
+
+  // the surface in 3D: strike across, expiry going back, volatility up; drawn as shaded patches, farthest first, and turned by dragging
+  function surface3d(S, lo, hi) {
+    const W = innerWidth < 560 ? 340 : 760, H = innerWidth < 560 ? 270 : 400, nx = STRIKES.length, ny = S.length, lab = k => Math.round(k * 100) + "%";
+    const base = Math.max(0, lo - (hi - lo) * .25), top = hi + (hi - lo) * .05 || hi * 1.1 || 1;
+    const P = (i, j, v) => [-1 + 2 * i / (nx - 1), -1 + 2 * j / (ny - 1), -.55 + 1.1 * (v - base) / (top - base)];  // strike, expiry, volatility, each about -1 to 1
+    const K = Math.min(W / 3.4, H / 2.35), cx = W / 2, cy = H * .5;
+    let yaw = -.6, pitch = .5, near = null;
+    const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, style: `touch-action:none;cursor:grab;display:block;margin:0 auto;width:100%;max-width:${W}px`, "aria-label": "Volatility surface in 3D: strike across, expiry going back, volatility up"});
+    const view = ([x, y, z]) => { const c = Math.cos(yaw), sn = Math.sin(yaw), xr = x * c - y * sn, yr = x * sn + y * c;
+      return [cx + K * xr, cy - K * (z * Math.cos(pitch) + yr * Math.sin(pitch)), yr * Math.cos(pitch) - z * Math.sin(pitch)]; };  // screen x, y and depth (larger is farther)
+    const pts = S.map((x, j) => x.v.map((v, i) => has(v) ? view(P(i, j, v)) : null));
+    const xy = q => q[0].toFixed(1) + " " + q[1].toFixed(1);
+    function render() {
+      S.forEach((x, j) => x.v.forEach((v, i) => { pts[j][i] = has(v) ? view(P(i, j, v)) : null; }));
+      const out = [], floor = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => view([x, y, -.55]));
+      out.push(s("path", {d: "M" + floor.map(xy).join("L") + "Z", fill: "color-mix(in srgb, var(--line) 35%, var(--card))", stroke: "var(--line)"}));
+      // strike labels along the front edge, expiry labels down the right side
+      [0, 3, 6, 9, 12].forEach(i => { const q = view([P(i, 0, base)[0], -1.18, -.55]); out.push(s("text", {x: q[0], y: q[1] + 4, "text-anchor": "middle"}, lab(STRIKES[i]))); });
+      S.forEach((x, j) => { if (j % (W < 600 ? 2 : 1)) return; const q = view([1.12, P(0, j, base)[1], -.55]); out.push(s("text", {x: q[0], y: q[1] + 4, "text-anchor": q[0] > cx ? "start" : "end"}, NAMES[x.T])); });
+      // patches, farthest first
+      const faces = [];
+      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        const q = [pts[j][i], pts[j][i + 1], pts[j + 1][i + 1], pts[j + 1][i]]; if (q.some(z => !z)) continue;
+        const v = (S[j].v[i] + S[j].v[i + 1] + S[j + 1].v[i + 1] + S[j + 1].v[i]) / 4;
+        faces.push([q.reduce((a, z) => a + z[2], 0) / 4, q, v]);
+      }
+      faces.sort((a, b) => b[0] - a[0]);
+      for (const [, q, v] of faces) out.push(s("path", {d: "M" + q.map(xy).join("L") + "Z", fill: shade(v, lo, hi), stroke: "var(--card)", "stroke-width": .8, "stroke-linejoin": "round"}));
+      // the volatility scale on the floor's leftmost corner, drawn last so the surface never hides it
+      const left = floor.reduce((a, q, k) => q[0] < floor[a][0] ? k : a, 0), [fx, fy] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][left];
+      const a0 = view([fx, fy, -.55]), a1 = view([fx, fy, .55]); out.push(s("line", {x1: a0[0], y1: a0[1], x2: a1[0], y2: a1[1], stroke: "var(--muted)"}));
+      for (const v of ticks(base, top, 4)) { if (v < base || v > top) continue; const a = view([fx, fy, P(0, 0, v)[2]]);
+        out.push(s("line", {x1: a[0] - 4, x2: a[0] + 4, y1: a[1], y2: a[1], stroke: "var(--muted)"}), s("text", {x: a[0] - 8, y: a[1] + 4, "text-anchor": "end"}, vp(v))); }
+      if (near) { const [j, i] = near, q = pts[j][i]; if (q) out.push(s("circle", {cx: q[0], cy: q[1], r: 5, fill: "var(--s2)", stroke: "var(--card)", "stroke-width": 2})); }
+      svg.replaceChildren(...out);
+    }
+    // hover: the nearest point on the surface; drag: turn it
+    let drag = null;
+    svg.addEventListener("pointerdown", ev => { drag = [ev.clientX, ev.clientY, yaw, pitch]; svg.setPointerCapture(ev.pointerId); svg.style.cursor = "grabbing"; tipOff(); });
+    svg.addEventListener("pointerup", ev => { drag = null; svg.style.cursor = "grab"; });
+    svg.addEventListener("pointermove", ev => {
+      if (drag) { yaw = drag[2] + (ev.clientX - drag[0]) / 150; pitch = Math.max(.05, Math.min(1.45, drag[3] + (ev.clientY - drag[1]) / 150)); near = null; render(); return; }
+      const b = svg.getBoundingClientRect(), mx = (ev.clientX - b.left) * W / b.width, my = (ev.clientY - b.top) * H / b.height;
+      let best = null, bd = 18 * 18;
+      pts.forEach((row, j) => row.forEach((q, i) => { if (!q) return; const d = (q[0] - mx) ** 2 + (q[1] - my) ** 2 - q[2] * 20; if (d < bd) { bd = d; best = [j, i]; } }));  // a nearer point wins a close call
+      if (String(best) !== String(near)) { near = best; render(); }
+      if (best) { const [j, i] = best; tipAt(ev, `${NAMES[S[j].T]} expiry, strike ${lab(STRIKES[i])}`, [["volatility", vp(S[j].v[i]), "var(--s2)"]]); } else tipOff();
+    });
+    svg.addEventListener("pointerleave", () => { if (drag) return; near = null; render(); tipOff(); });
+    svg.addEventListener("keydown", ev => { const d = {ArrowLeft: [-.15, 0], ArrowRight: [.15, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1]}[ev.key]; if (!d) return;
+      ev.preventDefault(); yaw += d[0]; pitch = Math.max(.05, Math.min(1.45, pitch + d[1])); render(); });
+    render();
+    const scale = h("div", {class: "key"}, h("span", {}, "Lower " + vp(lo)), h("span", {style: `display:inline-block;width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,${shade(lo, lo, hi)},${shade(hi, lo, hi)})`}), h("span", {}, vp(hi) + " higher"), h("span", {class: "muted"}, "Across: strike, as a share of today's price. Going back: expiry. Up: volatility."));
+    return h("div", {}, scale, svg);
   }
 
   // the screen: a holder now, filled once the bars are in
