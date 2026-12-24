@@ -1,11 +1,13 @@
 """US economy series from the St. Louis Fed's public CSV downloads (FRED; free, no key).
 
     fetch()          one compact snapshot into raw/fred/<UTC time>/economy.json.gz: Treasury constant-maturity yields across
-                     the curve, the curve and credit spreads, the effective fed funds rate, consumer prices (headline and
-                     core), personal consumption prices, unemployment and nonfarm payrolls, real GDP, industrial production,
+                     the curve, the curve, credit and inflation spreads (including real yields and breakevens), the effective
+                     fed funds rate, consumer prices (headline and core), personal consumption prices, unemployment and
+                     nonfarm payrolls, initial jobless claims, real GDP, industrial production and capacity utilization,
+                     real consumer spending, retail sales, consumer sentiment, housing starts, the trade balance, M2 money,
                      the VIX and WTI crude oil. Each series keeps its observation dates and values as served (percent, index
-                     or level): the last five years, or six for monthly and quarterly series so year-over-year changes reach
-                     back five years. Blank and "." values are skipped.
+                     or level): the last five years, or six for monthly, weekly and quarterly series so year-over-year
+                     changes reach back five years. Blank and "." values are skipped.
     parse_csv(text)  dates and values from one fredgraph CSV; missing values are skipped.
     SERIES           the series fetched, with their names, units, how often they change and their group.
 
@@ -46,10 +48,14 @@ SERIES = {
     "DGS10": {"name": "10-year Treasury yield", "unit": "percent", "freq": "daily", "group": "yields"},
     "DGS20": {"name": "20-year Treasury yield", "unit": "percent", "freq": "daily", "group": "yields"},
     "DGS30": {"name": "30-year Treasury yield", "unit": "percent", "freq": "daily", "group": "yields"},
+    "DFII10": {"name": "10-year inflation-indexed Treasury yield", "unit": "percent", "freq": "daily", "group": "yields"},
     # spreads
     "T10Y2Y": {"name": "10-year minus 2-year Treasury yield", "unit": "percentage points", "freq": "daily", "group": "spreads"},
     "T10Y3M": {"name": "10-year minus 3-month Treasury yield", "unit": "percentage points", "freq": "daily", "group": "spreads"},
     "BAA10Y": {"name": "Baa corporate yield minus 10-year Treasury", "unit": "percentage points", "freq": "daily", "group": "spreads"},
+    "BAMLH0A0HYM2": {"name": "High-yield corporate bond spread", "unit": "percentage points", "freq": "daily", "group": "spreads"},
+    "T10YIE": {"name": "10-year breakeven inflation rate", "unit": "percent", "freq": "daily", "group": "inflation"},
+    "T5YIE": {"name": "5-year breakeven inflation rate", "unit": "percent", "freq": "daily", "group": "inflation"},
     # policy rate
     "DFF": {"name": "Effective federal funds rate", "unit": "percent", "freq": "daily", "group": "policy"},
     # inflation
@@ -59,9 +65,19 @@ SERIES = {
     # labor
     "UNRATE": {"name": "Unemployment rate", "unit": "percent", "freq": "monthly", "group": "labor"},
     "PAYEMS": {"name": "Nonfarm payrolls", "unit": "thousands of jobs", "freq": "monthly", "group": "labor"},
-    # growth
+    "ICSA": {"name": "Initial jobless claims", "unit": "claims", "freq": "weekly", "group": "labor"},
+    # growth and activity
     "GDPC1": {"name": "Real gross domestic product", "unit": "billions of chained dollars", "freq": "quarterly", "group": "growth"},
     "INDPRO": {"name": "Industrial production index", "unit": "index", "freq": "monthly", "group": "growth"},
+    "TCU": {"name": "Capacity utilization, total industry", "unit": "percent", "freq": "monthly", "group": "growth"},
+    # consumer
+    "PCEC96": {"name": "Real personal consumption expenditures", "unit": "billions of chained dollars", "freq": "monthly", "group": "consumer"},
+    "RSAFS": {"name": "Retail sales", "unit": "millions of dollars", "freq": "monthly", "group": "consumer"},
+    "UMCSENT": {"name": "Consumer sentiment", "unit": "index", "freq": "monthly", "group": "consumer"},
+    # housing, trade and money
+    "HOUST": {"name": "Housing starts", "unit": "thousands of units", "freq": "monthly", "group": "housing"},
+    "BOPGSTB": {"name": "Goods and services trade balance", "unit": "millions of dollars", "freq": "monthly", "group": "trade"},
+    "M2SL": {"name": "M2 money stock", "unit": "billions of dollars", "freq": "monthly", "group": "money"},
     # markets
     "VIXCLS": {"name": "CBOE volatility index", "unit": "index", "freq": "daily", "group": "markets"},
     "DCOILWTICO": {"name": "WTI crude oil price", "unit": "dollars a barrel", "freq": "daily", "group": "markets"},

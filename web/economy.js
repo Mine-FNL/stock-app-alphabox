@@ -1,5 +1,6 @@
-// The Rankings page's Economy tab: US Treasury yields, the policy rate, inflation, jobs and growth, from
-// stock-data/economy.json (scripts/build_economy.py). Needs ui.js. ECONOMY.draw fills the page; the address is #economy.
+// The Rankings page's Economy tab: US Treasury yields, real yields and breakevens, spreads, the policy rate, inflation,
+// jobs, growth, consumers, housing, trade and money, from stock-data/economy.json (scripts/build_economy.py). Needs ui.js.
+// ECONOMY.draw fills the page; the address is #economy.
 "use strict";
 const ECONOMY = (() => {
   const FALLBACK = [["1M", "1 month"], ["3M", "3 months"], ["6M", "6 months"], ["1Y", "1 year"], ["2Y", "2 years"],
@@ -9,13 +10,18 @@ const ECONOMY = (() => {
   const TILES = [
     ["fed_funds", "Federal funds rate"],
     ["treasury_10y", "10-year Treasury yield"],
+    ["real_yield_10y", "10-year real yield"],
+    ["breakeven_10y", "10-year breakeven inflation"],
     ["spread_10y_2y", "10-year minus 2-year, points"],
     ["cpi_yoy", "Consumer prices, year over year"],
     ["unemployment", "Unemployment rate"],
     ["gdp_growth", "Real gross domestic product, annualized"]
   ];
-  const TABLE_ORDER = ["fed_funds", "treasury_10y", "spread_10y_2y", "spread_10y_3m", "credit_spread", "cpi_yoy",
-    "core_cpi_yoy", "pce_yoy", "unemployment", "payrolls", "gdp_growth", "gdp_yoy", "industrial_production_yoy", "vix", "oil"];
+  const TABLE_ORDER = ["fed_funds", "treasury_10y", "real_yield_10y", "breakeven_10y", "breakeven_5y",
+    "spread_10y_2y", "spread_10y_3m", "credit_spread", "high_yield_spread", "cpi_yoy", "core_cpi_yoy", "pce_yoy",
+    "unemployment", "payrolls", "initial_claims", "gdp_growth", "gdp_yoy", "industrial_production_yoy",
+    "capacity_utilization", "retail_sales_yoy", "real_pce_yoy", "consumer_sentiment", "housing_starts",
+    "trade_balance", "m2_yoy", "vix", "oil"];
   let D = null, wait = null;
 
   function signed(v, d = 2) {
@@ -29,6 +35,9 @@ const ECONOMY = (() => {
     if (unit === "percent") return num(v, d) + "%";
     if (unit === "percentage points") return points(v, d);
     if (unit === "jobs") return signed(v, 0) + " jobs";
+    if (unit === "claims") return num(v, 0) + " claims";
+    if (unit === "thousands of units") return num(v, 0) + " thousand";
+    if (unit === "billions of dollars") return (v < 0 ? "-$" : "$") + num(Math.abs(v), d) + "B";
     if (unit === "dollars a barrel") return (v < 0 ? "-$" : "$") + num(Math.abs(v), d);
     return num(v, d);
   }
@@ -36,6 +45,9 @@ const ECONOMY = (() => {
     if (!ind || !has(ind.change)) return "–";
     const d = ind.decimals ?? 2;
     if (ind.unit === "jobs") return signed(ind.change, 0) + " jobs";
+    if (ind.unit === "claims") return signed(ind.change, 0) + " claims";
+    if (ind.unit === "thousands of units") return signed(ind.change, 0) + " thousand";
+    if (ind.unit === "billions of dollars") return (ind.change > 0 ? "+$" : ind.change < 0 ? "-$" : "$") + num(Math.abs(ind.change), d) + "B";
     if (ind.unit === "dollars a barrel") return (ind.change > 0 ? "+$" : ind.change < 0 ? "-$" : "$") + num(Math.abs(ind.change), d);
     if (ind.unit === "index") return signed(ind.change, d);
     return points(ind.change, d);
@@ -100,6 +112,22 @@ const ECONOMY = (() => {
       lab: d => MON[+d.slice(5, 7) - 1] + " " + d.slice(2, 4), full, fmt, tick, name: title});
     return eBox(title, `to ${full(last)}`, ch, h("p", {class: "muted small"}, line));
   }
+  function multiHistoryBox(data, entries, title, line, fmt, tick) {
+    const hs = entries.map(e => ({...e, h: data.series && data.series[e.key]}))
+      .filter(x => x.h && Array.isArray(x.h.dates) && x.h.dates.length >= 1);
+    if (!hs.length || !hs.some(x => x.h.dates.length >= 2))
+      return eBox(title, null, h("p", {class: "muted small"}, "Not enough history to draw this."));
+    const dates = [...new Set(hs.flatMap(x => x.h.dates))].sort();
+    const series = hs.map(x => {
+      const by = new Map(x.h.dates.map((d, i) => [d, x.h.values[i]]));
+      return {name: x.name, v: dates.map(d => by.has(d) ? by.get(d) : null), col: x.col};
+    });
+    const last = dates[dates.length - 1];
+    const full = d => hs[0].h.freq === "monthly" ? dateLabel(d, "monthly") : hs[0].h.freq === "quarterly" ? dateLabel(d, "quarterly") : day(d);
+    const ch = chart({x: dates, series, w: 420, h: 220,
+      lab: d => MON[+d.slice(5, 7) - 1] + " " + d.slice(2, 4), full, fmt, tick, name: title});
+    return eBox(title, `to ${full(last)}`, ch, h("p", {class: "muted small"}, line));
+  }
   function indicatorsTable(data) {
     const inds = data.indicators || {};
     const keys = [...TABLE_ORDER.filter(k => Object.hasOwn(inds, k)), ...Object.keys(inds).filter(k => !TABLE_ORDER.includes(k))];
@@ -130,9 +158,17 @@ const ECONOMY = (() => {
       h("div", {class: "tiles econ-tiles"}, TILES.map(([k, label]) => tileFor(k, label))),
       curveBox(D),
       h("div", {class: "econ-charts"},
+        multiHistoryBox(D, [{key: "real_yield_10y", name: "Real yield", col: S1}, {key: "breakeven_10y", name: "Breakeven inflation", col: S2}],
+          "Real yield and breakeven", "The 10-year inflation-protected yield and the market's expected inflation over 10 years, both in percent.", v => num(v, 2) + "%", v => num(v, 1) + "%"),
         historyBox(D, "credit_spread", "Credit spread", "Baa-rated corporate bond yields minus the 10-year Treasury yield; a wider gap means companies pay more to borrow.", v => num(v, 2) + " points", v => num(v, 1), S2),
+        historyBox(D, "high_yield_spread", "High-yield spread", "The extra yield high-yield corporate bonds pay over Treasury bonds; a wider gap means riskier credit.", v => num(v, 2) + " points", v => num(v, 1), S3),
         historyBox(D, "cpi_yoy", "Consumer prices, year over year", "How fast consumer prices are rising compared with a year earlier.", v => num(v, 2) + "%", v => num(v, 1) + "%", S1),
-        historyBox(D, "unemployment", "Unemployment rate", "The share of people looking for work who don't have a job.", v => num(v, 1) + "%", v => num(v, 1) + "%", S3)),
+        historyBox(D, "initial_claims", "Initial jobless claims", "The number of people filing for unemployment benefits for the first time each week.", v => num(v, 0), v => big(v), S2),
+        historyBox(D, "unemployment", "Unemployment rate", "The share of people looking for work who don't have a job.", v => num(v, 1) + "%", v => num(v, 1) + "%", S3),
+        historyBox(D, "retail_sales_yoy", "Retail sales, year over year", "How fast retail sales are rising compared with a year earlier.", v => num(v, 2) + "%", v => num(v, 1) + "%", S1),
+        historyBox(D, "real_pce_yoy", "Real consumer spending, year over year", "How fast inflation-adjusted consumer spending is rising compared with a year earlier.", v => num(v, 2) + "%", v => num(v, 1) + "%", S2),
+        historyBox(D, "consumer_sentiment", "Consumer sentiment", "How optimistic consumers say they are about the economy; higher is more optimistic.", v => num(v, 1), v => num(v, 0), S3),
+        historyBox(D, "housing_starts", "Housing starts", "New homes started each month, at an annual rate in thousands.", v => num(v, 0) + " thousand", v => num(v, 0), S1)),
       indicatorsTable(D)
     ].filter(Boolean));
   }

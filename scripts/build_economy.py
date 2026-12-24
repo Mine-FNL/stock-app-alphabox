@@ -2,9 +2,11 @@
 
     python scripts/build_economy.py        # after build_stock_pages.py (and before build_status.py)
 
-Reads the newest economy snapshot from raw/fred/ (stockapp/economy.py): Treasury yields across the curve, curve and credit
-spreads, the effective fed funds rate, consumer prices (headline and core), personal consumption prices, unemployment,
-nonfarm payrolls, real GDP, industrial production, the VIX and WTI crude oil. It writes:
+Reads the newest economy snapshot from raw/fred/ (stockapp/economy.py): Treasury yields across the curve, real yields and
+breakeven inflation, curve and credit spreads, the effective fed funds rate, consumer prices (headline and core), personal
+consumption prices, unemployment, nonfarm payrolls, initial jobless claims, real GDP, industrial production and capacity
+utilization, real consumer spending, retail sales, consumer sentiment, housing starts, the trade balance, M2 money and the
+VIX and WTI crude oil. It writes:
 
   as_of, fetched      latest observation date across the series, and the date the snapshot was fetched
   stale               series whose newest reading is older than expected for how often they change
@@ -34,7 +36,7 @@ CURVE = [("1M", "DGS1MO", "1 month"), ("3M", "DGS3MO", "3 months"), ("6M", "DGS6
          ("5Y", "DGS5", "5 years"), ("7Y", "DGS7", "7 years"), ("10Y", "DGS10", "10 years"),
          ("20Y", "DGS20", "20 years"), ("30Y", "DGS30", "30 years")]
 CURVE_GAP_DAYS = 7              # a curve tenor can be a few days old (weekend/holiday), not weeks
-STALE_DAYS = {"daily": 12, "monthly": 100, "quarterly": 240}
+STALE_DAYS = {"daily": 12, "weekly": 21, "monthly": 100, "quarterly": 240}
 HISTORY_MONTHS = 60
 VERSION = 1
 
@@ -242,21 +244,37 @@ def build(raw_folder=None) -> tuple[dict | None, pathlib.Path | None]:
     gdp_growth = annualized_qoq_pairs(pairs.get("GDPC1", []))
     gdp_yoy = yoy_pairs(pairs.get("GDPC1", []))
     indpro_yoy = yoy_pairs(pairs.get("INDPRO", []))
+    retail_sales_yoy = yoy_pairs(pairs.get("RSAFS", []))
+    real_pce_yoy = yoy_pairs(pairs.get("PCEC96", []))
+    m2_yoy = yoy_pairs(pairs.get("M2SL", []))
+    trade_balance = [(d, v / 1000.0) for d, v in pairs.get("BOPGSTB", [])]      # millions to billions of dollars
 
     indicators = {
         "fed_funds": make_indicator("Federal funds rate", "percent", "daily", 2, pairs.get("DFF", []), fetched),
         "treasury_10y": make_indicator("10-year Treasury yield", "percent", "daily", 2, pairs.get("DGS10", []), fetched),
+        "real_yield_10y": make_indicator("10-year real Treasury yield", "percent", "daily", 2, pairs.get("DFII10", []), fetched),
+        "breakeven_10y": make_indicator("10-year breakeven inflation rate", "percent", "daily", 2, pairs.get("T10YIE", []), fetched),
+        "breakeven_5y": make_indicator("5-year breakeven inflation rate", "percent", "daily", 2, pairs.get("T5YIE", []), fetched),
         "spread_10y_2y": make_indicator("10-year minus 2-year", "percentage points", "daily", 2, pairs.get("T10Y2Y", []), fetched),
         "cpi_yoy": make_indicator("Consumer prices, year over year", "percent", "monthly", 2, cpi_yoy, fetched),
         "unemployment": make_indicator("Unemployment rate", "percent", "monthly", 1, pairs.get("UNRATE", []), fetched),
         "gdp_growth": make_indicator("Real gross domestic product, annualized quarter", "percent", "quarterly", 1, gdp_growth, fetched),
         "spread_10y_3m": make_indicator("10-year minus 3-month", "percentage points", "daily", 2, pairs.get("T10Y3M", []), fetched),
         "credit_spread": make_indicator("Baa-rated corporate minus 10-year", "percentage points", "daily", 2, pairs.get("BAA10Y", []), fetched),
+        "high_yield_spread": make_indicator("High-yield corporate bond spread", "percentage points", "daily", 2, pairs.get("BAMLH0A0HYM2", []), fetched),
         "core_cpi_yoy": make_indicator("Core consumer prices, year over year", "percent", "monthly", 2, core_cpi_yoy, fetched),
         "pce_yoy": make_indicator("Consumer spending prices, year over year", "percent", "monthly", 2, pce_yoy, fetched),
         "payrolls": make_indicator("Nonfarm payrolls, monthly change", "jobs", "monthly", 0, payrolls, fetched),
+        "initial_claims": make_indicator("Initial jobless claims", "claims", "weekly", 0, pairs.get("ICSA", []), fetched),
         "gdp_yoy": make_indicator("Real gross domestic product, year over year", "percent", "quarterly", 1, gdp_yoy, fetched),
         "industrial_production_yoy": make_indicator("Industrial production, year over year", "percent", "monthly", 2, indpro_yoy, fetched),
+        "capacity_utilization": make_indicator("Capacity utilization", "percent", "monthly", 1, pairs.get("TCU", []), fetched),
+        "retail_sales_yoy": make_indicator("Retail sales, year over year", "percent", "monthly", 2, retail_sales_yoy, fetched),
+        "real_pce_yoy": make_indicator("Real consumer spending, year over year", "percent", "monthly", 2, real_pce_yoy, fetched),
+        "consumer_sentiment": make_indicator("Consumer sentiment", "index", "monthly", 1, pairs.get("UMCSENT", []), fetched),
+        "housing_starts": make_indicator("Housing starts", "thousands of units", "monthly", 0, pairs.get("HOUST", []), fetched),
+        "trade_balance": make_indicator("Goods and services trade balance", "billions of dollars", "monthly", 1, trade_balance, fetched),
+        "m2_yoy": make_indicator("M2 money stock, year over year", "percent", "monthly", 2, m2_yoy, fetched),
         "vix": make_indicator("Volatility index (VIX)", "index", "daily", 2, pairs.get("VIXCLS", []), fetched),
         "oil": make_indicator("Crude oil, dollars a barrel", "dollars a barrel", "daily", 2, pairs.get("DCOILWTICO", []), fetched),
     }
@@ -268,17 +286,29 @@ def build(raw_folder=None) -> tuple[dict | None, pathlib.Path | None]:
 
     specs = [
         ("credit_spread", "Baa-rated corporate minus 10-year", "percentage points", "weekly", 2, pairs.get("BAA10Y", []), True),
+        ("high_yield_spread", "High-yield corporate bond spread", "percentage points", "weekly", 2, pairs.get("BAMLH0A0HYM2", []), True),
         ("cpi_yoy", "Consumer prices, year over year", "percent", "monthly", 2, cpi_yoy, False),
         ("unemployment", "Unemployment rate", "percent", "monthly", 1, pairs.get("UNRATE", []), False),
         ("gdp_growth", "Real gross domestic product, annualized quarter", "percent", "quarterly", 1, gdp_growth, False),
         ("payrolls", "Nonfarm payrolls, monthly change", "jobs", "monthly", 0, payrolls, False),
         ("fed_funds", "Federal funds rate", "percent", "weekly", 2, pairs.get("DFF", []), True),
         ("treasury_10y", "10-year Treasury yield", "percent", "weekly", 2, pairs.get("DGS10", []), True),
+        ("real_yield_10y", "10-year real Treasury yield", "percent", "weekly", 2, pairs.get("DFII10", []), True),
+        ("breakeven_10y", "10-year breakeven inflation rate", "percent", "weekly", 2, pairs.get("T10YIE", []), True),
+        ("breakeven_5y", "5-year breakeven inflation rate", "percent", "weekly", 2, pairs.get("T5YIE", []), True),
         ("spread_10y_2y", "10-year minus 2-year", "percentage points", "weekly", 2, pairs.get("T10Y2Y", []), True),
         ("spread_10y_3m", "10-year minus 3-month", "percentage points", "weekly", 2, pairs.get("T10Y3M", []), True),
         ("core_cpi_yoy", "Core consumer prices, year over year", "percent", "monthly", 2, core_cpi_yoy, False),
         ("pce_yoy", "Consumer spending prices, year over year", "percent", "monthly", 2, pce_yoy, False),
         ("industrial_production_yoy", "Industrial production, year over year", "percent", "monthly", 2, indpro_yoy, False),
+        ("capacity_utilization", "Capacity utilization", "percent", "monthly", 1, pairs.get("TCU", []), False),
+        ("retail_sales_yoy", "Retail sales, year over year", "percent", "monthly", 2, retail_sales_yoy, False),
+        ("real_pce_yoy", "Real consumer spending, year over year", "percent", "monthly", 2, real_pce_yoy, False),
+        ("consumer_sentiment", "Consumer sentiment", "index", "monthly", 1, pairs.get("UMCSENT", []), False),
+        ("housing_starts", "Housing starts", "thousands of units", "monthly", 0, pairs.get("HOUST", []), False),
+        ("trade_balance", "Goods and services trade balance", "billions of dollars", "monthly", 1, trade_balance, False),
+        ("m2_yoy", "M2 money stock, year over year", "percent", "monthly", 2, m2_yoy, False),
+        ("initial_claims", "Initial jobless claims", "claims", "weekly", 0, pairs.get("ICSA", []), False),
         ("gdp_yoy", "Real gross domestic product, year over year", "percent", "quarterly", 1, gdp_yoy, False),
         ("vix", "Volatility index (VIX)", "index", "weekly", 2, pairs.get("VIXCLS", []), True),
         ("oil", "Crude oil, dollars a barrel", "dollars a barrel", "weekly", 2, pairs.get("DCOILWTICO", []), True),

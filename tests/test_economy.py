@@ -73,6 +73,19 @@ def test_get_series_404_fails_without_retry_and_monthly_keeps_six_years(monkeypa
     assert rec["dates"] == ["2020-12-01", "2021-01-01", "2026-11-01"]     # six years for monthly YoY bases, not five
 
 
+def test_series_catalog_has_new_free_series_and_weekly_keeps_six_years(monkeypatch):
+    new = {"DFII10", "T10YIE", "T5YIE", "BAMLH0A0HYM2", "ICSA", "TCU", "HOUST", "RSAFS",
+           "UMCSENT", "PCEC96", "BOPGSTB", "M2SL"}
+    assert new <= set(economy.SERIES)
+    assert economy.SERIES["ICSA"]["freq"] == "weekly" and economy.SERIES["ICSA"]["unit"] == "claims"
+    assert economy.SERIES["BAMLH0A0HYM2"]["unit"] == "percentage points"
+    text = "observation_date,ICSA\n2020-10-01,800000\n2020-12-05,900000\n2026-12-19,181000\n"
+    monkeypatch.setattr(economy, "_read", lambda sid, timeout: text)
+    rec = economy.get_series("ICSA", today=dt.date(2026, 12, 24))
+    assert rec["dates"] == ["2020-12-05", "2026-12-19"] and rec["freq"] == "weekly"
+    assert rec["name"] == "Initial jobless claims" and rec["group"] == "labor"
+
+
 def test_fetch_saves_partial_snapshot_and_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr(economy.stockapp, "RAW", tmp_path)
 
@@ -161,6 +174,18 @@ def sample_series():
         "PAYEMS": s("PAYEMS", ["2026-09-01", "2026-10-01", "2026-11-01"], [159000.0, 159100.0, 159209.0]),
         "GDPC1": s("GDPC1", ["2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01"], [100.0, 101.0, 102.0, 103.02]),
         "BAA10Y": s("BAA10Y", ["2019-01-02", "2025-12-01", "2026-12-22"], [2.0, 1.5, 1.58]),
+        "DFII10": s("DFII10", ["2026-12-21", "2026-12-22"], [2.30, 2.35]),
+        "T10YIE": s("T10YIE", ["2026-12-21", "2026-12-22"], [2.20, 2.25]),
+        "T5YIE": s("T5YIE", ["2026-12-21", "2026-12-22"], [2.10, 2.15]),
+        "BAMLH0A0HYM2": s("BAMLH0A0HYM2", ["2026-12-21", "2026-12-22"], [3.50, 3.60]),
+        "ICSA": s("ICSA", ["2026-12-05", "2026-12-12", "2026-12-19"], [200000.0, 190000.0, 181000.0]),
+        "TCU": s("TCU", ["2026-10-01", "2026-11-01"], [78.0, 78.5]),
+        "RSAFS": s("RSAFS", ["2025-11-01", "2026-11-01"], [700000.0, 735000.0]),
+        "UMCSENT": s("UMCSENT", ["2026-10-01", "2026-11-01"], [60.0, 61.5]),
+        "PCEC96": s("PCEC96", ["2025-11-01", "2026-11-01"], [11000.0, 11220.0]),
+        "HOUST": s("HOUST", ["2026-10-01", "2026-11-01"], [1350.0, 1400.0]),
+        "BOPGSTB": s("BOPGSTB", ["2026-10-01", "2026-11-01"], [-65000.0, -60000.0]),
+        "M2SL": s("M2SL", ["2025-11-01", "2026-11-01"], [20000.0, 21000.0]),
         "VIXCLS": s("VIXCLS", ["2026-10-01", "2026-10-02"], [20.0, 21.0]),       # stale for a daily series
     }
 
@@ -187,9 +212,28 @@ def test_build_writes_curve_indicators_histories_and_staleness(tmp_path):
     assert ind["payrolls"]["value"] == 109000 and ind["payrolls"]["prior"] == 100000 and ind["payrolls"]["unit"] == "jobs"
     assert ind["gdp_growth"]["value"] == pytest.approx(4.1, abs=0.1) and ind["gdp_growth"]["freq"] == "quarterly"
     assert ind["credit_spread"]["value"] == 1.58 and ind["vix"]["stale"] is True
+    assert ind["real_yield_10y"]["value"] == 2.35 and ind["real_yield_10y"]["unit"] == "percent"
+    assert ind["breakeven_10y"]["value"] == 2.25 and ind["breakeven_5y"]["value"] == 2.15
+    assert ind["high_yield_spread"]["value"] == 3.6 and ind["high_yield_spread"]["unit"] == "percentage points"
+    assert ind["initial_claims"]["value"] == 181000 and ind["initial_claims"]["prior"] == 190000
+    assert ind["initial_claims"]["change"] == -9000 and ind["initial_claims"]["freq"] == "weekly"
+    assert ind["initial_claims"]["unit"] == "claims"
+    assert ind["capacity_utilization"]["value"] == 78.5
+    assert ind["retail_sales_yoy"]["value"] == pytest.approx(5.0)
+    assert ind["consumer_sentiment"]["value"] == 61.5 and ind["consumer_sentiment"]["unit"] == "index"
+    assert ind["real_pce_yoy"]["value"] == pytest.approx(2.0)
+    assert ind["housing_starts"]["value"] == 1400 and ind["housing_starts"]["unit"] == "thousands of units"
+    assert ind["trade_balance"]["value"] == -60.0 and ind["trade_balance"]["prior"] == -65.0
+    assert ind["trade_balance"]["change"] == 5.0 and ind["trade_balance"]["unit"] == "billions of dollars"
+    assert ind["m2_yoy"]["value"] == pytest.approx(5.0)
     assert ind["core_cpi_yoy"]["value"] is None and ind["pce_yoy"]["value"] is None     # dash, never zero
     assert ind["core_cpi_yoy"]["prior"] is None and ind["core_cpi_yoy"]["change"] is None
     assert "credit_spread" in out["series"] and "cpi_yoy" in out["series"] and "unemployment" in out["series"]
+    for key in ("real_yield_10y", "breakeven_10y", "high_yield_spread", "initial_claims",
+                "retail_sales_yoy", "consumer_sentiment", "real_pce_yoy", "housing_starts", "m2_yoy"):
+        assert key in out["series"]
+    assert out["series"]["initial_claims"]["freq"] == "weekly"
+    assert out["series"]["initial_claims"]["dates"] == ["2026-12-05", "2026-12-12", "2026-12-19"]
     cred = out["series"]["credit_spread"]
     assert cred["dates"][-1] == "2026-12-22" and cred["values"][-1] == 1.58 and "2019-01-02" not in cred["dates"]
     assert out["series"]["cpi_yoy"]["dates"] == ["2025-11-01", "2026-11-01"]
@@ -244,9 +288,16 @@ console.log(JSON.stringify({
   pct: E.format("percent", 4.14, 2), missing: E.format("percent", null, 2),
   points: E.format("percentage points", -0.17, 2), jobs: E.format("jobs", -6000, 0),
   oil: E.format("dollars a barrel", 86.64, 2),
+  claims: E.format("claims", 181000, 0),
+  starts: E.format("thousands of units", 1400, 0),
+  trade: E.format("billions of dollars", -60.2, 1),
   changePct: E.formatChange({unit: "percent", change: 0.1, decimals: 2}),
   changeJobs: E.formatChange({unit: "jobs", change: -150000, decimals: 0}),
   changePts: E.formatChange({unit: "percentage points", change: -0.05, decimals: 2}),
+  changeClaims: E.formatChange({unit: "claims", change: -9000, decimals: 0}),
+  changeTrade: E.formatChange({unit: "billions of dollars", change: 5.2, decimals: 1}),
+  changeIndex: E.formatChange({unit: "index", change: 1.5, decimals: 1}),
+  tiles: E.TILES.map(t => t[0]),
   dateM: E.dateLabel("2026-11-01", "monthly"), dateQ: E.dateLabel("2026-07-01", "quarterly"),
   dateD: E.dateLabel("2026-12-22", "daily"),
   summary: E.summary(data), emptySummary: E.summary({as_of: "2026-12-23"}),
@@ -256,8 +307,12 @@ console.log(JSON.stringify({
     out = json.loads(subprocess.run(["node", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
     assert out["pct"] == "4.14%" and out["missing"] == "–"
     assert out["points"] == "−0.17 points" and out["jobs"] == "−6,000 jobs" and out["oil"] == "$86.64"
+    assert out["claims"] == "181,000 claims" and out["starts"] == "1,400 thousand" and out["trade"] == "-$60.2B"
     assert out["changePct"] == "+0.10 points" and out["changeJobs"] == "−150,000 jobs"
-    assert out["changePts"] == "−0.05 points"
+    assert out["changePts"] == "−0.05 points" and out["changeClaims"] == "−9,000 claims"
+    assert out["changeTrade"] == "+$5.2B" and out["changeIndex"] == "+1.5"
+    assert out["tiles"] == ["fed_funds", "treasury_10y", "real_yield_10y", "breakeven_10y",
+                            "spread_10y_2y", "cpi_yoy", "unemployment", "gdp_growth"]
     assert out["dateM"] == "Nov 2026" and out["dateQ"] == "Q3 2026" and out["dateD"] == "22 Dec 2026"
     assert out["summary"] == "10-year Treasury 5.02%, 2-year 4.85%, spread +0.17 points"
     assert out["emptySummary"] == "Latest readings to 23 Dec 2026"
