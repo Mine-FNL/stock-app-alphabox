@@ -1,0 +1,63 @@
+# Institutional holdings (Form 13F) from the SEC: the quarterly data sets of managers' long positions (stockapp/thirteenf.py), stored
+# on S3 (raw/sec-13f/<UTC time>/). About 100 MB per data set, so a separate job: checked on the 10th of each month and by hand.
+# The next Refresh pulls the newest two data sets and builds the Institutions screen (scripts/build_13f.py). Fetches only data
+# sets not stored yet; run again until it says they are stored already. Needs SEC_CONTACT (an email address, sent to the SEC
+# only) and raw/sec-13f/ in the AWS policy (.github/aws-policy.json).
+name: Fetch institutional holdings (Form 13F)
+
+on:
+  schedule:
+    - cron: "0 6 10 * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sec-13f
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Restore the raw data from the last refresh
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Pull from S3 what's new since
+        run: scripts/sync_s3.sh pull
+
+      - name: Fetch the Form 13F data sets
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: |
+          [ -n "$SEC_CONTACT" ] || { echo "SEC_CONTACT is not set"; exit 1; }
+          .venv/bin/python scripts/fetch.py 13f
+
+      - name: Store it on S3
+        run: scripts/sync_s3.sh push

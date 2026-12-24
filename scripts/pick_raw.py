@@ -9,13 +9,14 @@ Crypto listings (raw/crypto-stocks/) are pulled like Yahoo's folders: the newest
 <listing.txt> is `aws s3 ls --recursive` of the DATASETS below under raw/. The rule is the builders'
 (stockapp.sharadar_parts and stockapp.newest): for each Sharadar table, the newest snapshot holding the whole market (<table>.zip,
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
-(requests.json "since" names it, files <table>-delta*); for Yahoo (funds, cross-listed companies), crypto stock listings, options, perpetuals, prediction markets and French, the newest folder;
-for the SEC's bond data, the newest quarter of fund holdings and every batch of term sheets (stockapp/nport.py); for its 8-Ks,
-every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading, each quarter's data set and every recent.zip
-(stockapp/form4.py); for FINRA's short selling, every fetch (stockapp/finra.py); for congressional trading, the newest folder
-(stockapp/congress.py). Each Sharadar folder's
-requests.json must already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the
-GitHub Actions runner's: every file stays on S3, and nothing outside these datasets is touched.
+(requests.json "since" names it, files <table>-delta*); for Yahoo (funds, fund facts, cross-listed companies, estimates, news, profiles),
+crypto listings, options, perpetuals, prediction markets, French, the St. Louis Fed economy series (fred), Motley Fool transcript links
+(transcripts) and congressional trading, the newest folder; for the SEC's bond data, the newest quarter of fund holdings and every
+batch of term sheets (stockapp/nport.py); for its 8-Ks, every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading,
+each quarter's data set and every recent.zip (stockapp/form4.py); for institutional holdings, the newest two Form 13F data sets
+(stockapp/thirteenf.py); for FINRA's short selling, every fetch (stockapp/finra.py). Each Sharadar folder's requests.json must
+already be here (the pull fetches them all first; they are small). --prune is for a throwaway copy such as the GitHub Actions
+runner's: every file stays on S3, and nothing outside these datasets is touched.
 """
 import json
 import pathlib
@@ -25,9 +26,10 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
+from stockapp import thirteenf  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-crosslist", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "sec-nport", "sec-8k", "sec-form4", "finra-short", "congress-trades")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "fred", "transcripts", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short", "congress-trades")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -74,7 +76,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "yahoo-crosslist", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "congress-trades"):
+    for d in ("yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "prediction-markets", "french-factors", "fred", "transcripts", "congress-trades"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]
@@ -95,6 +97,13 @@ def pick(s3: dict) -> dict[str, set[str]]:
                 want.setdefault(f"sec-form4/{f}", set()).add(x)
     for x, f in newest.items():
         want.setdefault(f"sec-form4/{f}", set()).add(x)
+    best13: dict[str, str] = {}                          # institutional holdings: the newest two Form 13F data sets, for the latest quarter and the one before
+    for f in sorted(s3["sec-13f"]):
+        for x in s3["sec-13f"][f]:
+            if x.endswith("_form13f.zip"):
+                best13[x] = f
+    for x, f in sorted(best13.items(), key=lambda kv: (thirteenf.start(kv[0]), kv[0]), reverse=True)[:2]:
+        want.setdefault(f"sec-13f/{f}", set()).add(x)
     for f in s3["finra-short"]:                          # short selling: each fetch holds only dates not stored before
         want[f"finra-short/{f}"] = {"*"}
     for k in want:                                       # the small files that say what a folder is

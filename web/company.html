@@ -19,7 +19,7 @@
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
-<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="options.js"></script><script src="margin.js"></script>
+<script src="pricechart.js"></script><script src="intraday.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="options.js"></script><script src="margin.js"></script><script src="profile.js"></script><script src="div.js"></script><script src="tech.js"></script><script src="season.js"></script><script src="holders.js"></script><script src="estimates.js"></script><script src="inst.js"></script><script src="news.js"></script><script src="transcripts.js"></script>
 <script src="find.js"></script>
 <script src="research.js"></script>
 <script>
@@ -38,7 +38,7 @@ function keyData() {
   return table(["Key data", ""], [row("Price", "$" + num(c.close), "gp"), row("52-week range", `${num(c.low)} to ${num(c.high)}`, "gp"), row("Market value", usd(c.cap)), c.currency === "USD" && row("Enterprise value", usd(x.ent)), row("Traded a day", usd(c.dollar_volume), "gp"),
     row("Price to earnings", pe(x.pe, m.ey), "val"), row("EV / EBITDA", mult(x.evebitda), "val"), row("Price to free cash flow", mult(x.pfcf), "val"), row("Price to profit before depreciation", mult(x.pffo), "val"), row("Price to book", mult(x.pb), "val"),
     row("Revenue growth, 1 year", sgn(m.rev_g), "lens", "rev_g"), row("Operating margin", pct(m.opm), "lens", "opm"), row("Return on capital", pct(m.roic), "lens", "roic"), c.financial && row("Return on equity", pct(m.roe), "lens", "roe"), has(x.nd_ebitda) && row("Debt less cash / EBITDA", mult(x.nd_ebitda), "debt"),
-    row("Dividend yield", pct(m.divy), "lens", "divy"), row("Beta", num(m.beta), "lens", "beta"), row("Return, 1 year", y ? sgn(y[0]) : "–", "gp")].filter(Boolean));
+    row("Dividend yield", pct(m.divy), "div"), row("Beta", num(m.beta), "lens", "beta"), row("Return, 1 year", y ? sgn(y[0]) : "–", "gp")].filter(Boolean));
 }
 function summary() {
   const q = C.quarters, lab = z => MON[z.slice(5, 7) - 1] + " " + z.slice(2, 4);
@@ -172,7 +172,7 @@ function lensPage(z) {
   return [h("h2", {}, `${LENS[z][0]}: ${has(v[0]) ? v[0] + " of 100" : "not enough figures to score"}${has(d) ? d ? `, ${d > 0 ? "up" : "down"} ${Math.abs(d)} in three months` : ", unchanged in three months" : ""}`), h("p", {class: "muted"}, `${LENS[z][0]} is ${LENS[z][1]}. Scored against ${C.group.n} companies in ${C.group.name}; against the whole market it scores ${v[1] ?? "–"}.`),
     strong.length > 1 && h("p", {class: "sum"}, `Helped most by ${IX.metrics[strong[0]][1].toLowerCase()} (${C.rank[strong[0]][0]}), held back most by ${IX.metrics[strong[strong.length - 1]][1].toLowerCase()} (${C.rank[strong[strong.length - 1]][0]}).`),
     h("div", {class: "list"}, ks.map(k => h("a", {class: "pick", href: to("lens", k)}, h("span", {}, IX.metrics[k][1], h("span", {class: "muted small", style: "display:block"}, `peer median ${val(k, C.rank[k][2])}` + (C.then && has(C.then.m[k]) ? `, was ${val(k, C.then.m[k])}` : "") + (counts(k) ? "" : ". Not counted in the score: it matters mainly for banks"))), h("span", {class: "n"}, val(k, C.m[k])), meter(C.rank[k][0]), h("span", {class: "n"}, C.rank[k][0] ?? "–"), h("span", {class: "muted"}, "›")))),
-    z === "value" && openTab("val", "See the same thing as multiples"), z === "growth" && openTab("ern", "See the latest quarter"), z === "stability" && openTab("debt", "See debt and cash"), z === "momentum" && openTab("gp", "See the price"), z === "payout" && openTab("debt", "See where the cash went"), z === "quality" && openTab("fa", "See the margins by year"), lensHow()];
+    z === "value" && openTab("val", "See the same thing as multiples"), z === "growth" && openTab("ern", "See the latest quarter"), z === "stability" && openTab("debt", "See debt and cash"), z === "momentum" && openTab("gp", "See the price"), z === "payout" && openTab("debt", "See where the cash went"), z === "payout" && openTab("div", "See the dividend history and payout"), z === "quality" && openTab("fa", "See the margins by year"), lensHow()];
 }
 // price measures through time, from the daily prices the page already has
 function priceHistory(k) {
@@ -200,6 +200,7 @@ function measure(k) {
     h("p", {class: "sum"}, "Watch for: ", watch),
     later(g => { const rows = withOwn(g).filter(r => has(r[k])).sort((a, b) => up ? b[k] - a[k] : a[k] - b[k]), me = rows.findIndex(r => r.t === C.t); return [spread(rows, k), h("h3", {style: "margin-top:20px"}, `Ranks ${(me + 1).toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} in ${g.name}`), ladder(rows, me, k), openTab("rv", "Rank peers on everything", z)]; }),
     hist && hist.v.filter(has).length > 2 && box("Its own history", C.mh && C.mh[k] ? "at each report, with the market value on the day it was filed" : "every 21 trading days", chart({x: hist.end, lab: q => q.slice(0, 4) === hist.end[0].slice(0, 4) || hist.end.length > 24 ? q.slice(0, 4) : MON[q.slice(5, 7) - 1] + " " + q.slice(2, 4), full: day, series: [{name, v: hist.v, col: S1}], ref: ["Median", med(hist.v)], fmt: v => val(k, v), w: 820, name: name + " through time"})),
+    k === "divy" && openTab("div", "See the dividend history and payout"),
     h("div", {class: "pager"}, i > 0 ? h("a", {href: to("lens", all[i - 1])}, "← " + IX.metrics[all[i - 1]][1]) : h("span"), i < all.length - 1 ? h("a", {href: to("lens", all[i + 1])}, IX.metrics[all[i + 1]][1] + " →") : h("span"))];
 }
 function spread(rows, k) {
@@ -280,6 +281,7 @@ function market() {
   return [h("h2", {}, y ? `Share price: ${sgn(y[0], 0)} in a year, ${pct(Math.abs(y[0] - y[1]), 0).replace("%", " points")} ${y[0] >= y[1] ? "ahead of" : "behind"} the S&P 500` : "Share price"),
     PriceChart(C.t),
     h("div", {class: "two"}, box("Return with dividends", null, table(["", C.t, "S&P 500", "Gap"], Object.keys(label).filter(k => r[k]).map(k => [label[k], sgn(r[k][0]), sgn(r[k][1]), h("td", {class: tone(r[k][0] - r[k][1])}, pts(r[k][0] - r[k][1]))]))), h("div", {}, table(["Risk", ""], [["Volatility, 1 year", pct(C.m.vol, 0)], ["Beta to the S&P 500, 2 years", num(C.m.beta)], ["Deepest fall, 1 year", pct(C.m.dd, 0)], ["Traded a day, typically", usd(C.dollar_volume)]]))),
+    INTRADAY.section(C.t),
     how("Total returns with dividends, not annualised. Beta against SPY.")];
 }
 // where a leveraged long or short is liquidated, and how often the stock has moved that far (web/margin.js)
@@ -426,9 +428,10 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...margin(), ...liquidity(), ...shorts(), ...dark()], vol: () => [VOL.section(C)], opt: () => [OPTIONS.section(C)], rv: peers, cf: () => [...filings(), ...insiders(), ...congress()], all: full};
+const analysts = () => EST.section(C);
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], prof: () => PROFILE.section(C), lens: lenses, ern: quarter, anr: analysts, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], div: () => [DIV.section(C)], gp: () => [...market(), ...margin(), ...liquidity(), ...shorts(), ...dark()], vol: () => [VOL.section(C)], opt: () => [OPTIONS.section(C)], tech: () => [TECH.section(C)], season: () => [SEASON.section(C)], rv: peers, cf: () => [...filings(), ...insiders(), ...congress()], news: () => NEWS.section(C, IX), trns: () => TRANSCRIPTS.section(C), own: () => HOLDERS.section(C), inst: () => INST.section(C), all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Liquidation levels", margin], ["Options", () => [OPTIONS.section(C)]], ["Trading", liquidity], ["Short selling", shorts], ["Dark pools and off-exchange trading", dark], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["Congress trading", congress], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Profile", () => PROFILE.section(C)], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), C.rank[k][2], C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Analysts", analysts], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Dividends", () => [DIV.section(C)]], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Fund holders", () => "own" in C ? HOLDERS.section(C) : []], ["Institutions", () => "inst" in C ? INST.section(C) : []], ["News", () => NEWS.section(C, IX)], ["Transcripts", () => TRANSCRIPTS.section(C)], ["Share price", market], ["Liquidation levels", margin], ["Options", () => [OPTIONS.section(C)]], ["Trading", liquidity], ["Short selling", shorts], ["Dark pools and off-exchange trading", dark], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["Congress trading", congress], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),

@@ -1,0 +1,91 @@
+# Analyst estimates, ratings and price targets from Yahoo Finance (stockapp/estimates.py), twice a week: Monday and Thursday
+# 05:30 UTC, so Monday's run is on S3 before the 07:00 UTC refresh builds the pages. Kept apart from refresh.yml because the
+# fetch takes about ten to fifteen minutes and must not slow the main refresh. Needs only the AWS secrets (the company list comes
+# from the newest Sharadar tickers.zip on S3, which the AWS key can already list and read); the IAM policy needs
+# raw/yahoo-estimates/ (.github/aws-policy.json).
+name: Fetch analyst estimates
+
+on:
+  schedule:
+    - cron: "30 5 * * 1,4"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Only the first N tickers (for a test run; leave empty for all)"
+        default: ""
+      workers:
+        description: "Concurrent requests"
+        default: "6"
+
+concurrency:
+  group: yahoo-estimates
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      # The universe is the active stocks in the newest Sharadar TICKERS file; only that one zip is brought down.
+      - name: Get the newest company list
+        run: |
+          B=$(.venv/bin/python scripts/setting.py bucket); B=${B#s3://}
+          key=$(aws s3 ls --recursive "s3://$B/raw/sharadar/" | awk '$4 ~ /\/tickers\.zip$/ {print $1" "$2" "$4}' | sort | tail -1 | awk '{print $3}')
+          [ -n "$key" ] || { echo "no tickers.zip on S3 under raw/sharadar/"; exit 1; }
+          folder=$(basename "$(dirname "$key")")
+          mkdir -p "data/raw/sharadar/$folder"
+          aws s3 cp --only-show-errors "s3://$B/$key" "data/raw/sharadar/$folder/tickers.zip"
+          echo "company list: raw/sharadar/$folder/tickers.zip"
+
+      - name: Check this key can reach raw/yahoo-estimates/
+        run: |
+          B=$(.venv/bin/python scripts/setting.py bucket); B=${B#s3://}
+          aws s3api list-objects-v2 --bucket "$B" --prefix raw/yahoo-estimates/ --max-items 1 >/dev/null \
+            || echo "::warning::The AWS key can't list raw/yahoo-estimates/: add it to the IAM user's policy (.github/aws-policy.json). The fetch is kept as this run's artifact."
+
+      - name: Fetch analyst estimates
+        env:
+          LIMIT: ${{ inputs.limit }}
+          WORKERS: ${{ inputs.workers }}
+        run: |
+          args=(--workers "${WORKERS:-6}" --minutes 120)
+          if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
+          .venv/bin/python scripts/fetch.py estimates "${args[@]}"
+
+      # A limited test run stays as this run's artifact, never replacing the full snapshot on S3
+      - name: Store the snapshot on S3
+        if: github.event_name == 'schedule' || inputs.limit == ''
+        run: scripts/sync_s3.sh push
+
+      # kept a week, so a fetch S3 refused isn't lost: download it into data/raw/yahoo-estimates/ and run scripts/sync_s3.sh push
+      - name: Keep the fetch with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yahoo-estimates
+          path: data/raw/yahoo-estimates/
+          retention-days: 7
+          if-no-files-found: ignore
