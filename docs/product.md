@@ -44,7 +44,7 @@ Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/
 ### Research (a company's sheet, `company.html#AAPL`)
 
 A bar with the ticker, price, 1-year change and name, and on the right **☆ Add to watchlist** and **⇄ Compare** (on a phone
-these sit with the notes on the Summary). Eleven screens, each with a code (Bloomberg's own where one exists); a number key
+these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key
 jumps between them:
 
 | Screen | Code | What it shows |
@@ -58,6 +58,7 @@ jumps between them:
 | Dividends | DVD | What it pays a share (the last four quarters added together, or the latest full year), dividend yield, payout against earnings and free cash flow, net buyback yield, growth over one, three and five years, the run of increases in the last ten years, dividends a share by fiscal year and quarter, and a fiscal-year table of dividends, earnings a share and payout (`web/div.js`) |
 | Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500 |
 | Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
+| Technicals | TECH | Worked out in the browser from the same daily bars and volume (`web/tech.js`): where the price sits against its 20-, 50-, 100- and 200-day averages and its 52-week range, RSI, MACD, Bollinger bands, stochastic, ATR, ADX and volume against its 50-day average, with charts of RSI, MACD, price against its averages and Bollinger bands. Counts conditions leaning up or down, not signals |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
 | Full report | ALL | Everything on one page, to read through or print |
