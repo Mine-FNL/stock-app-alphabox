@@ -6,8 +6,9 @@
 //                   base: what that visit compared with, so a reload the same day shows the same news}
 //   watch-count     the tab's count, kept until the data, the list or the last visit changes
 //   research-alerts, research-alert-state   alert rules and what each has seen (alerts.js)
+//   watch-live      whether live checking is on while the page is open (off by default)
 // Reads index.json, each listed company's own file (stock-data/<ticker>.json) and calendar.json when it exists.
-// Needs ui.js; the page also needs find.js, alerts.js and sync.js.
+// Needs ui.js; the page also needs find.js, alerts.js, sync.js and intraday.js (the live checks ask its quote route).
 "use strict";
 const WATCH = (() => {
   const D = "stock-data/", FIRST = 14, DAY = .05, SINCE = .10, MOVE = 10;   // first visit looks back 14 days; 5% in a day, 10% since the last visit, 10 score points
@@ -33,6 +34,50 @@ const WATCH = (() => {
     flow: ((((ix || {}).flow || {}).unusual) || []).filter(r => r[0] === c.t).map(flowKey)});
   const upto = (px, d) => { let i = -1; for (let k = 0; k < px.end.length && px.end[k] <= d; k++) i = k; return i; };   // the last close on or before d
   const move = (px, i) => i >= 0 && i < px.v.length - 1 && px.v[i] > 0 ? px.v[px.v.length - 1] / px.v[i] - 1 : null;
+
+  // live checking (the Watchlist page): with the toggle on, the page asks the site's intraday quote route for starred
+  // companies every minute while the page is open, and the answers feed the same alert checks the page-open run uses.
+  // Only this browser asks; nothing from the checks is stored. The route runs on the deployed site only.
+  const LIVE_KEY = "watch-live", LIVE_EVERY = 60000, LIVE_BATCH = 10, LIVE_GAP = 1000, LIVE_DROPS = 2;
+  const liveSetting = () => read(LIVE_KEY, false) === true;
+  const livePause = ms => new Promise(r => setTimeout(r, ms));
+  // the next cycle's tickers: at most n of them, carrying on around the list from where the last cycle stopped
+  const liveBatch = (tickers, from, n) => {
+    const out = [];
+    for (let i = 0; i < tickers.length && out.length < n; i++) out.push(tickers[(from + i) % tickers.length]);
+    return out;
+  };
+  // one answer's effect on the session's tally (st: {misses: {ticker: strikes in a row}, noRoute: plain 404s in a row}).
+  // kind is "ok", "bad" (the route answered 404 or 502 for this ticker) or "route" (a plain 404 with no JSON answer,
+  // which means the route isn't on this copy). Two bad answers in a row drop a ticker for the session; two plain 404s
+  // in a row stop live checking for the session.
+  const liveStep = (st, t, kind) => {
+    const next = {misses: {...((st && st.misses) || {})}, noRoute: 0, drop: false, stop: false};
+    if (kind === "route") {
+      next.noRoute = ((st && st.noRoute) || 0) + 1;
+      next.misses[t] = next.misses[t] || 0;
+      next.stop = next.noRoute >= LIVE_DROPS;
+      return next;
+    }
+    if (kind === "bad") next.misses[t] = ((st && st.misses && st.misses[t]) || 0) + 1;
+    else next.misses[t] = 0;
+    next.drop = next.misses[t] >= LIVE_DROPS;
+    return next;
+  };
+  // a quote's session date, in the market's own time zone (or the same moment in UTC when that can't be worked out)
+  const liveDay = (q, at) => {
+    const sec = q && has(q.quoteTime) ? q.quoteTime : (at != null ? at : Math.floor(Date.now() / 1000));
+    try {
+      return new Intl.DateTimeFormat("en-CA", {timeZone: (q && q.timezone) || "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date(sec * 1000));
+    } catch { return new Date(sec * 1000).toISOString().slice(0, 10); }
+  };
+  // the stored company with the live quote standing in for its close, so the alert rules read the latest price and day
+  // move; the page's own table keeps the stored figures
+  const liveMerge = (c, q) => {
+    if (!c || !q || !has(q.price)) return c;
+    const d = liveDay(q), v = has(q.previousClose) ? [q.previousClose, q.price] : [q.price];
+    return {...c, close: q.price, price_date: d, px: {end: [d], v}};
+  };
 
   // the day each company joined the list, as the prices date then; forgets companies taken off
   function stamp(ix, w) {
@@ -127,9 +172,12 @@ const WATCH = (() => {
     write("watch-seen", {at: ix.prices, data: dataKey(ix), snap: all, base});
     write("watch-count", {key: [dataKey(ix), dataKey(ix), w.join(",")].join("#"), n: 0});
     const notes = read("research-notes", {});
+    // live answers for this page open, by ticker; the alert rules read them through alertCtx, the table doesn't
+    const liveQ = {};
+    const live = {timer: null, cursor: 0, misses: {}, noRoute: 0, dropped: new Set(), gone: false, last: null, running: false, busy: false, gen: 0};
     const alertCtx = () => ({
       ix, calendar: cal, asOf: typeof ALERTS !== "undefined" ? ALERTS.todayIso() : (cal && cal.as_of) || ix.prices, tickers: w.slice(),
-      companies: Object.fromEntries(cs.filter(c => w.includes(c.t)).map(c => [c.t, c]))
+      companies: Object.fromEntries(cs.filter(c => w.includes(c.t)).map(c => [c.t, liveQ[c.t] ? liveMerge(c, liveQ[c.t]) : c]))
     });
     const syncAlerts = () => {
       if (typeof ALERTS === "undefined") return null;
@@ -150,10 +198,80 @@ const WATCH = (() => {
         missing.length ? h("p", {class: "muted small"}, `No data now for ${missing.join(", ")}.`) : "",
         ...filings(shown, ix),
         ...(alerts ? ALERTS.panel(alertCtx(), draw) : []),
+        ...livePanel(),
         ...(typeof SYNC !== "undefined" ? SYNC.calendarPanel({calendar: cal, tickers: w}) : []),
         ...(typeof SYNC !== "undefined" ? SYNC.panel({onApplied: () => location.reload()}) : []),
         h("p", {class: "muted small privacy"}, glyph("lock"), "The watchlist, your notes, alerts and what you've seen stay in this browser; use Sync & backup to move them to another device."));
     };
+    // live checking: up to 10 starred companies a minute, a second apart, while the page is open, the tab is visible
+    // and the toggle is on. Answers go into liveQ, and each cycle that got one redraws, which re-runs the alert checks.
+    const liveUsable = () => { const have = new Set(cs.map(c => c.t)); return w.filter(t => have.has(t) && !live.dropped.has(t)); };
+    const liveNote = (t, err) => {
+      const st = liveStep(live, t, err && err.status === 404 && !err.payload ? "route" : "bad");
+      live.misses = st.misses; live.noRoute = st.noRoute;
+      if (st.drop) live.dropped.add(t);
+      if (st.stop) live.gone = true;
+      return !st.stop;
+    };
+    async function liveCycle() {
+      if (!live.running || live.gone || live.busy) return;
+      if (document.visibilityState !== "visible") return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const tickers = liveUsable();
+      if (!tickers.length) return;
+      live.busy = true;
+      const mine = ++live.gen, picks = liveBatch(tickers, live.cursor % tickers.length, LIVE_BATCH);
+      live.cursor = (live.cursor + LIVE_BATCH) % tickers.length;
+      let got = 0, answered = 0;
+      try {
+        for (let i = 0; i < picks.length; i++) {
+          if (!live.running || live.gone || live.gen !== mine) return;
+          if (i) await livePause(LIVE_GAP);
+          let q = null, err = null;
+          try { q = await INTRADAY.fetchQuote(picks[i]); } catch (e) { err = e; }
+          if (!live.running || live.gone || live.gen !== mine) return;
+          if (err && err.offline) return;                       // off the network: pick up again next cycle
+          if (err) { answered++; if (!liveNote(picks[i], err)) break; continue; }
+          if (!q || !INTRADAY.validBars(q.bars)) { answered++; if (!liveNote(picks[i], {status: 200, payload: null})) break; continue; }
+          answered++; liveQ[picks[i]] = q; got++;
+        }
+      } finally { live.busy = false; }
+      if (answered) live.last = new Date();
+      if (live.gone) { liveStop(); draw(); return; }
+      if (got) draw();
+    }
+    function liveStart() {
+      if (live.running || live.gone || typeof INTRADAY === "undefined" || typeof ALERTS === "undefined") return;
+      live.running = true;
+      live.timer = setInterval(liveCycle, LIVE_EVERY);
+      liveCycle();
+    }
+    function liveStop() {
+      live.running = false;
+      if (live.timer) { clearInterval(live.timer); live.timer = null; }
+      live.gen++;                                   // answers still in flight are left alone
+      for (const t of Object.keys(liveQ)) delete liveQ[t];
+    }
+    const liveStatus = () => {
+      if (live.gone) return "Live checks work on the deployed site only.";
+      if (!live.running) return "Off.";
+      return "On: checked every minute while this page is open" +
+        (live.last ? `, last at ${live.last.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"})}` : "") + ".";
+    };
+    function livePanel() {
+      if (typeof INTRADAY === "undefined") return [];
+      const check = h("input", {type: "checkbox", checked: live.running, disabled: live.gone});
+      check.addEventListener("change", () => {
+        write(LIVE_KEY, check.checked);
+        if (check.checked) liveStart(); else liveStop();
+        draw();
+      });
+      return [h("h2", {}, "Live check"), h("div", {class: "box"},
+        h("label", {class: "live-row"}, check, "Check live while the page is open"),
+        h("p", {class: "muted small"}, "When this is on, your alerts are also checked every minute against the latest quote while this page stays open. The checks run in this browser only and store nothing; this setting is off by default."),
+        h("p", {class: "muted small", role: "status"}, liveStatus()))];
+    }
+    if (liveSetting()) liveStart();
     draw();
   }
 
@@ -197,5 +315,5 @@ const WATCH = (() => {
     return [h("h2", {}, "Recent filings"), h("p", {class: "muted small"}, `Your companies' filings with the SEC over the last 90 days, newest first. The full list is on each company's Filings screen.`), hold];
   }
 
-  return {badge, page, news, baseFor, snap};
+  return {badge, page, news, baseFor, snap, liveSetting, liveBatch, liveStep, liveDay, liveMerge, LIVE_KEY, LIVE_BATCH};
 })();
