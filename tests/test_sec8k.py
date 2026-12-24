@@ -122,6 +122,11 @@ def test_wanted_skips_stored_and_other_forms(monkeypatch):
     assert sec8k.wanted(get, 5, {"123", "777"}, {"0000123-26-000002"}) == {"123": [("0000123-26-000001", d, "8-K")], "777": [("0000777-26-000001", d, "6-K")]}
 
 
+def test_filing_url():
+    """The link a matched filing row carries: EDGAR's index page of that filing, which lists its EX-99 press release."""
+    assert bsp.filing_url("123", "0000123-26-000001") == "https://www.sec.gov/Archives/edgar/data/123/000012326000001/0000123-26-000001-index.htm"
+
+
 def test_edgar_join():
     other = bsp.CODES["81"]
     c = {"sec": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000000123", "events": [

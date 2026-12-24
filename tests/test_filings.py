@@ -38,3 +38,10 @@ def test_notable_keeps_the_market_s_flagged_filings_only():
                                         ["2026-12-18", [bsp.CODES["35"]], False, "13D"], ["2026-01-01", ["Changed auditor"], True, "8-K"]]},
          "TINY": {"cap": 1e7, "events": [["2026-12-20", ["Changed auditor"], True, "8-K"]]}}
     assert [r[:3] for r in bsp.notable(c, "2026-12-22")] == [["2026-12-20", "BIG", "8-K"], ["2026-12-18", "BIG", "13D"]]
+
+
+def test_notable_carries_the_filing_link_when_it_has_one():
+    url = bsp.filing_url("123", "0000123-26-000001")
+    c = {"BIG": {"cap": 5e9, "events": [["2026-12-20", ["Changed auditor"], True, "8-K", url], ["2026-12-19", ["Results released"], False, "8-K"]]}}
+    rows = bsp.notable(c, "2026-12-22")
+    assert rows == [["2026-12-20", "BIG", "8-K", ["Changed auditor"], url]]          # the unflagged results row is left out, link or not
