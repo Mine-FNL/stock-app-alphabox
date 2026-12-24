@@ -1242,3 +1242,8 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
   .hm-name { min-width: 132px }
   .hm-cell { min-width: 78px; padding-inline: 7px }
 }
+
+
+/* Market map (map.html): the tiles are links; the one under the pointer stands out from its neighbours */
+.map a { cursor: pointer }
+.map a:hover rect { stroke: var(--fg); stroke-width: 1.5 }

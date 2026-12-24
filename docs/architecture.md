@@ -56,8 +56,11 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   `bars.parquet` (OHLC, volume, unadjusted close from 1998) and `bonds.parquet`.
 - `scripts/build_stock_pages.py`: one JSON per company (`<TICKER>.json`, about 50 KB: profile, figures, lenses, ranks, returns,
   5 years of closes, events, warnings, peers), one price-chart file per company (`ohlc/<TICKER>.json`: day gaps and OHLCV arrays,
-  prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures), `index.json` (the company list, metric
+  prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures, plus the day's change and the month, three-month,
+  this-year and one-year returns the Map page sizes and colours by), `index.json` (the company list, metric
   definitions, notable filings, data dates), group files.
+- `scripts/build_market.py`: the market's breadth for the Map page (`market.json` in the same folder, from `sep.parquet`): advancers
+  against decliners on the latest day, new 52-week highs and lows, and the share of companies above their 50- and 200-day averages.
 - `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes), `build_bond_expiries.py` (market-wide bond maturities by year and company for the Bonds page, from the same `bonds.parquet`), `build_chokepoints.py` (Shipping page data: latest day, 7/30-day averages and weekly change for each chokepoint from `raw/chokepoints/`),
   `build_ipos.py` (recent listings: listing date, first-day move, return since first close and latest year, in `stock-data/ipos.json`),
   `build_options.py` (option quotes and crypto perpetuals bundled by first letter in `stock-data/options/`, plus the home's

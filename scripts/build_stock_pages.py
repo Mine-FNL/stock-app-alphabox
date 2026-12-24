@@ -195,12 +195,15 @@ def beneish(a: dict, b: dict) -> float | None:
 
 
 def price_stats(p: pd.Series, spy: pd.Series) -> dict:
-    """p, spy: total-return prices by date. Returns over set spans, and risk against the S&P 500 fund."""
+    """p, spy: total-return prices by date. Returns over set spans (and this year), and risk against the S&P 500 fund."""
     out, last = {}, p.index[-1]
     for k, off in {"1m": {"months": 1}, "3m": {"months": 3}, "6m": {"months": 6}, "1y": {"years": 1}, "3y": {"years": 3}, "5y": {"years": 5}}.items():
         start = last - pd.DateOffset(**off)
         a, s = p[:start], spy[:start]
         out[k] = [p.iloc[-1] / a.iloc[-1] - 1, spy[:last].iloc[-1] / s.iloc[-1] - 1] if len(a) and (start - a.index[-1]).days < 8 else None
+    start = pd.Timestamp(year=last.year, month=1, day=1)          # YTD: against the last close of the year before
+    a, s = p[p.index < start], spy[spy.index < start]
+    out["ytd"] = [p.iloc[-1] / a.iloc[-1] - 1, spy[:last].iloc[-1] / s.iloc[-1] - 1] if len(a) and (start - a.index[-1]).days < 8 else None
     skip, year = p[:last - pd.DateOffset(months=1)], p[:last - pd.DateOffset(years=1)]
     mom = skip.iloc[-1] / year.iloc[-1] - 1 if len(year) and len(skip) else None
     r = p.pct_change().dropna()
@@ -318,6 +321,7 @@ def company(t: dict, f: pd.DataFrame, px: pd.DataFrame, dy: pd.DataFrame, ev: pd
     flow = lambda r: {"end": f"{r['reportperiod']:%Y-%m-%d}", "label": r["fiscalperiod"], **{k: r.get(k) for k in KQ}} if r else None
     return {"t": t["ticker"], "name": t["name"], "sector": t["sector"], "industry": t["industry"], "exchange": t["exchange"], "location": t["location"], "site": t["companysite"],
             "sec": t["secfilings"], "currency": str(t["currency"] or "USD"), "fx": fx, "kind": t["category"], "financial": financial, "close": close, "price_date": f"{px.date.iloc[-1]:%Y-%m-%d}",
+            "d1": float(p.iloc[-1] / p.iloc[-2] - 1) if len(p) > 1 and p.iloc[-2] > 0 else None,
             "filed": f"{a['date']:%Y-%m-%d}", "period": f"{end:%Y-%m-%d}", "stale": (px.date.iloc[-1] - end).days > 200, "cap": cap,
             "high": float(px.close.iloc[-252:].max()), "low": float(px.close.iloc[-252:].min()), "dollar_volume": float((px.close * px.volume).iloc[-63:].median()),
             "m": m, "x": x, "mh": measure_history(T, Q, financial, t["sector"]) if history else None,
@@ -397,10 +401,11 @@ def group_files(all_: dict[str, dict]) -> dict[str, dict]:
 
 
 def rank_table(all_: dict[str, dict]) -> dict:
-    """Every company over PEER_CAP with its six lens scores against its own group and against the market, and every measure: the Rankings page."""
-    cols = ["t", "name", "sector", "industry", "cap", "y1", *(f"{z}_{w}" for z in LENSES for w in ("peer", "all")), *METRICS]
+    """Every company over PEER_CAP with its six lens scores against its own group and against the market, and every measure: the Rankings page and the Map page."""
+    cols = ["t", "name", "sector", "industry", "cap", "y1", *(f"{z}_{w}" for z in LENSES for w in ("peer", "all")), *METRICS,
+            "d1", "r1m", "r3m", "rytd"]        # the Map page's tile colour and tooltip: day change and the home's shorter spans
     rows = [[c["t"], c["name"], c["sector"], c["industry"], c["cap"], (c["returns"]["1y"] or [None])[0], *(c["lens"][z][i] for z in LENSES for i in (0, 1)),
-             *(c["m"][z] for z in METRICS)] for c in all_.values() if (c["cap"] or 0) >= PEER_CAP]
+             *(c["m"][z] for z in METRICS), c["d1"], *((c["returns"][k] or [None])[0] for k in ("1m", "3m", "ytd"))] for c in all_.values() if (c["cap"] or 0) >= PEER_CAP]
     return {"cols": cols, "rows": sorted(rows, key=lambda r: -r[4]), "floor": PEER_CAP}
 
 
