@@ -123,13 +123,15 @@ const APP = "AlphaBox";
   // the Watchlist tab after Research, on pages whose own HTML doesn't list it; with a watchlist, the count of what's new (watchlist.js)
   let wl = nav.querySelector('a[href="watchlist.html"]');
   if (!wl) { wl = h("a", {href: "watchlist.html"}, "Watchlist"); const r = nav.querySelector('a[href="company.html"]'); r ? r.after(wl) : nav.append(wl); }
+  // the Macro tab after Rankings, on pages whose own HTML doesn't list it
+  if (!nav.querySelector('a[href="macro.html"]')) { const m = h("a", {href: "macro.html"}, "Macro"), rk = nav.querySelector('a[href="rankings.html"]'); rk ? rk.after(m) : nav.append(m); }
   let watched = []; try { watched = JSON.parse(localStorage.getItem("research-watch")) || []; } catch {}
   if (watched.length && !wl.hasAttribute("aria-current")) document.head.append(h("script", {src: "watchlist.js", onload: () => WATCH.badge(wl)}));
   // the IPOs page after Rankings, on pages whose own HTML doesn't list it
   let ipo = nav.querySelector('a[href="ipos.html"]');
   if (!ipo) { ipo = h("a", {href: "ipos.html"}, "IPOs"); const r = nav.querySelector('a[href="rankings.html"]'); r ? r.after(ipo) : nav.append(ipo); }
   // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
-  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "arbitrage.html": "exchange", "risk.html": "portfolio"};
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
   if (find) {

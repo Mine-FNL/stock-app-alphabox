@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Macro · AlphaBox</title>
+<meta name="description" content="Interest rates, credit, the dollar and commodities as large funds trade them, and how US stocks have moved with each.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+.grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; margin: 16px 0 }
+.lead { color: var(--muted); max-width: 70ch }
+.grid3 > .box { margin: 0 }
+</style>
+</head>
+<body><main>
+<div class="bar0">
+  <nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="watchlist.html">Watchlist</a><a href="rankings.html">Rankings</a><a href="macro.html" aria-current="page">Macro</a><a href="markets.html">Markets</a><a href="bonds.html">Bonds</a><a href="shipping.html">Shipping</a><a href="risk.html">Portfolio risk</a></nav>
+  <div class="find"><input id="q" type="search" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="Ticker, name, or AAPL RV" aria-label="Ticker, company name, or a ticker and a screen code" role="combobox" aria-expanded="false" aria-controls="list"><ul id="list" role="listbox" hidden></ul></div>
+  <div id="who"></div>
+  <button class="icon noprint" id="keys" type="button" aria-label="Shortcuts and codes">?</button>
+</div>
+<div id="page"></div>
+</main><div id="tip" hidden></div><dialog id="help"></dialog>
+<script src="ui.js"></script>
+<script src="find.js"></script>
+<script src="risk-math.js"></script>
+<script src="risk-run.js"></script>
+<script src="macro.js"></script>
+<script>
+"use strict";
+// Macro (macro.js): rates, credit, the dollar and commodities, what moves each sector, and how stocks did in each condition.
+start(() => { tipOff(); MACRO.page(); scrollTo(0, 0); });
+</script>
+</body></html>
