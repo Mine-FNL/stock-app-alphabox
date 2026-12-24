@@ -6,7 +6,7 @@
 Sharadar (paid) ─┐
 Yahoo Finance ───┤  ingest: fetch.py ─► data/raw/<source>/<UTC time>/  ─► S3 (shared with the trading project)
 Ken French ──────┤                         written once, never edited
-SEC (N-PORT, FWP)┘
+SEC (N-PORT, FWP, 13F)┘
                           build: extract.py ─► build_*.py ─► data/derived/  (JSON, rebuildable any time)
                           deploy: deploy_cloudflare.sh ─► Cloudflare Worker "stock-app": web/ + data as static files,
                                                           plus worker.js (Data page password, /api/v1)
@@ -26,6 +26,7 @@ is sent anywhere).
 | Yahoo Finance estimates (`yfinance`) | Analyst estimates, ratings, price targets, revisions, next results dates and recent rating changes for US-listed companies | Twice weekly (Mon/Thu 05:30 UTC) | Unofficial; one quoteSummary request per ticker; one compact gzipped snapshot in `raw/yahoo-estimates/` |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text | Weekly | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
+| SEC EDGAR (Form 13F) | Quarterly holdings of managers over $100 million in US-listed shares (`INFOTABLE`, `SUBMISSION`, `COVERPAGE`) | Monthly check on the 10th; data sets quarterly | Free; needs `SEC_CONTACT`. The newest two data sets are kept; `INFOTABLE` is streamed in PyArrow blocks |
 
 **Sharadar is fetched the trading project's way:** each table whole as one zip; if refused, pages of 30 tickers from 2003. Each
 snapshot keeps `requests.json` and `fetch-log.jsonl`. **Daily deltas** fetch TICKERS whole plus a week of SEP and DAILY on top
@@ -43,12 +44,15 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   definitions, notable filings, data dates), group files.
 - `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes),
   `build_holders.py` (US mutual funds and ETFs holding each company, from Form N-PORT: latest filing per series including
-  amendments, concentration and total shares; a broken zip warns and leaves fund holders out),
-  `build_estimates.py` (analyst estimates, ratings, price targets and recent rating changes as `"est"` in each company JSON),
+    amendments, concentration and total shares; a broken zip warns and leaves fund holders out),
+    `build_estimates.py` (analyst estimates, ratings, price targets and recent rating changes as `"est"` in each company JSON),
+    `build_13f.py` (institutional holdings: total reported value, filer count, top 20 holders and prior-quarter share changes),
   `build_risk_data.py` (daily returns per stock, fund and coin, in 1,024 bundles, and the factor series).
 - `scripts/build_status.py`: the Data page's status.
 - The whole build takes about 11 minutes on the runner and must stay under its 7.7 GB of memory (chunk big tables, as
-  `write_bars` does in 500-ticker slices).
+  `write_bars` does in 500-ticker slices). Form 13F's `INFOTABLE` has millions of rows: `stockapp/thirteenf.py` streams it in
+  16 MB PyArrow blocks, filters to the site's CUSIPs and the two report periods, groups each block, and keeps only small integer
+  ids and totals, so the full table never lands in memory.
 
 ## Hosting and deploy
 
@@ -76,7 +80,8 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 Mondays: Yahoo, French, and the SEC's bonds when the repository has a `SEC_CONTACT` secret. Tuesday to Saturday 10:00 UTC: Sharadar daily prices. The 2nd of the month: a full
 Sharadar snapshot. Also by hand. Each run: pull from S3 (only what the build reads, chosen by `scripts/pick_raw.py` with the
 builders' own rule), ingest, test, build, switch to the pages of the commit now live, deploy, record the result in the run log. A failed
-run leaves the site as it was. About 17 minutes.
+run leaves the site as it was. About 17 minutes. Separately, `.github/workflows/sec-13f.yml` checks for new Form 13F data sets
+on the 10th of each month and stores them on S3; the next refresh pulls the newest two and builds the Institutions screen.
 
 Analyst estimates are fetched by a separate workflow (`.github/workflows/yahoo-estimates.yml`) Mondays and Thursdays at 05:30 UTC,
 so they don't slow the refresh. It downloads only the newest Sharadar TICKERS zip for the company list, fetches Yahoo's estimates
@@ -98,8 +103,8 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 ## Tests (`make test`, about 3 seconds)
 
 Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths in node against numpy and scipy, broker imports
-against sample files, bonds and N-PORT parsing, filings categories, debt, performance, risk bundles, analyst estimate parsing
-and the Analysts screen's maths and formats. Node is needed.
+against sample files, bonds and N-PORT parsing, Form 13F reading, CUSIP matching, amendments, filings categories, debt, performance, risk bundles, analyst estimate parsing
+  and the Analysts and Institutions screens. Node is needed.
 
 ## Decisions and why
 
@@ -112,4 +117,5 @@ and the Analysts screen's maths and formats. Node is needed.
 | Steady-ratio rescaling of daily deltas | A median-ratio rule wrongly shifted about 150 tickers that Sharadar had corrected on single days |
 | Bundled risk files | Cloudflare's 20,000-file limit |
 | Rules, not an LLM, for filing categories | Owner's choice (12-23): repeatable and free |
+| Keep only the newest two Form 13F data sets; stream `INFOTABLE` in blocks | About 100 MB each and millions of rows; two gives quarter-on-quarter changes while staying well inside the runner's 7.7 GB |
 | No API key yet | Owner's choice (12-23); the API shares only what the site already shows |

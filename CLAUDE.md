@@ -33,6 +33,8 @@ what an agent must know before changing anything.
   - Mondays: Yahoo and French.
   - Tuesday to Saturday: Sharadar's daily prices.
   - The 2nd of each month: a full Sharadar snapshot.
+  - The 10th of each month: the SEC's Form 13F data sets not stored yet (`.github/workflows/sec-13f.yml`), about 100 MB each, kept
+    on S3 for the next refresh to build into the Institutions screen.
   - By hand: Actions > Refresh data.
   Analyst estimates (`.github/workflows/yahoo-estimates.yml`) are fetched separately on Mondays and Thursdays at 05:30 UTC and
   stored on S3, so the fetch doesn't slow the main refresh; the next refresh builds them into the pages.
@@ -43,7 +45,7 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders), `raw/yahoo-crosslist/` (the Arbitrage page's prices) and `raw/yahoo-estimates/` (analyst estimates, ratings and price targets). Each fetch is a new `<UTC time>/` folder, written once.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders), `raw/sec-13f/` (institutional holdings), `raw/yahoo-crosslist/` (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings and price targets), `raw/sec-8k/`, `raw/sec-form4/` and `raw/finra-short/`. Each fetch is a new `<UTC time>/` folder, written once.
   Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free` and
   `make ingest-estimates` fetch into `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
@@ -53,6 +55,10 @@ what an agent must know before changing anything.
   `pull --prune` is only for the runner.
 - **Bonds and fund holders** come from the SEC (`stockapp/nport.py` fetches; `stockapp/bonds.py` and `stockapp/fundholders.py`
   read). The fetch needs `SEC_CONTACT`, an email address the owner supplies. It goes to www.sec.gov only: never write it down, log it or send it elsewhere.
+- **Institutional holdings** come from the SEC's Form 13F data sets (`stockapp/thirteenf.py` fetches and reads, `scripts/build_13f.py`
+  writes `inst`). The newest two data sets are kept for quarter-on-quarter changes; `INFOTABLE` is streamed in PyArrow blocks.
+  Only long share positions whose CUSIP matches a listed company are counted; options, principal amounts and other securities are
+  left out, and each manager's latest restatement or original plus later new-holdings amendments counts for a period.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
 - **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its
@@ -65,8 +71,7 @@ what an agent must know before changing anything.
 - **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `NASDAQ_DATA_LINK_API_KEY`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
-  app's raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
-  file and the user's inline policy the same.
+  app's raw folders (`raw/sec-13f/` included) and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.
 

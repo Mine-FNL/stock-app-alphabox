@@ -9,6 +9,7 @@
     python scripts/fetch.py bonds                                                    # the SEC's fund holdings, free: needs SEC_CONTACT, an email address
     python scripts/fetch.py 8k [--days 365] [--minutes 100]                          # the SEC's 8-Ks not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py form4 [--minutes 100]                                    # insider trading (Form 4) not stored yet, free: needs SEC_CONTACT
+    python scripts/fetch.py 13f                                                      # institutional holdings (Form 13F) data sets not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py short                                                    # FINRA short interest and short volume not stored yet, free
     python scripts/fetch.py estimates [--workers 6] [--limit N] [--minutes 100]      # Yahoo: analyst estimates, ratings and price targets, free
     python scripts/fetch.py estimates --tickers AAPL,MSFT                             # only these (for a quick check)
@@ -22,12 +23,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import crosslist, estimates, finra, form4, french, nport, sec8k, sharadar, yahoo  # noqa: E402
+from stockapp import crosslist, estimates, finra, form4, french, nport, sec8k, sharadar, thirteenf, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "factors", "bonds", "8k", "form4", "short", "estimates"))
+    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "factors", "bonds", "8k", "form4", "13f", "short", "estimates"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
@@ -50,6 +51,8 @@ def main() -> None:
         print(sec8k.fetch(x.days, x.minutes) or "nothing new")
     elif x.what == "form4":
         print(form4.fetch(x.minutes) or "nothing new")
+    elif x.what == "13f":
+        print(thirteenf.fetch() or "nothing new")
     elif x.what == "short":
         print(finra.fetch() or "nothing new")
     elif x.what == "estimates":

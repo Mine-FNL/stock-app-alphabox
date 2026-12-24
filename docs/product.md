@@ -47,7 +47,7 @@ Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/
 
 A bar with the ticker, price, 1-year change and name, and on the right **☆ Add to watchlist** and **⇄ Compare** (on a phone
 these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key
-jumps between them:
+  jumps between them:
 
 | Screen | Code | What it shows |
 |---|---|---|
@@ -65,7 +65,10 @@ jumps between them:
 | Seasonality | SEAS | Worked out in the browser from the daily bars (`web/season.js`): a calendar-month chart of average price change with one-standard-deviation whiskers, a heatmap of each month's price change by calendar year, a table by calendar month (average, median, share up, standard deviation, margin of error, best, worst, years), the strongest and weakest month only with at least three complete years, the worst fall inside a month, and average daily change by weekday; over 5, 10 or 20 years or all. Price only, adjusted for splits, not dividends; the latest month is marked MTD when current or PARTIAL when the data is older, and is left out of the averages |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
 | Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
-| Fund holders | OWN | US mutual funds and ETFs holding the shares: how many, the reported value, how much of that value sits with the 5 and 10 largest holders, total shares when every fund reports them, estimated share of shares outstanding where single-class, and the largest holders by value, from quarterly reports that lag (`web/holders.js`) |
+these sit with the notes on the Summary). Each screen has a code (Bloomberg's own where one exists); a number key
+jumps between them:
+these sit with the notes on the Summary). Eleven screens and a full report, each with a code (Bloomberg's own where one
+exists); a number key jumps between them:
 | Full report | ALL | Everything on one page, to read through or print |
 
 **The six lenses** and their measures (each scored as a percentile, 0 to 100, against the company's industry, or its sector
@@ -131,10 +134,15 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, analysts, quality, raw |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
+| `GET /api/v1/stocks/{ticker}/institutions` | Quarterly institutional holdings: report dates, total reported value, filers, the 20 largest holders and their share changes on the prior quarter |
+| `GET /api/v1/stocks/{ticker}/analysts` | Analyst estimates, price targets, rating distribution and trend, revisions, surprises and recent rating changes |
+| `GET /api/v1/stocks/{ticker}/fund_holders` | US mutual funds and ETFs holding the shares: quarter, value, funds, top holders and concentration |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)
 
 No accounts or sign-in, no email or push alerts, no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
+
+Institutions counts long share positions reported on quarterly Form 13F filings by managers with over $100 million in US-listed shares. Filings can lag up to 45 days, options, bonds and non-matching share classes are left out, some owners do not have to report, and shared discretion can count the same shares more than once.

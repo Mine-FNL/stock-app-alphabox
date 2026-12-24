@@ -3,7 +3,7 @@
 Pages for reading about US companies and portfolios:
 
 - **Market Overview** (`web/index.html`), the home: the market at a glance, a screener over every company, your watchlist and notes, companies side by side, and the filings worth a look. Shared search code is in `web/find.js`, the home's tools in `web/research.js`.
-- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, dividends, technicals, seasonality, peers, Piotroski checks and 8-K events, insider trading, the US mutual funds and ETFs that hold its shares, and an **Analysts** screen with price targets, consensus ratings, earnings and revenue estimates, estimate revisions, past results against estimates, the next results date and recent rating changes.
+- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, dividends, technicals, seasonality, peers, Piotroski checks and 8-K events, insider trading, short selling, institutional holdings, the US mutual funds and ETFs that hold its shares, and an **Analysts** screen with price targets, consensus ratings, earnings and revenue estimates, estimate revisions, past results against estimates, the next results date and recent rating changes.
 - **Watchlist** (`web/watchlist.html`, `web/watchlist.js`): the companies you starred. At the top, what changed since your last visit: new filings and accounts, a move of 5% or more in a day or 10% since the last visit, a lens score that moved 10 points or more, and new warnings. Then each company's price changes, the change since you added it, its lens scores and your note, and their recent filings. Every page's Watchlist tab shows how many items are new (`web/ui.js` loads `watchlist.js` for it). It all stays in the browser: nothing about a watchlist reaches a server.
 - **Rankings** (`web/rankings.html`): every company ranked by lens or by measure. Its Performance tab shows which factors, sectors and industries have been doing well.
 - **Arbitrage** (`web/arbitrage.html`): 98 companies listed in New York and abroad (ADRs and their home shares, New York and Toronto, dual listings). For each, how far the US share sits from the other listing in dollars, against its usual gap, with two years of history. Prices from Yahoo (`stockapp/crosslist.py`, `raw/yahoo-crosslist/`), the US side checked day by day against Sharadar; `scripts/build_arbitrage.py` drops or flags any pair that fails its checks and says why.
@@ -45,10 +45,9 @@ make ingest                         # Sharadar (a few GB, slow) + Yahoo funds + 
 make ingest-daily                   # Sharadar's newest prices and valuations (a few MB), then push
 make ingest-free                    # just Yahoo and French, then push
 SEC_CONTACT=you@example.com make ingest-bonds   # bonds from the SEC (about 1.4 GB the first time, then small, with about 500 MB more each new quarter), then push
-make ingest-estimates               # analyst estimates, ratings and price targets from Yahoo, then push
-```
+- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, dividends, technicals, seasonality, peers, Piotroski checks and 8-K events, insider trading, the US mutual funds and ETFs that hold its shares, and an **Analysts** screen with price targets, consensus ratings, earnings and revenue estimates, estimate revisions, past results against estimates, the next results date and recent rating changes.
+- **Research** (`web/company.html`): a research sheet on any US-listed company, laid out like a terminal. It covers fundamentals, six lenses (value, quality, growth, momentum, stability, payout) now and a quarter ago, peers, Piotroski checks, 8-K events, insider trading, short selling and institutional holdings.
 
-The bucket is shared with the trading project. This app also stores `raw/sec-nport/` and `raw/yahoo-estimates/` there. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
 
 Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scripts/fetch_sharadar_all.py`, ported to `stockapp/sharadar.py`). Each table is asked for whole, one zip. If Sharadar refuses that, the fetch falls back to pages of 30 tickers from 2003 on (`sep-001-p01.csv` and so on), which takes hours. TICKERS is always fetched whole. Each snapshot also gets `requests.json` (what was asked, and how) and `fetch-log.jsonl` (one line per request). A paged snapshot counts as the whole market only when its `requests.json` gives `names` as a count. The trading project's S&P 500-only snapshots list their names, so the builders and `make pull` skip them. `--tables SEP,DAILY` fetches only some tables, and the builders take each table from the newest snapshot that has it.
 
@@ -58,7 +57,15 @@ Sharadar is fetched the trading project's way (its `feeds/sharadar.py` and `scri
 
 What it misses: bank loans, bonds no US fund holds, older amounts sold (term sheets go back a year from the first fetch), and the amounts of convertibles sold privately, which have no term sheet.
 
-**Analyst estimates.** `make ingest-estimates` (`fetch.py estimates`) fetches one compact gzipped JSON snapshot for the active US stocks in the newest Sharadar TICKERS file (table stocks, not delisted, not preferred or funds, priced in the last 45 days; about 5,500 companies) into `raw/yahoo-estimates/<UTC time>/estimates.json.gz`. Each ticker stores price targets, consensus rating counts by month, earnings-a-share and revenue estimates for the current and next quarter and year, the earnings estimate trend and raised/cut counts over 7 and 30 days, past results against estimates, the next earnings date in US Eastern time, and the last 30 rating and price-target changes. Six requests run at a time with retries; 120 tickers took 10 seconds and 300 took 24 seconds in a sample, so the full list should take about ten to fifteen minutes (the workflow stops at 120 minutes and saves what it has). Use `--tickers AAPL,MSFT` or `--limit 20` for a quick check. A separate workflow (`.github/workflows/yahoo-estimates.yml`) runs Mondays and Thursdays at 05:30 UTC, so Monday's snapshot is on S3 before the 07:00 UTC refresh builds the pages; it needs the AWS secrets only. The AWS key's policy must include `raw/yahoo-estimates/` (`.github/aws-policy.json`; keep the IAM user's inline policy the same).
+make ingest-estimates               # analyst estimates, ratings and price targets from Yahoo, then push
+```
+
+The bucket is shared with the trading project. This app also stores `raw/sec-nport/` and `raw/yahoo-estimates/` there. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
+
+SEC_CONTACT=you@example.com make ingest-13f     # the newest two Form 13F institutional holdings data sets from the SEC (about 100 MB each), then push
+```
+
+The bucket is shared with the trading project. This app also stores `raw/sec-nport/`, `raw/sec-13f/`, `raw/sec-8k/`, `raw/sec-form4/` and `raw/finra-short/` there. Both write `raw/sharadar/`, `raw/yahoo-risk-funds/` and `raw/french-factors/`, and each fetch makes a new folder named by its time, so neither ever overwrites the other. `make pull` brings down whatever either has stored, and the builders use the newest whole-market folder of each table. Nothing is deleted on either side.
 
 Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zip` in one folder)? `python scripts/fetch.py sharadar --import <folder>` stores them without downloading. On the same disk it hard-links them.
 
@@ -67,14 +74,15 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | Path | What |
 |---|---|
 | `web/` | The pages, served as they are (`_headers` sets Cloudflare's caching) |
-| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `estimates.py` (analyst estimates, ratings and price targets), `french.py`, `nport.py` (the SEC's fund data; `bonds.py` and `fundholders.py` read it) |
+| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `estimates.py` (analyst estimates, ratings and price targets), `french.py`, `nport.py` (the SEC's fund data; `bonds.py` and `fundholders.py` read it), `form4.py`, `finra.py`, `sec8k.py`, `thirteenf.py` (SEC Form 13F institutional holdings) |
 | `scripts/fetch.py` | Fetches into `data/raw/<source>/<UTC time>/`. Raw files are written once, made read-only and listed in `manifest.json` with a hash |
 | `scripts/extract.py` | Cuts the newest Sharadar snapshot of each table (a zip or pages) down to listed companies and the years the pages use, written to `data/derived/stock-lookup/*.parquet`. Also `bonds.parquet`, one row per bond |
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
 | `scripts/build_estimates.py` | Each company's analyst estimates, ratings, price targets, estimate revisions, next results date and recent rating changes, added as `"est"` to its company JSON; run after `build_stock_pages.py` |
 | `scripts/build_performance.py` | Returns of factor baskets, sectors and industries over the past year, written to `performance.json` in the same folder. Run it after `build_stock_pages.py`, which replaces that folder |
 | `scripts/build_debt.py` | Each company's bonds, filings that report financing, debt by quarter and other listed share classes for each company, written to `debt/` in the same folder. Run it after `build_stock_pages.py` too |
-| `scripts/build_holders.py` | The US mutual funds and ETFs holding each company's shares (value, largest holders, concentration and total shares when every fund reports them), added to each company's page data (`own`), and the market's most held list in `index.json`. Run it after `build_stock_pages.py` |
+| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `estimates.py` (analyst estimates, ratings and price targets), `french.py`, `nport.py` (the SEC's fund data; `bonds.py` and `fundholders.py` read it) |
+| `stockapp/` | Paths and the raw store (`__init__.py`), plus one module per source: `sharadar.py`, `yahoo.py`, `french.py`, `nport.py` (the SEC's bond data; `bonds.py` reads it), `form4.py`, `finra.py`, `sec8k.py`, `thirteenf.py` (SEC Form 13F institutional holdings) |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |
@@ -115,6 +123,8 @@ To use your own domain, open the project in the Cloudflare dashboard (Workers & 
 1. `make ingest-daily` and `make ingest-free` for the newest prices, `make ingest` once a month for a full snapshot (accounts and filings too). On another machine, `make pull` instead.
 2. `make data`
 3. `make cloudflare`
+
+The Form 13F data sets are fetched separately on the 10th of each month (Actions > Fetch institutional holdings, `.github/workflows/sec-13f.yml`), or by `make ingest-13f`; the next refresh builds them into the pages.
 
 ## A new machine
 
