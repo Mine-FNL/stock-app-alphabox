@@ -106,6 +106,20 @@ def test_build_uses_explicit_today_and_returns_none_without_bonds(tmp_path):
     assert BE.build(tmp_path / "bonds.parquet", tmp_path / "tickers.parquet", tmp_path / "site/index.json") is None
 
 
+def test_build_issuer_summary_and_currencies(tmp_path):
+    paths = write_inputs(tmp_path, sample_bonds())
+    out = BE.build(*paths)
+    assert out["currencies"] == ["EUR", "JPY", "USD"]
+    assert out["issuers"] == [
+        {"ticker": "AAPL", "name": "APPLE INC", "bonds": 1, "amount_sold_usd": 5e9,
+         "held_by_us_funds_usd": 1e9, "next_due": "2027-05-15", "next_maturity_year": 2027},
+        {"ticker": "GOOG", "name": "ALPHABET INC", "bonds": 2, "amount_sold_usd": pytest.approx(3.3e9),
+         "held_by_us_funds_usd": 5e8, "next_due": "2028-08-15", "next_maturity_year": 2028},
+        {"ticker": "MSFT", "name": "MICROSOFT CORP", "bonds": 1, "amount_sold_usd": 2e9,
+         "held_by_us_funds_usd": None, "next_due": None, "next_maturity_year": 2028},
+    ]
+
+
 def test_main_writes_file_and_leaves_it_out_without_bonds(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(BE, "DATA", tmp_path)
     dest = tmp_path / "site/bond-expiries.json"
@@ -177,3 +191,89 @@ console.log(JSON.stringify({
     assert lad["x"] == ["2026", "2027", "2028", "2029", "2030", "2031", "2032", "2033", "2034", "2035", "Later"]
     assert lad["count"]["other"][1] == 1 and lad["count"]["conv"][2] == 1 and lad["count"]["other"][2] == 1 and lad["count"]["other"][3] == 1
     assert lad["amount"]["other"][1] == 5e9 and lad["amount"]["conv"][2] == 3.3e9 and lad["amount"]["other"][2] == 2e9
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="needs node")
+def test_js_bond_screener_issuer_summary_and_yield_calc():
+    js = r"""
+const vm = require("vm"), fs = require("fs");
+const ctx = {document: {querySelector: () => null}, console, URLSearchParams};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync("web/ui.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync("web/bonds.js", "utf8"), ctx);
+const B = vm.runInContext("BONDS", ctx);
+const raw = {v: 1, as_of: "2026-12-24", summary: {bonds: 4, companies: 3}, years: [{y: 2027, n: 1}, {y: 2028, n: 2}, {y: 2029, n: 1}],
+  currencies: ["EUR", "JPY", "USD"], bonds: [
+  ["AAPL", "APPLE INC", "2027-05-15", 2027, 4.25, false, false, "USD", 5e9, 5e9, 1e9, 98.5, null, false],
+  ["MSFT", "MICROSOFT CORP", null, 2028, 5, false, false, "USD", 2e9, 2e9, null, null, null, false],
+  ["GOOG", "ALPHABET INC", "2028-08-15", 2028, 0.5, false, true, "EUR", 3e9, 3.3e9, 5e8, 120, null, false],
+  ["GOOG", "ALPHABET INC", "2029-02-01", 2029, null, true, false, "JPY", 4e8, null, null, null, "Alphabet Finance", true]
+]};
+const D = B.prepare(raw);
+const ids = rows => rows.map(b => b.t + ":" + b.y);
+const all = {year: "all", type: "all", q: "", sort: "soonest"};
+const issueHash = "#?year=all&yfrom=2027&yto=2030&cmin=2&cmax=6&cur=usd&floating=1&default=1&view=companies";
+const state = B.readHash(issueHash);
+const aapl = D.bonds[0];
+const par = {t: "TEST", name: "TEST", due: "2031-12-24", y: 2031, coupon: 5, floating: false, conv: false, cur: "USD", px: 100, bad: false};
+const curve = {curve: {latest: {values: {"1Y": 4.0, "2Y": 5.0, "5Y": 4.2}}}};
+const calc = (bond, opts) => B.yieldCalc(bond, opts);
+const parOut = calc(par, {asOf: "2026-12-24", curve});
+const aaplOut = calc(aapl, {asOf: "2026-12-24", curve});
+const premium = calc({...par, px: 105}, {asOf: "2026-12-24", curve});
+const noPrice = calc({...par, px: null}, {asOf: "2026-12-24", curve});
+const override = calc({...par, px: null}, {asOf: "2026-12-24", curve, price: 100});
+const noDue = calc({...par, due: null}, {asOf: "2026-12-24", curve});
+const floating = calc(D.bonds[3], {asOf: "2026-12-24", curve});
+const noCurve = calc(par, {asOf: "2026-12-24"});
+const issuers = B.issuerSummary(D.bonds);
+console.log(JSON.stringify({
+  state, hash: B.hashFor(state),
+  round: B.readHash(B.hashFor(state)),
+  yfrom: ids(B.filter(D, {...all, yfrom: "2028"})),
+  yto: ids(B.filter(D, {...all, yto: "2028"})),
+  coupon: ids(B.filter(D, {...all, cmin: "4", cmax: "6"})),
+  couponFloating: ids(B.filter(D, {...all, cmin: "4", cmax: "6", floating: true})),
+  floatingRows: ids(B.filter(D, {...all, floating: true})),
+  cur: ids(B.filter(D, {...all, cur: "EUR"})),
+  defRows: ids(B.filter(D, {...all, def: true})),
+  issuerSearch: ids(B.filter(D, {...all, q: "Alphabet Finance"})),
+  issuers: issuers.map(x => ({t: x.ticker, n: x.bonds, usd: x.amountSoldUsd, held: x.heldByUsFundsUsd, due: x.nextDue, y: x.nextMaturityYear})),
+  par: parOut, aapl: aaplOut, premium, noPrice, override, noDue, floating, noCurve,
+  interpolate: B.treasuryYield(curve, 1.5),
+  clamped: [B.treasuryYield(curve, 0.25), B.treasuryYield(curve, 30)],
+  noCurveYield: B.treasuryYield(null, 2),
+  flatCurve: B.treasuryYield({"10Y": 4.5}, 4),
+}));
+"""
+    r = subprocess.run(["node", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True)
+    got = json.loads(r.stdout)
+    assert got["state"] == {"year": "all", "type": "all", "q": "", "sort": "soonest", "yfrom": "2027", "yto": "2030",
+                            "cmin": "2", "cmax": "6", "cur": "USD", "floating": True, "def": True, "view": "companies"}
+    assert got["hash"] == "#?yfrom=2027&yto=2030&cmin=2&cmax=6&cur=USD&floating=1&default=1&view=companies"
+    assert got["round"] == got["state"]
+    assert got["yfrom"] == ["GOOG:2028", "MSFT:2028", "GOOG:2029"]
+    assert got["yto"] == ["AAPL:2027", "GOOG:2028", "MSFT:2028"]
+    assert got["coupon"] == ["AAPL:2027", "MSFT:2028"]
+    assert got["couponFloating"] == ["GOOG:2029"]
+    assert got["floatingRows"] == ["GOOG:2029"] and got["cur"] == ["GOOG:2028"] and got["defRows"] == ["GOOG:2029"]
+    assert got["issuerSearch"] == ["GOOG:2029"]
+    assert got["issuers"] == [
+        {"t": "AAPL", "n": 1, "usd": 5e9, "held": 1e9, "due": "2027-05-15", "y": 2027},
+        {"t": "GOOG", "n": 2, "usd": 3.3e9, "held": 5e8, "due": "2028-08-15", "y": 2028},
+        {"t": "MSFT", "n": 1, "usd": 2e9, "held": None, "due": None, "y": 2028},
+    ]
+    par, aapl, premium = got["par"], got["aapl"], got["premium"]
+    assert abs(par["ytm"] - 5.0) < 0.05 and abs(par["currentYield"] - 5.0) < 1e-9
+    assert abs(par["treasury"] - 4.2) < 0.01 and abs(par["spread"] - (par["ytm"] - par["treasury"])) < 1e-9
+    assert aapl["currentYield"] == pytest.approx(4.25 / 98.5 * 100)
+    assert 4.25 < aapl["ytm"] < 12 and aapl["treasury"] == pytest.approx(4.0)
+    assert aapl["spread"] == pytest.approx(aapl["ytm"] - aapl["treasury"])
+    assert 3.5 < premium["ytm"] < 5 and premium["currentYield"] == pytest.approx(5 / 105 * 100)
+    for k in ("ytm", "currentYield", "treasury", "spread"):
+        assert got["noPrice"][k] is None and got["floating"][k] is None
+    assert got["override"]["ytm"] == pytest.approx(5.0, abs=0.05)
+    assert got["noDue"]["currentYield"] == pytest.approx(5.0) and got["noDue"]["ytm"] is None and got["noDue"]["spread"] is None
+    assert got["noCurve"]["ytm"] == pytest.approx(5.0, abs=0.05) and got["noCurve"]["treasury"] is None and got["noCurve"]["spread"] is None
+    assert got["interpolate"] == pytest.approx(4.5) and got["clamped"] == [4.0, 4.2]
+    assert got["noCurveYield"] is None and got["flatCurve"] == 4.5

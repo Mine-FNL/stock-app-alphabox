@@ -14,6 +14,8 @@ Output:
   summary     bond and company counts, and how many have an amount sold
   years       one row per maturity year: bond and company counts, convertible count, amount sold in US dollars where
               reported (null when none is), and what US funds hold
+  issuers     one row per company: bond count, amount sold in US dollars, US fund holdings and next maturity
+  currencies  currencies the bonds are issued in, sorted
   bonds       the rows, soonest due first; a figure that can't be worked out is null, never zero
 
 Without bonds.parquet the file is left out and the page says no bond maturities are on file yet.
@@ -199,12 +201,36 @@ def build(bonds_path=None, tickers_path=None, index_path=None, today: dt.date | 
                       "known": d["known"], "usd": rnd(d["usd"], 2) if d["known"] else None,
                       "conv_usd": rnd(d["conv_usd"], 2) if d["conv_known"] else None,
                       "held_usd": rnd(d["held"], 2) if d["held_known"] else None})
+    issuer_map: dict[str, dict] = {}
+    for r in rows:
+        d = issuer_map.setdefault(r[0], {"ticker": r[0], "name": r[1], "bonds": 0, "usd": 0.0, "usd_known": 0,
+                                         "held": 0.0, "held_known": 0, "next_key": None, "next_due": None,
+                                         "next_year": r[3]})
+        d["bonds"] += 1
+        if r[9] is not None:
+            d["usd_known"] += 1
+            d["usd"] += r[9]
+        if r[10] is not None:
+            d["held_known"] += 1
+            d["held"] += r[10]
+        due_key = r[2] or f"{r[3]:04d}-12-31"
+        if d["next_key"] is None or due_key < d["next_key"]:
+            d["next_key"] = due_key
+            d["next_due"] = r[2]
+            d["next_year"] = r[3]
+    issuers = []
+    for d in sorted(issuer_map.values(), key=lambda x: (x["next_key"], x["ticker"])):
+        issuers.append({"ticker": d["ticker"], "name": d["name"], "bonds": d["bonds"],
+                        "amount_sold_usd": rnd(d["usd"], 2) if d["usd_known"] else None,
+                        "held_by_us_funds_usd": rnd(d["held"], 2) if d["held_known"] else None,
+                        "next_due": d["next_due"], "next_maturity_year": d["next_year"]})
+    currencies = sorted({r[7] for r in rows if isinstance(r[7], str) and r[7]})
     with_usd = [r[9] for r in rows if r[9] is not None]
     out = {"v": VERSION, "as_of": as_of_date.isoformat(),
            "summary": {"bonds": len(rows), "companies": len({r[0] for r in rows}), "with_amount": len(with_usd),
                        "usd_sold": rnd(sum(with_usd), 2) if with_usd else None,
                        "convertible": sum(1 for r in rows if r[6])},
-           "years": years, "bonds": rows}
+           "years": years, "issuers": issuers, "currencies": currencies, "bonds": rows}
     return out
 
 

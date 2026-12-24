@@ -58,6 +58,20 @@ const badYear = await call("/api/v1/bond-expiries?year=soon");
 out.badYear = {status: badYear.status, code: badYear.body.error.code};
 const badSort = await call("/api/v1/bond-expiries?sort=nope");
 out.badSort = badSort.body.filters.sort;
+const filt = await call("/api/v1/bond-expiries?year_from=2027&year_to=2028&currency=USD");
+out.filt = {total: filt.body.total, tickers: filt.body.results.map(r => r.ticker), yf: filt.body.filters.year_from, yt: filt.body.filters.year_to, cur: filt.body.filters.currency};
+const coup = await call("/api/v1/bond-expiries?coupon_min=4.5&coupon_max=6");
+out.coup = coup.body.results.map(r => r.ticker);
+const flt = await call("/api/v1/bond-expiries?floating=true");
+out.flt = flt.body.results.map(r => r.ticker);
+const def = await call("/api/v1/bond-expiries?in_default=true");
+out.def = def.body.results.map(r => r.ticker);
+const iss = await call("/api/v1/bond-expiries?view=issuers");
+out.issuers = iss.body.issuers.map(i => ({t: i.ticker, b: i.bonds, usd: i.amount_sold_usd, held: i.held_by_us_funds_usd, next: i.next_due}));
+const badCoupon = await call("/api/v1/bond-expiries?coupon_min=abc");
+out.badCoupon = {status: badCoupon.status, code: badCoupon.body.error.code};
+const badYf = await call("/api/v1/bond-expiries?year_from=27");
+out.badYf = {status: badYf.status, code: badYf.body.error.code};
 console.log(JSON.stringify(out));
 })().catch(e => { console.error(e); process.exit(1); });
 """
@@ -129,6 +143,15 @@ def test_api_shipping_and_bond_expiries_routes():
     assert got["held"] == ["AAPL", "GOOG", "MSFT", "GOOG"]
     assert got["badYear"] == {"status": 400, "code": "bad_year"}
     assert got["badSort"] == "soonest"
+    assert got["filt"] == {"total": 2, "tickers": ["AAPL", "MSFT"], "yf": "2027", "yt": "2028", "cur": "USD"}
+    assert got["coup"] == ["MSFT"] and got["flt"] == ["GOOG"] and got["def"] == ["GOOG"]
+    assert got["issuers"] == [
+        {"t": "AAPL", "b": 1, "usd": 5e9, "held": 1e9, "next": "2027-05-15"},
+        {"t": "GOOG", "b": 2, "usd": 3.3e9, "held": 5e8, "next": "2028-08-15"},
+        {"t": "MSFT", "b": 1, "usd": 2e9, "held": None, "next": None},
+    ]
+    assert got["badCoupon"] == {"status": 400, "code": "bad_coupon"}
+    assert got["badYf"] == {"status": 400, "code": "bad_year"}
 
 
 def test_api_shipping_and_bond_expiries_absent():

@@ -231,6 +231,26 @@ async function shippingFile(env, o) {
 }
 
 // --- bond expiries (scripts/build_bond_expiries.py) ---
+function boolParam(v) {
+  const s = String(v || "").trim().toLowerCase();
+  return ["true", "1", "yes"].includes(s) ? true : ["false", "0", "no"].includes(s) ? false : null;
+}
+function bondIssuerSummary(pool) {
+  const m = new Map();
+  for (const r of pool) {
+    let d = m.get(r.ticker);
+    if (!d) { d = {ticker: r.ticker, name: r.name, bonds: 0, usd: 0, usdKnown: 0, held: 0, heldKnown: 0, nextDue: null, nextYear: r.maturity_year, nextKey: null}; m.set(r.ticker, d); }
+    d.bonds += 1;
+    if (r.amount_sold_usd != null) { d.usdKnown += 1; d.usd += r.amount_sold_usd; }
+    if (r.held_by_us_funds_usd != null) { d.heldKnown += 1; d.held += r.held_by_us_funds_usd; }
+    const key = r.due || `${r.maturity_year}-12-31`;
+    if (d.nextKey === null || key < d.nextKey) { d.nextKey = key; d.nextDue = r.due; d.nextYear = r.maturity_year; }
+  }
+  return [...m.values()].map(d => ({ticker: d.ticker, name: d.name, bonds: d.bonds,
+    amount_sold_usd: d.usdKnown ? round(d.usd, 2) : null, held_by_us_funds_usd: d.heldKnown ? round(d.held, 2) : null,
+    next_due: d.nextDue, next_maturity_year: d.nextYear}))
+    .sort((a, b) => String(a.next_due || `${a.next_maturity_year}-12-31`).localeCompare(String(b.next_due || `${b.next_maturity_year}-12-31`)) || a.ticker.localeCompare(b.ticker));
+}
 async function bondExpiries(env, o, q) {
   const d = await file(env, o, "stock-data/bond-expiries.json");
   if (!d) throw new Fail(404, "no_bonds", "No bond maturity data is on this site yet.");
@@ -238,18 +258,40 @@ async function bondExpiries(env, o, q) {
     floating_rate: !!r[5], convertible: !!r[6], currency: r[7] ?? null, amount_sold: round(r[8], 2), amount_sold_usd: round(r[9], 2),
     held_by_us_funds_usd: round(r[10], 2), price: round(r[11], 4), issuer: r[12] ?? null, in_default: !!r[13]}));
   const year = (q.get("year") || "").trim(), ticker = (q.get("ticker") || "").trim().toUpperCase(), search = (q.get("q") || "").trim().toLowerCase();
-  const convRaw = (q.get("convertible") || "").trim().toLowerCase();
-  const convertible = ["true", "1", "yes"].includes(convRaw) ? true : ["false", "0", "no"].includes(convRaw) ? false : null;
+  const yearFrom = (q.get("year_from") || "").trim(), yearTo = (q.get("year_to") || "").trim();
+  const couponMinRaw = (q.get("coupon_min") || "").trim(), couponMaxRaw = (q.get("coupon_max") || "").trim();
+  const currency = (q.get("currency") || "").trim().toUpperCase();
+  const convertible = boolParam(q.get("convertible")), floating = boolParam(q.get("floating")), inDefault = boolParam(q.get("in_default"));
   const sort = ["soonest", "amount", "held"].includes(q.get("sort")) ? q.get("sort") : "soonest";
   if (year && year !== "next12" && !/^\d{4}$/.test(year)) throw new Fail(400, "bad_year", "year must be next12 or a four-digit year.");
+  for (const v of [yearFrom, yearTo]) if (v && !/^\d{4}$/.test(v)) throw new Fail(400, "bad_year", "year_from and year_to must be four-digit years.");
+  const parseCoupon = raw => {
+    if (!raw) return null;
+    const n = toNum(raw);
+    if (n === null || !Number.isFinite(n)) throw new Fail(400, "bad_coupon", "coupon_min and coupon_max must be numbers.");
+    return n;
+  };
+  const couponMin = parseCoupon(couponMinRaw), couponMax = parseCoupon(couponMaxRaw);
   const asOf = d.as_of || null, addYears = (iso, n) => { const x = new Date(iso + "T00:00:00Z"); x.setUTCFullYear(x.getUTCFullYear() + n); return x.toISOString().slice(0, 10); };
   const end12 = year === "next12" && asOf ? addYears(asOf, 1) : null;
   const byDue = (a, b) => String(a.due || `${a.maturity_year}-12-31`).localeCompare(String(b.due || `${b.maturity_year}-12-31`)) || a.ticker.localeCompare(b.ticker);
   const pool = rows.filter(r => {
     if (year === "next12") { if (!end12 || !r.due || r.due < asOf || r.due > end12) return false; }
     else if (year && String(r.maturity_year) !== year) return false;
+    if (yearFrom && r.maturity_year < +yearFrom) return false;
+    if (yearTo && r.maturity_year > +yearTo) return false;
     if (ticker && r.ticker !== ticker) return false;
     if (convertible !== null && r.convertible !== convertible) return false;
+    if (floating !== null && r.floating_rate !== floating) return false;
+    if (currency && r.currency !== currency) return false;
+    if (inDefault !== null && r.in_default !== inDefault) return false;
+    if (couponMin !== null || couponMax !== null) {
+      if (r.floating_rate || r.coupon == null) { if (floating !== true) return false; }
+      else {
+        if (couponMin !== null && r.coupon < couponMin) return false;
+        if (couponMax !== null && r.coupon > couponMax) return false;
+      }
+    }
     if (search && ![r.ticker, r.name, r.issuer].some(x => String(x || "").toLowerCase().includes(search))) return false;
     return true;
   }).sort((a, b) => {
@@ -261,8 +303,14 @@ async function bondExpiries(env, o, q) {
     return byDue(a, b);
   });
   const limit = Math.max(1, Math.min(500, toNum(q.get("limit")) || 100)), offset = Math.max(0, toNum(q.get("offset")) || 0);
-  return {as_of: asOf, summary: d.summary || {}, years: d.years || [], filters: {year: year || null, ticker: ticker || null, convertible, q: search || null, sort},
+  const out = {as_of: asOf, summary: d.summary || {}, years: d.years || [],
+    filters: {year: year || null, year_from: yearFrom || null, year_to: yearTo || null, ticker: ticker || null,
+      convertible, floating, in_default: inDefault, coupon_min: couponMin, coupon_max: couponMax,
+      currency: currency || null, q: search || null, sort},
     total: pool.length, offset, limit, results: pool.slice(offset, offset + limit)};
+  const view = (q.get("view") || "").trim().toLowerCase(), summary = (q.get("summary") || "").trim().toLowerCase();
+  if (view === "issuers" || summary === "issuers") out.issuers = bondIssuerSummary(pool);
+  return out;
 }
 
 // --- portfolio risk ---
@@ -345,7 +393,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
   ["GET", `${BASE}/economy`, "US economy: Treasury yield curve, policy rate, inflation, jobs, growth and market indicators"],
   ["GET", `${BASE}/shipping`, "Daily ship traffic and cargo volume through major maritime chokepoints"],
-  ["GET", `${BASE}/bond-expiries?year=2027&convertible=true&ticker=AAPL&q=&sort=amount&limit=100&offset=0`, "Bonds of listed companies due today or later: by maturity year, company, coupon, amount sold and US fund holdings"],
+  ["GET", `${BASE}/bond-expiries?year=2027&year_from=2027&year_to=2030&convertible=true&floating=false&in_default=false&coupon_min=2&coupon_max=6&currency=USD&ticker=AAPL&q=&sort=amount&view=issuers&limit=100&offset=0`, "Bonds of listed companies due today or later: filter by maturity year or range, coupon range, currency, convertible, floating, default and company; per-issuer totals with view=issuers"],
   ["GET", `${BASE}/intraday/{ticker}`, "Latest quote and one day of 5-minute bars (also /quote/{ticker}); may be delayed"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
