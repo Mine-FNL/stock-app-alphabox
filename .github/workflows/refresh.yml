@@ -17,8 +17,8 @@
 #
 # Repository secrets it needs (GitHub: Settings > Secrets and variables > Actions > New repository secret, or `gh secret set NAME`):
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-#       AWS console > IAM > Users > Create user (e.g. stock-app-refresh), no console access; Add permissions > Create inline policy >
-#       JSON: paste .github/aws-policy.json (list, read and add only the app's raw folders and its run log; no delete).
+#       AWS console > IAM > Users > Create user (e.g. stock-app-refresh), no console access; IAM > Policies > Create policy >
+#       JSON: paste .github/aws-policy.json, then attach it to the user (list, read and add only the app's raw folders and its run log; no delete).
 #       Then Security credentials > Create access key > "Application running outside AWS".
 #   CLOUDFLARE_API_TOKEN
 #       Cloudflare dashboard > My Profile > API Tokens > Create Token > template "Edit Cloudflare Workers", this account only.

@@ -44,7 +44,7 @@ once. This file is the playbook those sessions follow, written so any capable LL
   (sha256, `fetched_at`) and never touches an old one; push it to S3 (`scripts/sync_s3.sh push`).
 - Change `scripts/pick_raw.py` in the same commit as any change to how snapshots are named or chained.
 - Keys come from the environment only. The SEC contact goes to sec.gov only.
-- If the refresh job needs a new folder on S3, `.github/aws-policy.json` and the IAM user's inline policy must both change, and
+- If the refresh job needs a new folder on S3, `.github/aws-policy.json` and the IAM user's managed policy (`stock-app-refresh-raw-and-run-log`) must both change, and
   only on the owner's word.
 - Watch the runner's 7.7 GB of memory: read big tables in slices with pyarrow; measure peak memory before and after.
 - Add tests with small fixtures in `tests/`.
