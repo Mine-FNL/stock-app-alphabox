@@ -1163,3 +1163,10 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
   .alert-rule-row { align-items: flex-start }
   .sync-actions .btn { flex: 1 1 auto }
 }
+/* Options: supporting crypto panel and compact stats. */
+.opt-secondary { background: var(--soft); box-shadow: none }
+.opt-secondary h3 { font-size: 15px; color: var(--muted); letter-spacing: -.01em }
+.opt-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 12px 0 }
+.opt-stats div { min-width: 130px }
+.opt-stats span { display: block; font-size: 12px; color: var(--muted) }
+.opt-stats b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums }

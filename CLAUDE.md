@@ -64,7 +64,7 @@ what an agent must know before changing anything.
   `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders),
   `raw/sec-13f/` (institutional holdings), `raw/sec-8k/`, `raw/sec-form4/` (insider trading), `raw/finra-short/` (short selling,
   short volume and dark-pool/off-exchange volume), `raw/yahoo-crosslist/` (the Arbitrage page's prices), `raw/crypto-stocks/`,
-  `raw/yahoo-options/` (listed option quotes), `raw/crypto-perps/` (stock perpetuals and recent liquidations), `raw/prediction-markets/`
+  `raw/yahoo-options/` (listed option quotes), `raw/crypto-perps/` (stock perpetuals and recent liquidations, a supporting check), `raw/prediction-markets/`
   (Kalshi and Polymarket next-results markets), `raw/congress-trades/` (House and Senate share disclosures), `raw/yahoo-estimates/`
   (analyst estimates, ratings, price targets and next event dates), `raw/yahoo-news/` (company headlines), `raw/yahoo-profile/`
   (company profiles, people and governance), `raw/yahoo-funds/` (fund facts for the Funds & ETFs screen), `raw/fred/` (US economy
