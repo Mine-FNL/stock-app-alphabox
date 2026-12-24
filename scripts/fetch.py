@@ -11,6 +11,7 @@
     python scripts/fetch.py perps                                                    # OKX and Hyperliquid stock perpetuals and recent liquidations, free
     python scripts/fetch.py heatmap [--tickers AAPL,MSFT]                            # stock perpetuals on 8 crypto venues and Yahoo float shares, free
     python scripts/fetch.py factors                                                  # Kenneth French's daily factors, free
+    python scripts/fetch.py world                                                    # Yahoo: world markets, the dollar, Treasury yields and commodities, free
     python scripts/fetch.py bonds                                                    # the SEC's fund holdings, free: needs SEC_CONTACT, an email address
     python scripts/fetch.py 8k [--days 365] [--minutes 100]                          # the SEC's 8-Ks not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py form4 [--minutes 100]                                    # insider trading (Form 4) not stored yet, free: needs SEC_CONTACT
@@ -35,12 +36,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import chokepoints, congress, crosslist, crypto_perps, crypto_stocks, economy, estimates, finra, form4, french, fundsmeta, liquidation_heatmap, news, nport, options, predictions, profile, sec8k, sharadar, thirteenf, transcripts, yahoo  # noqa: E402
+from stockapp import chokepoints, congress, crosslist, crypto_perps, crypto_stocks, economy, estimates, finra, form4, french, fundsmeta, liquidation_heatmap, news, nport, options, predictions, profile, sec8k, sharadar, thirteenf, transcripts, world, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "crypto", "options", "perps", "heatmap", "factors", "bonds", "8k", "form4", "13f", "short", "congress", "predictions", "estimates", "news", "profile", "economy", "transcripts", "chokepoints"))
+    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "crypto", "options", "perps", "heatmap", "factors", "bonds", "8k", "form4", "13f", "short", "congress", "predictions", "estimates", "news", "profile", "economy", "transcripts", "chokepoints", "world"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
@@ -68,6 +69,8 @@ def main() -> None:
         print(liquidation_heatmap.fetch(tickers=tickers))
     elif x.what == "factors":
         print(french.fetch())
+    elif x.what == "world":
+        print(world.fetch())
     elif x.what == "bonds":
         print(nport.fetch())
     elif x.what == "8k":

@@ -3,7 +3,7 @@
 #   scripts/sync_s3.sh pull           bring down only what the build reads (scripts/pick_raw.py): each Sharadar table's newest
 #                                     whole-market snapshot and the daily fetches after it, the newest Yahoo (funds, fund facts,
 #                                     cross-listed, estimates, news, profiles), crypto, options, perpetuals, prediction markets,
-#                                     French, St. Louis Fed economy and Motley Fool transcript folders, the newest quarter of the
+#                                     French, world-markets, St. Louis Fed economy and Motley Fool transcript folders, the newest quarter of the
 #                                     SEC's fund holdings, every batch of bond term sheets, every 8-K fetch's filings.jsonl.gz (not
 #                                     its docs.zip), the insider trading data sets and forms, every FINRA short selling fetch,
 #                                     congressional trading and the newest two Form 13F institutional holdings data sets
@@ -23,7 +23,7 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'liquidation-heatmap/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'chokepoints/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'liquidation-heatmap/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'chokepoints/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --include 'yahoo-world/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
@@ -50,6 +50,7 @@ case "${1:-}" in
       aws s3 ls --recursive "$BUCKET/raw/crypto-perps/" >> "$LIST" || echo "no crypto perpetuals pulled: raw/crypto-perps/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/liquidation-heatmap/" >> "$LIST" || echo "no liquidation heatmap data pulled: raw/liquidation-heatmap/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/prediction-markets/" >> "$LIST" 2>/dev/null || echo "no prediction markets pulled: raw/prediction-markets/ is empty, or this key can't list it" >&2
+      aws s3 ls --recursive "$BUCKET/raw/yahoo-world/" >> "$LIST" 2>/dev/null || echo "no world markets pulled: raw/yahoo-world/ is empty, or this key can't list it" >&2
       # each Sharadar folder's requests.json says what kind of fetch it was; they are small
       aws s3 sync --only-show-errors --exclude '*' --include '*/requests.json' "$BUCKET/raw/sharadar/" "$RAW/sharadar/"
       "$PY" "$ROOT/scripts/pick_raw.py" "$LIST" ${2:+$2} | while IFS=$'\t' read -r dir pats; do
@@ -72,7 +73,7 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps liquidation-heatmap prediction-markets french-factors fred transcripts chokepoints sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
+    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps liquidation-heatmap prediction-markets french-factors fred transcripts chokepoints sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades yahoo-world; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
     here=$(cd "$RAW" && find "${dirs[@]}" -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' -o -name '*.parquet' -o \( -path 'liquidation-heatmap/*' -name '*.json' \) \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)

@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-perps ingest-heatmap ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-chokepoints ingest-options ingest-perps ingest-heatmap ingest-predictions ingest-world fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -87,6 +87,10 @@ ingest-predictions: ## Kalshi and Polymarket expectations for the next quarterly
 	$(PY) scripts/fetch.py predictions
 	scripts/sync_s3.sh push
 
+ingest-world:     ## world markets, the dollar, Treasury yields and commodities from Yahoo (free), then store them on S3
+	$(PY) scripts/fetch.py world
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -119,6 +123,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_debt.py
 	$(PY) scripts/build_bond_expiries.py
 	$(PY) scripts/build_ipos.py
+	$(PY) scripts/build_world.py
 	$(PY) scripts/build_risk_data.py
 	$(PY) scripts/build_funds.py
 	$(PY) scripts/build_economy.py
