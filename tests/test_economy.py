@@ -1,4 +1,5 @@
-"""The Economy screen's data: FRED CSV parsing and fetch, YoY and change sums, the yield curve, the builder and the page's JS formats."""
+"""The Economy screen's data: FRED CSV parsing and fetch, YoY and change sums, the yield curve, the release
+calendar's date rules, the builder and the page's JS formats."""
 import datetime as dt
 import gzip
 import importlib.util
@@ -151,6 +152,54 @@ def test_curve_at_uses_nearest_earlier_date_and_nulls_stale_tenors():
     assert BE.curve_at(maps, "2020-01-01") is None
 
 
+# --- Release calendar ---
+
+def events_by_key(events):
+    return {(e["name"], e["date"]): e for e in events}
+
+
+def test_calendar_rules_for_a_fixed_today():
+    ev = BE.calendar_events(dt.date(2027, 1, 4))
+    by = events_by_key(ev)
+    assert [e["date"] for e in ev] == sorted(e["date"] for e in ev)
+    # payrolls: January 2027's first Friday is New Year's Day, so the release moves a week later (as in 2021)
+    assert by[("Nonfarm payrolls", "2027-01-08")]["est"] is True and by[("Nonfarm payrolls", "2027-01-08")]["time"] == "8:30"
+    assert by[("Consumer price index", "2027-01-12")]["est"] is True
+    assert by[("Producer price index", "2027-01-14")]["est"] is True
+    assert by[("Retail sales", "2027-01-18")]["date"] == "2027-01-18"      # the 16th is a Saturday: next weekday
+    assert by[("GDP, advance estimate", "2027-01-28")]["est"] is True and by[("GDP, advance estimate", "2027-01-28")]["time"] == "8:30"
+    assert by[("PCE price index", "2027-01-29")]["date"] == "2027-01-29"   # the 31st is a Sunday: last weekday
+    assert by[("FOMC decision", "2027-01-27")]["est"] is False and by[("FOMC decision", "2027-01-27")]["time"] == "14:00"
+    claims = [e["date"] for e in ev if e["name"] == "Jobless claims"]
+    assert claims == ["2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28"]
+    assert all(e["est"] is False and e["time"] == "8:30" for e in ev if e["name"] == "Jobless claims")
+
+
+def test_calendar_window_edges_and_fourth_of_july_payrolls():
+    ev = BE.calendar_events(dt.date(2026, 12, 24))
+    assert all("2026-12-24" <= e["date"] <= "2027-01-20" for e in ev)      # today through four weeks out, inclusive
+    assert events_by_key(ev)[("PCE price index", "2026-12-31")]["est"] is True
+    assert events_by_key(ev)[("Nonfarm payrolls", "2027-01-08")]["date"] == "2027-01-08"
+    assert not any(e["name"] == "FOMC decision" for e in ev)               # the next decision, Jan 27, is past the window
+    assert [e["date"] for e in ev if e["name"] == "Jobless claims"] == ["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14"]
+    # July 2025: the month's first Friday is the Fourth, so payrolls came out on the Thursday (as in 2025)
+    p = [e for e in BE.calendar_events(dt.date(2025, 6, 20)) if e["name"] == "Nonfarm payrolls"]
+    assert [e["date"] for e in p] == ["2025-07-03"]
+
+
+def test_build_includes_the_calendar_section(tmp_path):
+    raw = snapshot_folder(tmp_path, sample_series())
+    out, used = BE.build(raw_folder=raw, today=dt.date(2026, 12, 24))
+    cal = out["calendar"]
+    assert cal["as_of"] == "2026-12-24" and cal["through"] == "2027-01-20"
+    assert {"Jobless claims", "Nonfarm payrolls", "Consumer price index", "Producer price index",
+            "Retail sales", "PCE price index"} <= {e["name"] for e in cal["events"]}
+    assert not any(e["name"] == "GDP, advance estimate" for e in cal["events"])   # January's is past the window
+    assert all(set(e) == {"name", "date", "time", "est"} for e in cal["events"])
+    assert [e["date"] for e in cal["events"]] == sorted(e["date"] for e in cal["events"])
+    json.dumps(out, allow_nan=False)
+
+
 def snapshot_folder(tmp_path, series):
     folder = tmp_path / "raw/fred/20261224T0500Z"
     folder.mkdir(parents=True)
@@ -279,6 +328,14 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync("web/ui.js", "utf8"), ctx);
 vm.runInContext(fs.readFileSync("web/economy.js", "utf8"), ctx);
 const E = vm.runInContext("ECONOMY", ctx);
+const calRows = E.calendarRows([
+  {name: "Jobless claims", date: "2027-01-07", time: "8:30", est: false},
+  {name: "Nonfarm payrolls", date: "2027-01-08", time: "8:30", est: true},
+  {name: "FOMC decision", date: "2027-01-27", time: "14:00", est: false},
+  {name: "No time", date: "2027-01-12", time: null, est: true},
+  {name: "Already out", date: "2027-01-02", time: "8:30", est: false},
+  {name: "Bad date", date: "not-a-date"},
+  null], "2027-01-04");
 const data = {as_of: "2026-12-23", curve: {
   tenors: [["10Y", "10 years"], ["2Y", "2 years"], ["30Y", "30 years"]],
   latest: {date: "2026-12-22", values: {"10Y": 5.02, "2Y": 4.85, "30Y": 5.41}},
@@ -301,7 +358,12 @@ console.log(JSON.stringify({
   dateM: E.dateLabel("2026-11-01", "monthly"), dateQ: E.dateLabel("2026-07-01", "quarterly"),
   dateD: E.dateLabel("2026-12-22", "daily"),
   summary: E.summary(data), emptySummary: E.summary({as_of: "2026-12-23"}),
-  rows: E.curveRows(data)
+  rows: E.curveRows(data),
+  cal: calRows.map(r => [r.name, r.date, r.time, r.est, r.days, r.week]),
+  calEmpty: E.calendarRows(null, "2027-01-04"),
+  calPast: E.calendarRows([{name: "Jobless claims", date: "2026-12-17", time: "8:30", est: false}], "2027-01-04"),
+  clock: [E.clock("8:30"), E.clock("14:00"), E.clock(null), E.clock("25:00")],
+  week: E.weekOf("2027-01-07")
 }));
 """
     out = json.loads(subprocess.run(["node", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
@@ -319,3 +381,10 @@ console.log(JSON.stringify({
     assert out["rows"] == [["10 years", "5.02%", "4.92%", "–"],
                            ["2 years", "4.85%", "4.63%", "–"],
                            ["30 years", "5.41%", "–", "–"]]
+    assert out["cal"] == [["Jobless claims", "2027-01-07", "8:30", False, 3, "2027-01-04"],
+                          ["Nonfarm payrolls", "2027-01-08", "8:30", True, 4, "2027-01-04"],
+                          ["No time", "2027-01-12", None, True, 8, "2027-01-11"],
+                          ["FOMC decision", "2027-01-27", "14:00", False, 23, "2027-01-25"]]
+    assert out["calEmpty"] == [] and out["calPast"] == []       # nothing on file, and past dates dropped
+    assert out["clock"] == ["8:30 am", "2:00 pm", "–", "–"]
+    assert out["week"] == "2027-01-04"

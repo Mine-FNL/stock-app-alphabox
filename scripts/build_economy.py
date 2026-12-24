@@ -15,6 +15,10 @@ VIX and WTI crude oil. It writes:
   indicators          each key indicator's latest value, reading and date before it, change, unit and frequency; missing
                       figures are null, never zero
   series              trimmed history for charts: weekly points for daily series, all monthly and quarterly points, five years
+  calendar            the next four weeks of scheduled US releases (nonfarm payrolls, consumer and producer prices, retail
+                      sales, the advance GDP estimate, the PCE price index, FOMC decisions and weekly jobless claims),
+                      worked out from the Fed's published meeting dates and each agency's habits; estimated dates are
+                      marked, times are Eastern, and no fetch is involved. The window starts on the day the build runs.
 
 All percent figures are percentages (4.14 means 4.14%), spreads are percentage points, payroll changes are jobs. A figure
 that can't be worked out is null and shows as a dash. Without a raw/fred snapshot the file is left out.
@@ -38,7 +42,17 @@ CURVE = [("1M", "DGS1MO", "1 month"), ("3M", "DGS3MO", "3 months"), ("6M", "DGS6
 CURVE_GAP_DAYS = 7              # a curve tenor can be a few days old (weekend/holiday), not weeks
 STALE_DAYS = {"daily": 12, "weekly": 21, "monthly": 100, "quarterly": 240}
 HISTORY_MONTHS = 60
+CAL_DAYS = 28                   # the release calendar covers the next four weeks (today through 27 days out)
 VERSION = 1
+
+# FOMC decision days, from the Fed's published meeting calendars (federalreserve.gov, FOMC meeting calendars;
+# the 2027 list is the revision of 2026-11-12, updated 2026-12-09). The decision comes at 14:00 Eastern on the
+# second day of each two-day meeting. The 26-27 October 2027 meeting is set aside for monetary policy strategy
+# and ends without a decision, so it is not a release and is left out. THIS LIST NEEDS A YEARLY UPDATE: when the
+# Fed publishes the next year's calendar, add its decision days (the last entry here is the first meeting of 2028,
+# so a build in December 2027 still shows the next decision).
+FOMC_DECISIONS = ["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15",
+                  "2027-11-17", "2028-01-26"]
 
 
 def to_date(d) -> dt.date:
@@ -206,6 +220,64 @@ def history(name: str, unit: str, freq: str, decimals: int, pairs, as_of: str, w
             "dates": [d for d, _ in keep], "values": [rnd(v, decimals) for _, v in keep]}
 
 
+def roll_forward(d: dt.date) -> dt.date:
+    """The next Monday-to-Friday day on or after `d`."""
+    while d.weekday() > 4:
+        d += dt.timedelta(days=1)
+    return d
+
+
+def roll_back(d: dt.date) -> dt.date:
+    """The last Monday-to-Friday day on or before `d`."""
+    while d.weekday() > 4:
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def payrolls_date(month_start: dt.date) -> dt.date:
+    """The Employment Situation release: the first Friday of the month. When that Friday is New Year's Day the
+    release moves a week later (as in January 2021), and when the Fourth of July falls on the first Friday it
+    moves back to the Thursday (as in July 2025); no other federal holiday can be a month's first Friday."""
+    d = month_start + dt.timedelta(days=(4 - month_start.weekday()) % 7)      # first Friday (weekday 4)
+    if d.month == 1 and d.day == 1:
+        d += dt.timedelta(days=7)
+    elif d.month == 7 and d.day == 4:
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def calendar_events(today: dt.date) -> list[dict]:
+    """The next four weeks of scheduled US releases from `today`: nonfarm payrolls, consumer and producer prices,
+    retail sales, the advance GDP estimate, the PCE price index, FOMC decisions and weekly jobless claims. The Fed
+    meetings and the weekly claims follow their published schedules; the rest are worked out from each agency's
+    habits (mid-month price and sales reports, the advance GDP estimate in the fourth week of January, April, July
+    and October, the PCE price index at the month's end) and marked as estimates, since only the agencies' own
+    calendars give exact days. Times are Eastern. Sorted by date, then name."""
+    end = today + dt.timedelta(days=CAL_DAYS - 1)
+    events: list[dict] = []
+
+    def add(name: str, d: dt.date, time: str, est: bool):
+        if today <= d <= end:
+            events.append({"name": name, "date": d.isoformat(), "time": time, "est": est})
+
+    for ms in [add_months(dt.date(today.year, today.month, 1), k) for k in range(3)]:
+        add("Nonfarm payrolls", payrolls_date(ms), "8:30", True)
+        add("Consumer price index", roll_forward(ms.replace(day=12)), "8:30", True)
+        add("Producer price index", roll_forward(ms.replace(day=14)), "8:30", True)
+        add("Retail sales", roll_forward(ms.replace(day=16)), "8:30", True)
+        if ms.month in (1, 4, 7, 10):
+            add("GDP, advance estimate", roll_forward(ms.replace(day=28)), "8:30", True)
+        add("PCE price index", roll_back(add_months(ms, 1) - dt.timedelta(days=1)), "8:30", True)
+    d = today + dt.timedelta(days=(3 - today.weekday()) % 7)                  # first Thursday on or after today
+    while d <= end:
+        add("Jobless claims", d, "8:30", False)
+        d += dt.timedelta(days=7)
+    for day_str in FOMC_DECISIONS:
+        add("FOMC decision", dt.date.fromisoformat(day_str), "14:00", False)
+    events.sort(key=lambda e: (e["date"], e["name"]))
+    return events
+
+
 def load_raw(folder=None):
     """(payload, path) for the newest raw/fred/*/economy.json.gz, or (None, None) when there is none (or it can't be read)."""
     folder = pathlib.Path(folder) if folder is not None else stockapp.RAW / "fred"
@@ -223,11 +295,13 @@ def load_raw(folder=None):
     return payload, path
 
 
-def build(raw_folder=None) -> tuple[dict | None, pathlib.Path | None]:
-    """The site and API object from the newest raw/fred snapshot, and the snapshot file used; (None, None) without one."""
+def build(raw_folder=None, today: dt.date | None = None) -> tuple[dict | None, pathlib.Path | None]:
+    """The site and API object from the newest raw/fred snapshot, and the snapshot file used; (None, None) without one.
+    `today` is the day the build runs and the release calendar's first day (defaults to the real today)."""
     payload, path = load_raw(raw_folder)
     if payload is None:
         return None, None
+    today = today or dt.date.today()
     fetched = fetch_date(payload, path)
     raw_series = payload.get("series") or {}
     pairs = {sid: clean_pairs(raw_series.get(sid)) for sid in raw_series}
@@ -333,6 +407,8 @@ def build(raw_folder=None) -> tuple[dict | None, pathlib.Path | None]:
         "curve": curve,
         "indicators": indicators,
         "series": series,
+        "calendar": {"as_of": today.isoformat(), "through": (today + dt.timedelta(days=CAL_DAYS - 1)).isoformat(),
+                     "events": calendar_events(today)},
     }
     return out, path
 
@@ -350,7 +426,8 @@ def main() -> None:
     tmp.write_text(text)
     tmp.replace(dest)
     have = sum(1 for x in out["indicators"].values() if x["value"] is not None)
-    print(f"economy to {out['as_of']}: {have} indicators, {len(out['series'])} history series, {len(text):,} bytes" +
+    print(f"economy to {out['as_of']}: {have} indicators, {len(out['series'])} history series, "
+          f"{len(out['calendar']['events'])} releases in the four-week calendar, {len(text):,} bytes" +
           (f" from {path.parent.name}" if path else ""))
 
 
