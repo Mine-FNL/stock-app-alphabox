@@ -138,6 +138,7 @@ const APP = "AlphaBox";
     $("keys").replaceChildren(glyph("question"));
   }
   const stamp = h("span", {class: "asof"}); nav.append(stamp);
-  fetch("stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { if (x && x.prices) stamp.append(glyph("calendar"), h("span", {}, "Prices as of ", h("time", {datetime: x.prices}, day(x.prices)))); }).catch(() => {});
+  // a page whose figures come from its own prices names that file in <body data-prices="...">, so the stamp gives their date
+  fetch(document.body.dataset.prices || "stock-data/index.json").then(r => r.ok ? r.json() : null).then(x => { const d = x && (x.prices || x.prices_to); if (d) stamp.append(glyph("calendar"), h("span", {}, "Prices as of ", h("time", {datetime: d}, day(d)))); }).catch(() => {});
   document.querySelector("main").after(h("footer", {class: "site"}, h("b", {}, APP), h("span", {}, `© ${new Date().getFullYear()}`)));
 })();
