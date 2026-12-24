@@ -591,7 +591,8 @@ const OPTIONS = (() => {
     const DIV0 = has(c.m && c.m.divy) && c.m.divy > 0 ? c.m.divy : 0;
     let saved = {}; try { saved = JSON.parse(localStorage.getItem("options-view")) || {}; } catch {}
     const st = {pro: !!saved.pro, source: saved.source === "model" || !hasMarket ? "model" : "market", side: "call", exp: null, k: null,
-      n: 1, prem: null, lev: 5, liqSide: "long", rate: RATE0, div: DIV0};
+      n: 1, prem: null, lev: 2, liqSide: "long", mm: null, rate: RATE0, div: DIV0};
+    const LEVS = [1.5, 2, 3, 4], defaultMM = side => side === "short" ? .30 : .25, mmFor = side => st.mm ?? defaultMM(side);
     const spotFor = src => src === "market" ? spotMkt : spotModel;
     const expList = src => {
       if (src === "market") return (hasMarket ? Q.e : []).filter(e => e.d >= today && ((e.c && e.c.length) || (e.p && e.p.length))).map(e => ({d: e.d, days: Math.max(0, daysBetween(today, e.d)), kind: kindOf(e.d), raw: e}));
@@ -702,8 +703,8 @@ const OPTIONS = (() => {
     const calcIns = {spot: null, k: null, days: null, vol: null, rate: null, div: null};
     const calcInput = (key, label, step) => { const e = h("input", {type: "number", step, style: "width:104px", "aria-label": label, oninput: ev => { const v = +ev.target.value; if (st.calc) st.calc[key] = Number.isFinite(v) ? v : null; if (key === "rate" && Number.isFinite(v)) st.rate = v / 100; if (key === "div" && Number.isFinite(v)) st.div = v / 100; draw(); }}); calcIns[key] = e; return h("label", {}, label, e); };
     const liqEntryIn = h("input", {type: "number", min: 0, step: 0.01, style: "width:112px", "aria-label": "Liquidation entry price", oninput: ev => { const v = +ev.target.value; st.liqEntry = v > 0 ? v : null; draw(); }});
-    const mmIn = h("input", {type: "number", min: 0.1, max: 99, step: 0.5, value: "5", style: "width:92px", "aria-label": "Maintenance margin, percent", oninput: ev => { const v = +ev.target.value; if (v > 0 && v < 100) st.mm = v / 100; draw(); }});
-    st.mm = .05;
+    const mmIn = h("input", {type: "number", min: 0.1, max: 99, step: 0.5, style: "width:92px", "aria-label": "Maintenance margin, percent", oninput: ev => { const v = +ev.target.value; if (v > 0 && v < 100) st.mm = v / 100; draw(); }});
+    const levIn = h("input", {type: "number", min: 1.01, max: 100, step: 0.5, style: "width:84px", "aria-label": "Liquidation leverage", onchange: ev => { const v = +ev.target.value; if (v > 1 && v <= 100) { st.lev = v; refreshControls(); draw(); } }});
     const paintSeg = (seg, items, active, pick) => { seg.replaceChildren(...items.map(([k, label, disabled, title]) => h("button", {type: "button", disabled: !!disabled, title: title || null, "aria-pressed": String(k === active), onclick: () => { if (disabled) return; pick(k); }}, label))); };
     const refreshControls = () => {
       const list = expList(st.source);
@@ -718,8 +719,8 @@ const OPTIONS = (() => {
       paintSeg(modeSeg, [["simple", "Layman"], ["pro", "Professional"]], st.pro ? "pro" : "simple", k => { st.pro = k === "pro"; saveSettings(); proBox.hidden = !st.pro; refreshControls(); draw(); });
       // the market button is disabled without stored quotes
       paintSeg(srcSeg, [["model", "Model", !model, model ? null : "Needs two years of price history"], ["market", "Market quotes", !hasMarket, hasMarket ? "Real option quotes stored for this company" : "No real option quotes stored for this company"]], st.source, k => { if (k === st.source || (k === "market" && !hasMarket) || (k === "model" && !model)) return; st.source = k; const l = expList(k); const d = l.find(e => e.d === st.exp) || defaultExp(l); st.exp = d ? d.d : null; st.k = nearestK(strikeListFor(d, k), spotFor(k)); st.prem = null; st.calc = null; saveSettings(); refreshControls(); draw(); });
-      paintSeg(levSeg, [2, 3, 5, 10].map(L => [L, `${L}×`]), st.lev, k => { st.lev = k; draw(); });
-      paintSeg(liqSideSeg, [["long", "Long"], ["short", "Short"]], st.liqSide, k => { st.liqSide = k; draw(); });
+      paintSeg(levSeg, LEVS.map(L => [L, `${L}×`]), st.lev, k => { st.lev = k; levIn.value = String(k); draw(); });
+      paintSeg(liqSideSeg, [["long", "Long"], ["short", "Short"]], st.liqSide, k => { if (k === st.liqSide) return; st.liqSide = k; if (st.mm == null) mmIn.value = String(defaultMM(k) * 100); draw(); });
       // selected option defaults into the inputs
       const sel = selected(ex, st.k, st.side === "put", st.source);
       if (st.prem == null) premIn.value = sel.price != null ? String(+sel.price.toFixed(sel.price < 1 ? 3 : 2)) : "";
@@ -728,7 +729,8 @@ const OPTIONS = (() => {
       const kv = {spot: c.spot ?? S, k: c.k ?? st.k, days: c.days ?? Math.max(1, ex ? ex.days : 1), vol: c.vol ?? ((sel.iv ?? fallbackVol / 100) * 100), rate: c.rate ?? st.rate * 100, div: c.div ?? st.div * 100};
       for (const key of Object.keys(kv)) { calcIns[key].value = String(+kv[key].toFixed(key === "vol" || key === "rate" || key === "div" ? 2 : 2)); }
       if (!liqEntryIn.dataset.touched) liqEntryIn.value = String(+(st.liqEntry ?? S).toFixed(S < 10 ? 3 : 2));
-      mmIn.value = String(+(st.mm * 100).toFixed(1));
+      mmIn.value = String(+((st.mm ?? defaultMM(st.liqSide)) * 100).toFixed(1));
+      levIn.value = String(st.lev);
       premIn.placeholder = sel.price != null ? String(+sel.price.toFixed(2)) : "price";
     };
     const saveSettings = () => { try { localStorage.setItem("options-view", JSON.stringify({pro: st.pro, source: st.source})); } catch {} };
@@ -743,14 +745,15 @@ const OPTIONS = (() => {
         calcInput("rate", "Rate, %", 0.1),
         calcInput("div", "Dividend yield, %", 0.1)),
       h("div", {class: "ctl"},
-        h("label", {}, "Liquidation: entry price", liqEntryIn),
+        h("label", {}, "Liquidation: leverage", levIn),
+        h("label", {}, "Entry price", liqEntryIn),
         h("label", {}, "Maintenance margin, %", mmIn),
-        h("span", {class: "muted small", style: "align-self:center;max-width:46ch"}, "Defaults: today's price and 5% upkeep, typical of perpetual markets; a stock broker's Reg T upkeep is 25% (long) or 30% (short).")));
+        h("span", {class: "muted small", style: "align-self:center;max-width:46ch"}, "Defaults: today's price, 25% upkeep on longs and 30% on shorts (usual stock-broker margin). Lower the upkeep to model higher leverage.")));
 
     const header = h("div", {},
-      h("h2", {}, "Options: prices, the smile, expiries and liquidations"),
+      h("h2", {}, "Options: listed prices, the smile, witching dates and liquidations"),
       h("div", {class: "opt-settings"}, modeSeg, srcSeg,
-        h("span", {class: "muted small opt-src"}, hasMarket ? `Real quotes fetched ${day(Q.at ? Q.at.slice(0, 4) + "-" + Q.at.slice(4, 6) + "-" + Q.at.slice(6, 8) : today)} · model from price history` : "Model prices from the stock's own history; no real quotes stored for this company")));
+        h("span", {class: "muted small opt-src"}, hasMarket ? `Real listed option quotes fetched ${day(Q.at ? Q.at.slice(0, 4) + "-" + Q.at.slice(4, 6) + "-" + Q.at.slice(6, 8) : today)} · model from price history` : "Model prices from the stock's own history; no listed option quotes stored for this company")));
     const topBox = h("div", {class: "box"},
       h("div", {class: "ctl opt-ctl"}, dirSeg, h("label", {}, "Expiry", expSel), h("label", {}, "Strike", strikeSel), h("label", {}, "Contracts", nIn), h("label", {}, "Premium paid, per share", premIn)),
       proBox, bodyHold);
@@ -779,12 +782,26 @@ const OPTIONS = (() => {
         tile(profitChance != null ? chanceF(profitChance) : "–", `chance this trade ends in profit${src === "market" ? " · market volatility" : " · model paths"}`),
         tile(move != null ? "±" + pct(move, 1) : "–", `typical move by ${dateL(ex.d)} (1σ, ${atm.iv != null ? pct(atm.iv, 0) + " vol" : "no vol"})`));
 
+      // ---- expiry calendar and witching
+      const events12 = schedule(today, 12).filter(e => e.d >= today);
+      const nextEvents = events12.filter(e => e.kind !== "weekly");
+      const histStats = witchingHistory(B.date, B.c, B.v);
+      const calTable = table(["Expiry", "Days", "Type", "What expires"], nextEvents.map(e => h("tr", {class: e.kind === "witching" ? "opt-high" : null},
+        h("td", {}, dateL(e.d), e.d === st.exp ? h("span", {class: "muted small"}, " · selected") : ""), h("td", {}, String(daysBetween(today, e.d))),
+        h("td", {}, badge(e.kind)), h("td", {class: "w l"}, e.kind === "witching" ? "Stock, index and single-stock futures expire together" : e.kind === "monthly" ? "Monthly options (third Friday)" : e.kind === "leaps" ? "Long-dated January options (LEAPS)" : "Weekly options"))));
+      const calBox = box("Triple and quadruple witching: the next 12 months", "Each mark is an expiry; orange are the quarterly triple/quadruple witching dates, blue monthly, teal January LEAPS, small dots weekly.",
+        expiryTimeline(events12, today),
+        h("p", {class: "sum"}, "Triple witching: the third Friday of March, June, September and December, when stock options, index options and index futures expire together. Single-stock futures expire too, so it is also called quadruple witching."),
+        nextEvents.some(e => e.kind === "witching") && nextEvents.find(e => e.kind === "witching").d === st.exp ? h("p", {}, badge("witching"), " Your selected expiry is a quadruple witching date.") : null,
+        calTable,
+        histStats.n ? h("p", {class: "muted small"}, `On this stock's ${histStats.n} witching Fridays of the past ten years: volume was ${has(histStats.vol) ? num(histStats.vol, 2) + "×" : "–"} a usual day, and the day's move ${has(histStats.moveRatio) ? num(histStats.moveRatio, 2) + "×" : "–"} its usual size (median ${pct(histStats.move, 2)} against ${pct(histStats.otherMove, 2)}).`) : null);
+
       const smileBox = box("The volatility smile", src === "market" ? "Implied volatility by strike from real quotes; higher on the left means big falls are priced more than big rises." : "Model volatility by strike from the stock's own paths; higher on the left means big falls have been more common than big rises.",
         smileChart(smile.series, S, smile.selected));
       const payoffBox = box("What this option pays at expiry", `${put ? "Put" : "Call"} bought at $${num(prem ?? 0, 2)} per share, ${n} contract${n === 1 ? "" : "s"}. Above the line is profit; below it, loss.`,
         prem != null ? payoffChart({spot: S, k: st.k, prem, put, n, expiry: ex.d}) : h("p", {class: "muted small"}, "No price for this strike and expiry."));
 
-      const out = [tiles, h("div", {class: "two"}, payoffBox, smileBox)];
+      const out = [tiles, calBox, h("div", {class: "two"}, payoffBox, smileBox)];
 
       if (st.pro) {
         const c = st.calc || {};
@@ -822,23 +839,9 @@ const OPTIONS = (() => {
         out.push(h("div", {class: "two"}, bsBox, chainBox));
       }
 
-      // ---- expiry calendar and witching
-      const events12 = schedule(today, 12).filter(e => e.d >= today);
-      const nextEvents = events12.filter(e => e.kind !== "weekly");
-      const histStats = witchingHistory(B.date, B.c, B.v);
-      const calTable = table(["Expiry", "Days", "Type", "What expires"], nextEvents.map(e => h("tr", {class: e.kind === "witching" ? "opt-high" : null},
-        h("td", {}, dateL(e.d), e.d === st.exp ? h("span", {class: "muted small"}, " · selected") : ""), h("td", {}, String(daysBetween(today, e.d))),
-        h("td", {}, badge(e.kind)), h("td", {class: "w l"}, e.kind === "witching" ? "Stock, index and single-stock futures expire together" : e.kind === "monthly" ? "Monthly options (third Friday)" : e.kind === "leaps" ? "Long-dated January options (LEAPS)" : "Weekly options"))));
-      const calBox = box("The expiry calendar, next 12 months", "Each mark is an expiry; orange are the quarterly triple/quadruple witching dates, blue monthly, teal January LEAPS, small dots weekly.",
-        expiryTimeline(events12, today),
-        h("p", {class: "sum"}, "Triple witching: the third Friday of March, June, September and December, when stock options, index options and index futures expire together. Single-stock futures expire too, so it is also called quadruple witching."),
-        nextEvents.some(e => e.kind === "witching") && nextEvents.find(e => e.kind === "witching").d === st.exp ? h("p", {}, badge("witching"), " Your selected expiry is a quadruple witching date.") : null,
-        calTable,
-        histStats.n ? h("p", {class: "muted small"}, `On this stock's ${histStats.n} witching Fridays of the past ten years: volume was ${has(histStats.vol) ? num(histStats.vol, 2) + "×" : "–"} a usual day, and the day's move ${has(histStats.moveRatio) ? num(histStats.moveRatio, 2) + "×" : "–"} its usual size (median ${pct(histStats.move, 2)} against ${pct(histStats.otherMove, 2)}).`) : null);
-      out.push(calBox);
 
       // ---- liquidations: leveraged positions
-      const entry = st.liqEntry ?? S, mm = st.mm, selLiq = liqPrice(st.liqSide, entry, st.lev, mm);
+      const entry = st.liqEntry ?? S, mm = mmFor(st.liqSide), selLiq = liqPrice(st.liqSide, entry, st.lev, mm);
       const probFor = (side, price) => { if (!paths || !has(price) || !(price > 0)) return null; return side === "short" ? touchAbove(paths, S, price) : touchBelow(paths, S, price); };
       const pSel = selLiq.room ? probFor(st.liqSide, selLiq.price) : null;
       const liqTiles = h("div", {class: "tiles"},
@@ -848,14 +851,14 @@ const OPTIONS = (() => {
       const fan = fanFor(ex, src), fanEvs = fan ? schedule(today, Math.max(2, Math.ceil(ex.days / 30) + 2)).filter(e => e.d > today && daysBetween(today, e.d) <= ex.days && e.kind !== "weekly") : [];
       const fanBox = fan ? box("Where the price could go, and where leverage breaks", "Shaded bands: middle 50% and 80% of paths. Red line: the selected leveraged position is liquidated. Vertical orange lines: quadruple witching dates; grey: other monthly expiries.",
         fanChart(fan, S, selLiq.room ? {...selLiq, side: st.liqSide, lev: st.lev} : null, fanEvs, today, Math.max(1, ex.days))) : h("p", {class: "muted small"}, "No volatility to draw paths for this expiry.");
-      const levs = [...new Set([2, 3, 5, 10, ...(st.pro ? [st.lev] : [])])].sort((a, b) => a - b);
+      const levs = [...new Set([...LEVS, ...(st.pro ? [st.lev] : [])])].sort((a, b) => a - b);
       const ladder = table(["Leverage", "Long liquidates at", "Move", `Chance by ${dateS(ex.d)}`, "Short liquidates at", "Move", `Chance by ${dateS(ex.d)}`],
-        levs.map(L => { const l = liqPrice("long", entry, L, mm), s = liqPrice("short", entry, L, mm), pl = l.room ? probFor("long", l.price) : null, ps = s.room ? probFor("short", s.price) : null;
+        levs.map(L => { const l = liqPrice("long", entry, L, mmFor("long")), s = liqPrice("short", entry, L, mmFor("short")), pl = l.room ? probFor("long", l.price) : null, ps = s.room ? probFor("short", s.price) : null;
           return h("tr", {class: L === st.lev ? "me" : null}, h("td", {}, `${L}×`), h("td", {}, l.room ? pxF(l.price) : "No room"), h("td", {}, l.room ? sgn(l.move, 1) : "–"), h("td", {}, pl != null ? chanceF(pl) : "–"), h("td", {}, s.room ? pxF(s.price) : "No room"), h("td", {}, s.room ? sgn(s.move, 1) : "–"), h("td", {}, ps != null ? chanceF(ps) : "–")); }));
-      const liqBox = box("Liquidations: where leveraged positions get forced out", "A long or short bought with borrowed money is closed when its equity falls to the maintenance margin. The chance is the share of simulated paths that touch the level before your chosen expiry.",
+      const liqBox = box("Liquidations: where leveraged stock positions get forced out", "A long or short bought on margin is closed when its equity falls to the maintenance margin (25% on longs and 30% on shorts here; change under Professional). The chance is the share of simulated paths that touch the level before your chosen expiry.",
         h("div", {class: "ctl"}, liqSideSeg, levSeg), liqTiles, fanBox, h("h3", {}, "Liquidation ladder"), ladder,
         how("Liquidation price: for a long, entry × (leverage − 1) ÷ (leverage × (1 − maintenance margin)); for a short, entry × (1 + 1 ÷ leverage) ÷ (1 + maintenance margin). A level with no room means the equity at entry is already at or below the maintenance floor.",
-          "Chances come from the paths above (the stock's own history in model mode, or the options' at-the-money volatility in market mode), from today's price; they are estimates, not promises. Perpetual venues usually keep 2–10% maintenance margin; stock brokers under Reg T keep 25% on longs and 30% on shorts, which caps leverage near 2–4×."));
+          "Chances come from the paths above (the stock's own history in model mode, or the listed options' at-the-money volatility in market mode), from today's price; they are estimates, not promises. Stock brokers usually keep 25% maintenance on longs and 30% on shorts; leverage above 2× is at the broker's discretion, and a 4× long at 25% has no room."));
       out.push(liqBox);
 
       // ---- expiring positions and gamma (real quotes only)
@@ -880,7 +883,7 @@ const OPTIONS = (() => {
           h("p", {class: "muted small"}, "Market quotes are stored for the liquid names such as AAPL, NVDA, TSLA and JPM; the model works for every company.")));
       }
 
-      // ---- crypto perpetuals
+      // ---- crypto perpetuals: supporting check only, kept compact at the bottom
       const P = Q && Q.perp;
       if (P) {
         const ok = P.okx, hl = P.hl;
@@ -888,29 +891,35 @@ const OPTIONS = (() => {
         const longU = liq.filter(x => x.side === "long").reduce((s, x) => s + x.usd, 0), shortU = liq.filter(x => x.side === "short").reduce((s, x) => s + x.usd, 0), totalU = longU + shortU;
         const bigLiq = liq.slice().sort((a, b) => b.usd - a.usd)[0];
         const fmtTs = ts => { const d = new Date(ts); return `${d.toISOString().slice(5, 10)} ${d.toISOString().slice(11, 16)} UTC`; };
-        const pTiles = h("div", {class: "tiles"},
-          tile(totalU > 0 ? usd(totalU) : "$0", `liquidated in the last day · ${liq.length} forced close${liq.length === 1 ? "" : "s"}`),
-          tile(bigLiq ? pxF(bigLiq.px) : "–", bigLiq ? `biggest single liquidation: ${bigLiq.side === "long" ? "long" : "short"} ${bigLiq.sz} shares (${usd(bigLiq.usd)})` : "no liquidations in the last day"),
-          tile(ok && ok.oiUsd ? usd(ok.oiUsd) : "–", ok ? `OKX open interest · ${pct((ok.funding || 0) * 3 * 365, 1)} funding a year` : "no OKX market"),
-          tile(hl && hl.oi && hl.mark ? usd(hl.oi * hl.mark) : "–", hl ? `Hyperliquid open interest · ${pct((hl.funding || 0) * 24 * 365, 1)} funding a year` : "no Hyperliquid market"));
-        const pRows = st.pro && liq.length ? h("div", {class: "scroll", style: "max-height:260px;overflow-y:auto"}, (() => {
+        const stats = h("div", {class: "opt-stats"}, [
+          ["Last day liquidated", totalU > 0 ? usd(totalU) : "$0"],
+          ["Forced closes", `${liq.length}`],
+          ["Biggest", bigLiq ? `${bigLiq.side === "long" ? "long" : "short"} ${num(bigLiq.sz, 2)} shares at ${pxF(bigLiq.px)}` : "–"],
+          ok && ok.oiUsd ? ["OKX open interest", `${usd(ok.oiUsd)} · funding ${pct((ok.funding || 0) * 3 * 365, 1)} a year`] : null,
+          hl && hl.oi && hl.mark ? ["Hyperliquid open interest", `${usd(hl.oi * hl.mark)} · funding ${pct((hl.funding || 0) * 24 * 365, 1)} a year`] : null].filter(Boolean)
+          .map(([n, v]) => h("div", {}, h("span", {class: "muted"}, n), h("b", {}, v))));
+        const pRows = st.pro && liq.length ? h("div", {class: "scroll", style: "max-height:240px;overflow-y:auto"}, (() => {
           const head = h("thead", {}, h("tr", {}, ["Time", "Price", "Shares", "Closed side", "Dollars"].map(x => h("th", {}, x))));
-          const body = h("tbody", {}, liq.slice().sort((a, b) => b.ts - a.ts).slice(0, 25).map(x => h("tr", {},
+          const body = h("tbody", {}, liq.slice().sort((a, b) => b.ts - a.ts).slice(0, 20).map(x => h("tr", {},
             h("td", {}, fmtTs(x.ts)), h("td", {}, pxF(x.px)), h("td", {}, num(x.sz, 2)),
             h("td", {class: x.side === "long" ? "down" : "up"}, x.side === "long" ? "Long wiped out" : "Short wiped out"), h("td", {}, usd(x.usd)))));
           return h("table", {}, head, body);
         })()) : null;
-        out.push(box("Crypto perpetual liquidations", "Crypto exchanges run perpetual futures on US stock tokens, 24/7. They never expire; positions are wiped out when leverage runs out of margin. Bars: where positions were forced closed in the last day on OKX (longs below, shorts above).",
-          pTiles, ok && ok.inst ? h("p", {class: "opt-perp-note"}, `OKX market: ${ok.inst} last $${num(ok.last, 2)} · open interest ${num(ok.oi, 0)} shares · 24h volume ${num(ok.vol24Base, 0)} shares · max leverage ${ok.maxLev}×`) : null,
-          ok ? liqProfile(liq, ok.last || S) : h("p", {class: "muted small"}, "No OKX market stored."),
-          hl && hl.name ? h("p", {class: "muted small"}, `Hyperliquid market ${hl.name}: mark $${num(hl.mark, 2)}, open interest ${num(hl.oi, 0)} shares, 24h volume ${usd(hl.volUsd || hl.vol_usd || hl.dayNtlVlm || 0)}.`) : null,
-          pRows));
+        const perpBox = box("Crypto perpetuals (secondary check)", "Supporting only: stock perpetuals on US shares trade 24/7 and never expire. These are the exchanges' recent forced closes, a cross-check on leverage rather than listed options data.",
+          stats,
+          liq.length && ok ? liqProfile(liq, ok.last || S) : h("p", {class: "muted small"}, "No forced liquidations in the last day."),
+          ok && ok.inst ? h("p", {class: "opt-perp-note"}, `OKX ${ok.inst}: last $${num(ok.last, 2)} · open interest ${num(ok.oi, 0)} shares · 24h volume ${num(ok.vol24Base, 0)} shares · max leverage ${ok.maxLev}×`) : null,
+          hl && hl.name ? h("p", {class: "opt-perp-note"}, `Hyperliquid ${hl.name}: mark $${num(hl.mark, 2)} · open interest ${num(hl.oi, 0)} shares · 24h volume ${usd(hl.volUsd || hl.vol_usd || hl.dayNtlVlm || 0)}`) : null,
+          pRows);
+        perpBox.className += " opt-secondary";
+        out.push(perpBox);
       }
 
       out.push(how("Triple witching: the third Friday of March, June, September and December, when stock options, index options and index futures expire together; single-stock futures make it quadruple witching. When that Friday is a market holiday (for example Juneteenth) the expiry moves to the Thursday before. Weekly options expire most Fridays; monthly options on the third Friday; January LEAPS on the third Friday of January.",
         "Model mode: the smile is what options would cost if the stock kept moving as it has. A GARCH(1,1) model sets the level for each expiry and 4,000 paths replaying the stock's own past moves price the strikes; Black-Scholes turns those prices into volatility. It is not real option prices.",
-        "Market mode: bid, ask and open interest are real quotes fetched once, labelled with the fetch date above. Implied volatility is worked out from the midpoint of bid and ask.",
-        "Liquidations: leverage multiplies both gains and losses; the liquidation price is where the position's equity falls to the maintenance margin. Chances of touching it come from simulated paths and are estimates. The crypto perpetuals panel shows actual forced closes reported by the exchange in the last day; one exchange caps its list at 100 orders, so the total can be a floor."));
+        "Market mode: bid, ask and open interest are real listed quotes fetched once, labelled with the fetch date above. Implied volatility is worked out from the midpoint of bid and ask (or the last trade when no live quote is stored).",
+        "Liquidations: leverage multiplies both gains and losses; the liquidation price is where the position's equity falls to the maintenance margin. Defaults follow stock-broker upkeep: 25% on longs and 30% on shorts. Chances come from simulated paths and are estimates.",
+        "Crypto perpetuals at the bottom are a supporting check: actual forced closes on stock perpetuals in the last day. One exchange caps its list at 100 orders, so that total can be a floor."));
       bodyHold.replaceChildren(...out);
     }
     refreshControls();

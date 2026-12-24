@@ -25,7 +25,7 @@ is sent anywhere).
 |---|---|---|---|
 | Sharadar (Nasdaq Data Link) | TICKERS, SF1 (fundamentals), SEP (daily prices, OHLC and volume), DAILY (valuations), EVENTS (8-K items) | Full snapshot monthly; SEP and DAILY daily | Paid, about $69 a month, key `NASDAQ_DATA_LINK_API_KEY`. Accounts as first reported (ARQ/ART/ARY), never restated |
 | Yahoo Finance (`yfinance`) | Funds and coins for the risk page; option chains for the liquid names (Options screen) | Weekly; options after the US close | Unofficial; can break |
-| OKX and Hyperliquid public APIs | Stock perpetuals: open interest, funding, recent OKX forced liquidations (Options screen) | After the US close | Free, no key |
+| OKX and Hyperliquid public APIs | Stock perpetuals: open interest, funding, recent OKX forced liquidations (a supporting panel on the Options screen) | After the US close | Free, no key |
 | Kalshi and Polymarket public APIs | Open next-results markets: earnings, revenue, guidance, results date, and other quarterly figures | Every refresh | Free, no key; markets open near the results date and finalise around the release |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | SEC EDGAR | Form N-PORT (every bond US funds hold), Form FWP (term sheets), 8-K text | Weekly | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
