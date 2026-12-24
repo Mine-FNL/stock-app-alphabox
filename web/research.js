@@ -164,9 +164,9 @@ const RESEARCH = (() => {
   // the companies with the most value held by US funds, from index.json (scripts/build_holders.py)
   function held() {
     const N = IX.held || []; if (!N.length) return [];
-    return [h("h2", {}, "Most held by funds"), h("p", {class: "muted small"}, "Value of shares held by US mutual funds and ETFs, at companies worth over $300M, latest quarterly reports."),
+    return [h("h2", {}, "Most held by funds"), h("p", {class: "muted small"}, "Value of shares held by US mutual funds and ETFs at companies worth over $300M, from quarterly reports that lag a few months."),
       table([h("span", {class: "l"}, "Company"), "Funds", "Value"], N.slice(0, 15).map(([t, n, v]) =>
-        [h("td", {class: "l"}, h("a", {href: to("own", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), n.toLocaleString("en-US"), usd(v)]))];
+        [h("td", {class: "l"}, h("a", {href: to("own", "", t)}, t), h("span", {class: "muted small"}, " " + ((row(t) || [])[1] || ""))), has(n) ? n.toLocaleString("en-US") : "–", usd(v)]))];
   }
 
   function home() {

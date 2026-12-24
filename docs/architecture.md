@@ -41,7 +41,8 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   prices to the cent, 4 decimals under $1), `ranks.json` (every company's measures), `index.json` (the company list, metric
   definitions, notable filings, data dates), group files.
 - `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes),
-  `build_holders.py` (US mutual funds and ETFs holding each company, from Form N-PORT),
+  `build_holders.py` (US mutual funds and ETFs holding each company, from Form N-PORT: latest filing per series including
+  amendments, concentration and total shares; a broken zip warns and leaves fund holders out),
   `build_risk_data.py` (daily returns per stock, fund and coin, in 1,024 bundles, and the factor series).
 - `scripts/build_status.py`: the Data page's status.
 - The whole build takes about 11 minutes on the runner and must stay under its 7.7 GB of memory (chunk big tables, as

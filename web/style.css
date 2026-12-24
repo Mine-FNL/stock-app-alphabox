@@ -261,6 +261,7 @@ details p { font-size: 14px }
 .tile { padding: 16px 18px }
 .tile b { display: block; font-size: 23px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere }
 .tile span { font-size: 13px; color: var(--muted); display: block; margin-top: 5px }
+@media (min-width: 900px) { .tech-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
 .sum, .note { border-radius: 9px; padding: 12px 16px; margin: 14px 0 }
 .sum { background: var(--tint); border-left: 3px solid var(--s1) }
 .note { background: color-mix(in srgb, var(--amber) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--amber) 30%, var(--line)) }
@@ -590,12 +591,14 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .flag a:hover { color: var(--link) }
 .heat td, .heat th { text-align: center; padding: 6px 7px; font-size: 12px; min-width: 44px }
 .heat td:first-child, .heat th:first-child { text-align: left; font-weight: 600 }
-.season-heat { max-height: 450px; overflow-y: auto }
-.season-heat table.heat :is(td, th) { padding: 6px 8px; min-width: 52px }
+.season-heat { max-height: 450px; overflow-y: auto; overscroll-behavior: contain }
+.season-heat table.heat :is(td, th) { padding: 6px 8px; min-width: 56px }
 .season-heat thead th { position: sticky; top: 0; z-index: 1 }
-.season-heat tbody th { background: var(--card); color: var(--fg) }
+.season-heat thead th:first-child { left: 0; z-index: 2 }
+.season-heat tbody th { position: sticky; left: 0; z-index: 1; background: var(--card); color: var(--fg); box-shadow: 1px 0 var(--line) }
+.season-heat td.na { color: var(--muted); font-size: 10px; font-weight: 500 }
 .season-heat td.mtd { outline: 1px dashed var(--muted); outline-offset: -3px }
-.season-heat .mtd-tag { display: block; font-size: 9px; line-height: 1.15; letter-spacing: .06em; font-weight: 620; color: var(--muted) }
+.season-heat .mtd-tag { display: block; font-size: 8px; line-height: 1.15; letter-spacing: .04em; font-weight: 620; color: var(--muted) }
 .sl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.2fr) 58px; gap: 10px; align-items: center; font-size: 14px; margin: 10px 0 }
 .sl input { width: 100% }
 .sl b { text-align: right; font-variant-numeric: tabular-nums }

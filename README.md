@@ -70,7 +70,7 @@ Already hold the Sharadar zips (`tickers.zip sf1.zip sep.zip daily.zip events.zi
 | `scripts/build_stock_pages.py` | One JSON file per company plus rankings and an index, written to `data/derived/stock-lookup/site/` (served as `stock-data/`) |
 | `scripts/build_performance.py` | Returns of factor baskets, sectors and industries over the past year, written to `performance.json` in the same folder. Run it after `build_stock_pages.py`, which replaces that folder |
 | `scripts/build_debt.py` | Each company's bonds, filings that report financing, debt by quarter and other listed share classes for each company, written to `debt/` in the same folder. Run it after `build_stock_pages.py` too |
-| `scripts/build_holders.py` | The US mutual funds and ETFs holding each company's shares, added to each company's page data (`own`), and the market's most held list in `index.json`. Run it after `build_stock_pages.py` |
+| `scripts/build_holders.py` | The US mutual funds and ETFs holding each company's shares (value, largest holders, concentration and total shares when every fund reports them), added to each company's page data (`own`), and the market's most held list in `index.json`. Run it after `build_stock_pages.py` |
 | `scripts/build_risk_data.py` | Daily returns per stock, fund and coin, plus the factor series, written to `data/derived/risk-page/site/` (served as `risk-data/`) |
 | `scripts/serve.sh` | Lays out `dist/` the way the website does and serves it |
 | `scripts/sync_s3.sh` | `pull` or `push` the raw folders the app reads, to or from the shared bucket |

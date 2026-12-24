@@ -88,7 +88,9 @@ const SECTIONS = {
       short_volume: V ? {share_short_last_20_days: V.r20, share_short_last_63_days: V.r63, median_day_last_year: V.med, monthly: V.months.end.map((month, i) => ({month, share_short: V.months.r[i]}))} : null}; },
   // fund holders from Form N-PORT (scripts/build_holders.py): US mutual funds and ETFs that reported holding the company's shares
   fund_holders: (ix, c) => { const O = c.own;
-    return {ticker: c.t, fund_holders: O ? {quarter: O.q ?? null, report_date: O.date ?? null, funds: O.funds, reported_value_usd: O.value,
+    return {ticker: c.t, built: "own" in c, fund_holders: O ? {quarter: O.q ?? null, report_date: O.date ?? null, funds: O.funds, reported_value_usd: O.value,
+      shares_reported: O.shares ?? null, top_5_share_of_value: O.top5 ?? null, top_10_share_of_value: O.top10 ?? null,
+      share_of_shares_outstanding: O.pct ?? null,
       top_holders: (O.top || []).map(([name, value_usd, shares]) => ({name, value_usd, shares: shares ?? null}))} : null}; },
   quality: (ix, c) => ({ticker: c.t, piotroski: c.scores?.piotroski ? {score: c.scores.piotroski.filter(x => x[1]).length, of: c.scores.piotroski.length, checks: c.scores.piotroski.map(([check, pass]) => ({check, pass}))} : null, altman_z: round(c.scores?.altman), beneish_m: round(c.scores?.beneish), alarms: c.alarms || [], dupont: c.dupont}),
   raw: (ix, c) => c,
