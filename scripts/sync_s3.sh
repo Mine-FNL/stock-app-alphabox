@@ -23,7 +23,7 @@ ONLY=(--exclude '*' --include 'sharadar/*/tickers.zip' --include 'sharadar/*/sf1
       --include 'sharadar/*/daily.zip' --include 'sharadar/*/events.zip' --include 'sharadar/*/manifest.json'
       --include 'sharadar/*/requests.json' --include 'sharadar/*/fetch-log.jsonl'
       --include 'sharadar/*/sep-delta*' --include 'sharadar/*/daily-delta*'
-      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'chokepoints/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --exclude '*.DS_Store')
+      --include 'yahoo-risk-funds/*' --include 'yahoo-funds/*' --include 'yahoo-crosslist/*' --include 'yahoo-estimates/*' --include 'yahoo-news/*' --include 'yahoo-profile/*' --include 'crypto-stocks/*' --include 'yahoo-options/*' --include 'crypto-perps/*' --include 'liquidation-heatmap/*' --include 'prediction-markets/*' --include 'french-factors/*' --include 'fred/*' --include 'transcripts/*' --include 'chokepoints/*' --include 'sec-nport/*' --include 'sec-8k/*' --include 'sec-form4/*' --include 'sec-13f/*' --include 'finra-short/*' --include 'congress-trades/*' --exclude '*.DS_Store')
 mkdir -p "$RAW"
 case "${1:-}" in
   pull)
@@ -48,6 +48,7 @@ case "${1:-}" in
       aws s3 ls --recursive "$BUCKET/raw/congress-trades/" >> "$LIST" || echo "no congressional trading pulled: raw/congress-trades/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/yahoo-options/" >> "$LIST" || echo "no option quotes pulled: raw/yahoo-options/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/crypto-perps/" >> "$LIST" || echo "no crypto perpetuals pulled: raw/crypto-perps/ is empty, or this key can't list it" >&2
+      aws s3 ls --recursive "$BUCKET/raw/liquidation-heatmap/" >> "$LIST" || echo "no liquidation heatmap data pulled: raw/liquidation-heatmap/ is empty, or this key can't list it" >&2
       aws s3 ls --recursive "$BUCKET/raw/prediction-markets/" >> "$LIST" 2>/dev/null || echo "no prediction markets pulled: raw/prediction-markets/ is empty, or this key can't list it" >&2
       # each Sharadar folder's requests.json says what kind of fetch it was; they are small
       aws s3 sync --only-show-errors --exclude '*' --include '*/requests.json' "$BUCKET/raw/sharadar/" "$RAW/sharadar/"
@@ -71,8 +72,8 @@ EOF2
     done ;;
   push)
     aws s3 sync --only-show-errors "${ONLY[@]}" --include 'sharadar/*/*-p[0-9][0-9].csv' "$RAW/" "$BUCKET/raw/"
-    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps prediction-markets french-factors fred transcripts chokepoints sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
-    here=$(cd "$RAW" && find "${dirs[@]}" -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' -o -name '*.parquet' \) 2>/dev/null | sort)
+    dirs=(); for d in sharadar yahoo-risk-funds yahoo-funds yahoo-crosslist yahoo-estimates yahoo-news yahoo-profile crypto-stocks yahoo-options crypto-perps liquidation-heatmap prediction-markets french-factors fred transcripts chokepoints sec-nport sec-8k sec-form4 sec-13f finra-short congress-trades; do [[ -d "$RAW/$d" ]] && dirs+=("$d"); done
+    here=$(cd "$RAW" && find "${dirs[@]}" -type f \( -name '*.zip' -o -name '*.csv' -o -name '*.gz' -o -name '*.parquet' -o \( -path 'liquidation-heatmap/*' -name '*.json' \) \) 2>/dev/null | sort)
     there=$(aws s3 ls --recursive "$BUCKET/raw/" | awk '{print $4}' | sed 's#^raw/##' | sort)
     missing=$(comm -23 <(echo "$here") <(echo "$there") | grep -c . || true)
     (( missing == 0 )) || { echo "FAILED: $missing files are not on S3" >&2; exit 1; }

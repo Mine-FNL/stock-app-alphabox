@@ -65,7 +65,9 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   `build_predictions.py` (Kalshi and Polymarket next-results expectations added as `pred` to each company's file), `build_congress.py`
   (House and Senate share disclosures added as `cong` to each company's file, plus the home's latest and most-bought feeds), `build_dark.py`
   (FINRA off-exchange volume against daily share volume added as `dark` to each company's file, plus the home's market share and most
-  off-exchange feed), `build_risk_data.py`
+  off-exchange feed), `build_heatmap.py` (liquidation heatmap: stock perpetuals across eight crypto venues, listed options open
+  interest, float and the short squeeze watch in `heatmap.json`), `build_gamma.py` (listed option gamma by strike, float and
+  short interest in `gamma.json`), `build_risk_data.py`
   (daily returns per stock, fund and coin, in 1,024 bundles, and the factor series).
 - `scripts/build_status.py`: the Data page's status.
 - Builders that add to each company JSON after `build_stock_pages.py` (and run in this order in `make data`):
@@ -123,7 +125,9 @@ Mondays: Yahoo, French, and the SEC's bonds when the repository has a `SEC_CONTA
 Sharadar snapshot. Also by hand. Each run: pull from S3 (only what the build reads, chosen by `scripts/pick_raw.py` with the
 builders' own rule), ingest, test, build, switch to the pages of the commit now live, deploy, record the result in the run log. A failed
 run leaves the site as it was. About 17 minutes. Listed option quotes and crypto stock perpetuals are fetched separately after the US close
-(`.github/workflows/options.yml`, Mon-Fri 22:30 UTC) into `raw/yahoo-options/` and `raw/crypto-perps/`, and the next refresh builds them.
+(`.github/workflows/options.yml`, Mon-Fri 22:30 UTC) into `raw/yahoo-options/` and `raw/crypto-perps/`, together with stock
+perpetuals on all crypto venues and Yahoo float shares into `raw/liquidation-heatmap/`, and the next refresh builds them into the
+Options, Liquidation heatmap and Gamma squeeze pages.
 Each refresh also fetches Kalshi and Polymarket's next-results markets into `raw/prediction-markets/` (`make ingest-predictions`).
 Mondays: Yahoo, French, fund facts (when Yahoo is up), and the SEC's bonds when the repository has a `SEC_CONTACT` secret.
 Tuesday to Saturday 10:00 UTC: Sharadar daily prices. The 2nd of the month: a full Sharadar snapshot. Also by hand. Each run:
@@ -157,7 +161,8 @@ policy must be kept the same as `.github/aws-policy.json`; the economy, transcri
   `performance.js`, `debt.js`, `bonds.js` (Bonds page: market-wide bond maturity wall, screener and yield calculator),
   `shipping.js` (Shipping page: chokepoint traffic, vessel mix and comparisons), `markets.js` (Markets page: heat maps,
   movers, factors and breadth), `models.js` (Research Valuation models screen), `vol.js` (the Volatility screen), `options.js` (the Options screen), `margin.js` (the Price screen's liquidation levels),
-  `ipos.html` (the Recent IPOs page), `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
+  `ipos.html` (the Recent IPOs page), `heatmap.html` / `heatmap.js` (Liquidation heatmap), `gamma.html` / `gamma.js`
+  (Gamma squeeze), `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
   `intraday.js` (the Price screen's optional Intraday box: Load intraday/Refresh, tiles, SVG candles and volume in New York
   time, previous-close guide line, plain fallback when the route or feed is unavailable), `transcripts.js` (the Transcripts screen),
   `profile.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js`, `inst.js`, `news.js`, `performance.js`, `debt.js`,

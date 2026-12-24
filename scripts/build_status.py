@@ -28,6 +28,7 @@ SOURCES = [("sharadar", "Sharadar", "Prices, accounts, valuations and 8-K events
            ("crypto-stocks", "Crypto stock listings", "Daily closes of tokenized US stocks and stock perpetuals on Hyperliquid, xStocks, OKX and Binance (Arbitrage page)", "every run", 5),
            ("yahoo-options", "Yahoo option chains", "Listed option quotes for the liquid names on the Options screen: strikes, bid, ask, volume, open interest, implied volatility", "every run", 5),
            ("crypto-perps", "Crypto stock perpetuals", "Open interest, funding, and recent forced liquidations on OKX and Hyperliquid stock perpetuals (Options screen)", "every run", 5),
+           ("liquidation-heatmap", "Liquidation heatmap", "Stock perpetuals on Binance, Bitget, Bybit, Gate, Hyperliquid, KuCoin, MEXC and OKX, and Yahoo float shares (Liquidation heatmap and Gamma squeeze pages)", "every run", 5),
            ("prediction-markets", "Prediction markets", "Kalshi and Polymarket expectations for each company's next quarterly results: earnings, revenue, guidance and results date", "every run", 5),
            ("congress-trades", "Congressional trading", "House and Senate share disclosures: member, ticker, trade date, amount range, disclosure date and filing link", "every run", 5),
            ("yahoo-estimates", "Yahoo estimates", "Analyst estimates, ratings, price targets, next results and dividend dates, and rating changes for US companies", "twice a week", 8),

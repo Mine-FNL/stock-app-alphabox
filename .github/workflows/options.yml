@@ -50,3 +50,8 @@ jobs:
         run: |
           .venv/bin/python scripts/fetch.py perps
           scripts/sync_s3.sh push
+
+      - name: Fetch stock perpetuals on all crypto venues and Yahoo float shares, store them on S3
+        run: |
+          .venv/bin/python scripts/fetch.py heatmap
+          scripts/sync_s3.sh push
