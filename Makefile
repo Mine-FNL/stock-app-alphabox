@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-short ingest-congress ingest-options ingest-perps ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-congress ingest-estimates ingest-news ingest-economy ingest-transcripts ingest-options ingest-perps ingest-predictions fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -19,6 +19,14 @@ ingest-daily:     ## Sharadar's newest prices and valuations (needs NASDAQ_DATA_
 ingest-free: fetch-free  ## fetch the free sources, then store them on S3
 	scripts/sync_s3.sh push
 
+ingest-profile:   ## company profiles for every listed stock from Yahoo (about 45 minutes), then store them on S3
+	$(PY) scripts/fetch.py profile
+	scripts/sync_s3.sh push
+
+ingest-fundsmeta: ## fund facts (fees, size, yield, holdings) from Yahoo, then store them on S3
+	$(PY) scripts/fetch.py fundsmeta
+	scripts/sync_s3.sh push
+
 ingest-bonds:     ## new bond term sheets and fund holdings from the SEC (needs SEC_CONTACT, an email address), then store them on S3
 	$(PY) scripts/fetch.py bonds
 	scripts/sync_s3.sh push
@@ -31,12 +39,32 @@ ingest-form4:     ## insider trading (Form 4) from the SEC, not stored yet (need
 	$(PY) scripts/fetch.py form4 --minutes $(or $(MINUTES),8)
 	scripts/sync_s3.sh push
 
+ingest-13f:       ## institutional holdings (Form 13F) data sets from the SEC, not stored yet (needs SEC_CONTACT), then store them on S3
+	$(PY) scripts/fetch.py 13f
+	scripts/sync_s3.sh push
+
 ingest-short:     ## short interest and short volume from FINRA, not stored yet, then store them on S3
 	$(PY) scripts/fetch.py short
 	scripts/sync_s3.sh push
 
 ingest-congress:  ## House and Senate share disclosures, free, then store them on S3
 	$(PY) scripts/fetch.py congress
+	scripts/sync_s3.sh push
+
+ingest-estimates: ## analyst estimates, ratings, price targets and next event dates from Yahoo, then store them on S3
+	$(PY) scripts/fetch.py estimates
+	scripts/sync_s3.sh push
+
+ingest-news:      ## recent company headlines from Yahoo for the Research News screen, then store them on S3
+	$(PY) scripts/fetch.py news
+	scripts/sync_s3.sh push
+
+ingest-economy:   ## US economy series from the St. Louis Fed's free CSV downloads (yields, rates, inflation, jobs, growth), then store them on S3
+	$(PY) scripts/fetch.py economy
+	scripts/sync_s3.sh push
+
+ingest-transcripts: ## recent earnings-call transcript links from public Motley Fool quote pages for the Research Transcripts screen, then store them on S3
+	$(PY) scripts/fetch.py transcripts --workers 5
 	scripts/sync_s3.sh push
 
 ingest-options:   ## listed option chains from Yahoo for the Options screen (a few minutes, free), then store them on S3
@@ -63,6 +91,10 @@ fetch-free:       ## Yahoo funds and cross-listed companies, crypto stock listin
 data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
+	$(PY) scripts/build_estimates.py
+	$(PY) scripts/build_news.py
+	$(PY) scripts/build_transcripts.py
+	$(PY) scripts/build_profile.py
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py
@@ -70,11 +102,15 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_congress.py
 	$(PY) scripts/build_options.py
 	$(PY) scripts/build_predictions.py
+	$(PY) scripts/build_holders.py
+	$(PY) scripts/build_13f.py
 	$(PY) scripts/build_performance.py
 	$(PY) scripts/build_arbitrage.py
 	$(PY) scripts/build_debt.py
 	$(PY) scripts/build_ipos.py
 	$(PY) scripts/build_risk_data.py
+	$(PY) scripts/build_funds.py
+	$(PY) scripts/build_economy.py
 	$(PY) scripts/build_status.py
 
 serve:            ## run it locally on http://localhost:8800/

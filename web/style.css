@@ -261,6 +261,7 @@ details p { font-size: 14px }
 .tile { padding: 16px 18px }
 .tile b { display: block; font-size: 23px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere }
 .tile span { font-size: 13px; color: var(--muted); display: block; margin-top: 5px }
+@media (min-width: 900px) { .tech-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
 .sum, .note { border-radius: 9px; padding: 12px 16px; margin: 14px 0 }
 .sum { background: var(--tint); border-left: 3px solid var(--s1) }
 .note { background: color-mix(in srgb, var(--amber) 6%, var(--card)); border: 1px solid color-mix(in srgb, var(--amber) 30%, var(--line)) }
@@ -346,6 +347,15 @@ svg[role=img] line[stroke="var(--line)"] { stroke-dasharray: 4 4 }
   .market-chart .pc-ctl .seg:first-child { flex-basis: 100% }
   .market-chart .pc-legend { justify-content: flex-start }
 }
+.intraday-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px }
+.intraday-head h3 { margin: 0 }
+.intraday-body { min-width: 0 }
+.intraday-tiles { margin: 14px 0 10px }
+.intraday-meta { margin: 0 0 6px; overflow-wrap: anywhere }
+.intraday-ext { margin: 0 0 8px; overflow-wrap: anywhere }
+.intraday-ext-item b { font-weight: 580 }
+.intraday-chart { margin: 10px 0 6px; min-width: 0 }
+.intraday-line { margin-top: 8px }
 .pc-btn { font-size: 12px; padding: 4px 8px; min-width: max-content; min-height: 28px; border-radius: 6px; gap: 5px; color: var(--muted); box-shadow: none; border-color: var(--line) }
 .pc-btn .glyph { width: 14px; height: 14px }
 tr.pc-row > td { padding: 0 8px 4px; text-align: left; white-space: normal; background: var(--bg) }
@@ -454,6 +464,19 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .filings { margin-top: 36px }
 .filings .small, .research-tools > .small { max-width: none }
 .filings td:nth-child(2) a { display: inline-block; min-width: 52px }
+.news td { vertical-align: top }
+.news td:nth-child(1), .news td:nth-child(2) { white-space: nowrap }
+@media (max-width: 600px) {
+  .news .scroll { overflow-x: visible; border: 0; border-radius: 0; box-shadow: none }
+  .news table, .news tbody, .news tr, .news td { display: block; width: 100% }
+  .news thead { display: none }
+  .news tbody tr { border-bottom: 1px solid var(--line); padding: 11px 0 }
+  .news tbody tr:last-child { border-bottom: 0 }
+  .news td { padding: 0; border: 0; white-space: normal; text-align: left; min-width: 0 }
+  .news td:nth-child(1), .news td:nth-child(2) { display: inline; white-space: normal }
+  .news td:nth-child(1)::after { content: " · " }
+  .news td:nth-child(3) { margin-top: 4px }
+}
 .filings td:nth-child(2), .watch td:last-child { max-width: 320px; white-space: normal; overflow-wrap: anywhere }
 .filters { margin-block: var(--gap) 24px }
 .filters .set:first-child { margin-top: 0 }
@@ -576,6 +599,20 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .privacy { display: flex; align-items: center; gap: 7px; margin-top: 16px }
 .privacy .glyph { height: 15px; width: 15px }
 .settings { margin: 0 0 26px; padding-bottom: 20px; border-bottom: 1px solid var(--line) }
+/* Holdings & P&L ledger: transaction form and tables. */
+.ledger-form .set { margin: 0 0 12px; gap: 10px 12px; align-items: end }
+.ledger-form .set label { min-width: 96px; flex: 1 1 120px }
+.ledger-form .set label.note-field { flex: 2 1 220px }
+.ledger-form .field, .ledger-form select { width: 100% }
+.ledger-form h2 { margin: 0 0 14px; font-size: 19px }
+.ledger-form .ledger-actions { margin: 0; }
+.ledger-form .ledger-actions .btn { min-height: 36px }
+.ledger-form details { margin: 14px 0 0 }
+.ledger-form textarea { background: var(--soft) }
+.ledger-form textarea:focus { background: var(--card) }
+.ledger-form .note { margin: 8px 0 0 }
+.ledger-empty { padding: var(--pad) }
+.ledger-empty h2 { margin-top: 0 }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 20px 0 26px }
 .card { display: flex; flex-direction: column; gap: 6px }
 .card .ch { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-weight: 550; font-size: 14px }
@@ -590,6 +627,14 @@ tr.pc-row .pc { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gut
 .flag a:hover { color: var(--link) }
 .heat td, .heat th { text-align: center; padding: 6px 7px; font-size: 12px; min-width: 44px }
 .heat td:first-child, .heat th:first-child { text-align: left; font-weight: 600 }
+.season-heat { max-height: 450px; overflow-y: auto; overscroll-behavior: contain }
+.season-heat table.heat :is(td, th) { padding: 6px 8px; min-width: 56px }
+.season-heat thead th { position: sticky; top: 0; z-index: 1 }
+.season-heat thead th:first-child { left: 0; z-index: 2 }
+.season-heat tbody th { position: sticky; left: 0; z-index: 1; background: var(--card); color: var(--fg); box-shadow: 1px 0 var(--line) }
+.season-heat td.na { color: var(--muted); font-size: 10px; font-weight: 500 }
+.season-heat td.mtd { outline: 1px dashed var(--muted); outline-offset: -3px }
+.season-heat .mtd-tag { display: block; font-size: 8px; line-height: 1.15; letter-spacing: .04em; font-weight: 620; color: var(--muted) }
 .sl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.2fr) 58px; gap: 10px; align-items: center; font-size: 14px; margin: 10px 0 }
 .sl input { width: 100% }
 .sl b { text-align: right; font-variant-numeric: tabular-nums }
@@ -957,4 +1002,155 @@ tr.opt-high td:first-child { box-shadow: inset 3px 0 var(--s2) }
   .opt-ctl { gap: 10px 12px }
   .opt-ctl select { max-width: 150px }
   .opt-settings .seg button { padding-inline: 10px }
+}
+
+/* Rankings: Funds & ETFs. */
+.fund-filters .field { width: 230px }
+.fund-filters .btn { margin-left: 0 }
+.fund-filters .fund-clear { margin-left: auto }
+.fund-filters .fund-clear[hidden] + .fund-csv { margin-left: auto }
+.fund-row { cursor: pointer }
+.funds > table > tbody > tr.fund-row:hover { background: var(--soft) }
+.funds > table > tbody > tr.fund-detail-row:hover { background: transparent }
+.funds th:first-child { min-width: 214px }
+.fund-cell { display: flex; align-items: flex-start; gap: 8px }
+.fund-cell .pf-pick { flex: none; margin: 4px 0 0 }
+.funds .pf-pick[aria-pressed=true] { background: var(--primary); border-color: var(--primary) }
+.fund-toggle { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0 }
+.fund-tick { display: inline-flex; align-items: center; gap: 4px; color: var(--link) }
+.fund-tick b { font-weight: 650 }
+.fund-toggle:hover .fund-tick b { text-decoration: underline; text-underline-offset: 3px }
+.fund-caret { display: inline-block; width: 9px; color: var(--muted); font-size: 11px }
+.fund-long { font-weight: 400; line-height: 1.25; white-space: normal; text-wrap: pretty; max-width: 190px; overflow-wrap: anywhere }
+.fund-detail-row > td { padding: 0 8px 12px; text-align: left; white-space: normal; background: var(--bg) }
+.fund-detail { position: sticky; left: 0; max-width: calc(100vw - 2 * var(--gutter) - 18px); min-width: 0; text-align: left; white-space: normal }
+.fund-detail .box { min-width: 0 }
+.fund-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 18px; margin: 2px 0 16px; padding: 0 }
+.fund-fact { min-width: 0 }
+.fund-fact-wide { grid-column: span 2 }
+.fund-fact dt { margin: 0; font-size: 12px; color: var(--muted) }
+.fund-fact dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.fund-top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; margin-bottom: 16px; align-items: start }
+.fund-top > .box { margin: 0 }
+.fund-range { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 6px }
+.fund-range h3 { margin: 0 }
+.fund-range .seg { margin: 0 }
+.fund-detail .two { margin: 0; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) }
+.fund-detail .two > .box { margin: 0 }
+.fund-detail .scroll { margin-top: 8px }
+.fund-detail .scroll td.l { white-space: normal; min-width: 150px }
+.fund-sub { margin: 14px 0 6px; font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted) }
+.fund-mix .fund-sub:first-of-type { margin-top: 10px }
+.fund-compare { margin: 22px 0 6px }
+.fund-compare h2 { margin: 0 0 10px; font-size: 19px }
+.fund-compare .box { margin: 0 0 4px }
+.fund-cmp-head { display: inline-flex; align-items: center; gap: 4px }
+.fund-remove { background: none; border: 0; padding: 0 3px; color: var(--muted); font: inherit; font-size: 17px; line-height: 1; cursor: pointer }
+.fund-remove:hover { color: var(--bad) }
+@media (max-width: 760px) {
+  .fund-top { grid-template-columns: 1fr }
+  .fund-filters .field { width: 100% }
+  .fund-filters label:has(input), .fund-filters label:has(select) { flex: 1 1 100% }
+  .fund-filters .btn { margin-left: 0 }
+  .fund-filters .fund-clear { margin-left: 100% }
+  .fund-filters .fund-clear[hidden] + .fund-csv { margin-left: 0 }
+  .fund-long { max-width: 150px }
+  .fund-fact-wide { grid-column: auto }
+}
+@media print {
+  .fund-filters, .fund-remove, .fund-range .seg { display: none !important }
+  .fund-top { grid-template-columns: 1fr 1fr }
+}
+
+/* Rankings: Calendar. */
+.cal-filters .field { width: 230px }
+.cal-filters .btn { margin-left: 0 }
+.cal-filters .cal-clear { margin-left: auto }
+.cal-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 2px 0 8px }
+.cal-control { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100% }
+.cal-label { font-size: 13px; font-weight: 540; color: var(--muted); white-space: nowrap }
+.cal-controls .seg { margin: 0 }
+.cal-group { margin: 22px 0 0 }
+.cal-date { margin: 0 0 7px; font-size: 17px; letter-spacing: -.02em }
+.cal-scroll { margin: 0 }
+.cal-table td, .cal-table th { vertical-align: top }
+.cal-table td { white-space: normal }
+.cal-table th:nth-child(1), .cal-table td:nth-child(1),
+.cal-table th:nth-child(2), .cal-table td:nth-child(2),
+.cal-table th:nth-child(4), .cal-table td:nth-child(4) { width: 1% }
+.cal-table td:nth-child(1) { white-space: nowrap; font-variant-numeric: tabular-nums }
+.cal-table th:nth-child(2), .cal-table td:nth-child(2),
+.cal-table th:nth-child(3), .cal-table td:nth-child(3) { text-align: left }
+.cal-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap }
+.cal-earnings { color: var(--link); background: color-mix(in srgb, var(--s1) 13%, var(--card)) }
+.cal-exdiv { color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, var(--card)) }
+.cal-dividend { color: var(--good); background: color-mix(in srgb, var(--good) 13%, var(--card)) }
+.cal-company a { font-weight: 650 }
+.cal-name { display: block; margin-top: 1px; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: normal; overflow-wrap: anywhere }
+.cal-time { white-space: nowrap !important }
+.cal-est { display: block; font-size: 12px; color: var(--muted) }
+@media (max-width: 760px) {
+  .cal-filters .field { width: 100% }
+  .cal-filters label:has(input), .cal-filters label:has(select) { flex: 1 1 100% }
+  .cal-filters .cal-clear { margin-left: 0 }
+  .cal-control { flex-basis: 100%; flex-wrap: wrap }
+  .cal-control .seg { margin-top: 0 }
+  .cal-table td, .cal-table th { padding-inline: 8px }
+/* Rankings: Economy. */
+.econ-tiles { margin: 18px 0 4px }
+.econ-tiles .tile b { font-size: 22px }
+.tile .econ-meta { font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums }
+.econ-box { margin-top: 16px }
+.econ-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: var(--gap); margin: 16px 0 }
+.econ-charts > .box { margin: 0 }
+.econ-charts + .econ-box { margin-top: 16px }
+.econ-box .scroll { margin-top: 10px }
+.econ-box .scroll th:first-child, .econ-box .scroll td:first-child { white-space: normal; text-wrap: pretty; min-width: 130px }
+.econ-box .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.econ-box > .muted.small:first-of-type { margin-top: 0 }
+@media (max-width: 560px) {
+  .econ-tiles .tile b { font-size: 20px }
+}
+
+/* Watchlist: alerts, calendar reminders and sync. */
+.alerts-title { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 28px 0 10px }
+.alerts-title h2 { margin: 0 }
+.alerts-fired { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--gap); margin: 12px 0 }
+.alerts-fired .box { margin: 0; padding: 16px 18px; border-left: 3px solid var(--amber) }
+.alert-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap }
+.alert-top h3 { margin: 0; display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap }
+.alert-top h3 a { text-decoration: none }
+.alert-reason { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 12px; flex-wrap: wrap; margin: 8px 0 4px; font-size: 15px }
+.alert-figure { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap }
+.alert-rule { margin: 0 0 10px; text-wrap: pretty }
+.alert-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px }
+.alert-act .btn { min-height: 34px; padding: 5px 11px; font-size: 13px }
+.alerts-box { margin-top: 12px }
+.alerts-box h3 { margin: 18px 0 4px }
+.notif-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap }
+.notif-row .muted { flex: 1 1 260px; min-width: 0; margin: 0; text-wrap: pretty }
+.alert-form { margin: 8px 0 4px; align-items: end }
+.alert-form select { min-width: 132px }
+.alert-form .field { width: 120px }
+.alert-form .muted { align-self: center; min-width: 0 }
+.alert-rules { display: grid; margin-top: 4px }
+.alert-rule-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--line) }
+.alert-rule-row:first-child { border-top: 0 }
+.alert-rule-text { font-size: 14px; min-width: 0; overflow-wrap: anywhere }
+.alert-rule-actions { display: flex; gap: 6px; flex: none }
+.alert-rule-actions .btn { min-height: 32px; padding: 4px 10px; font-size: 13px }
+.alert-buttons { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap }
+.cal-reminders .set { margin: 10px 0 }
+.cal-reminders .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.sync-box { margin-top: 12px }
+.sync-box .set { margin: 12px 0 }
+.sync-box textarea { min-height: 96px; background: var(--soft) }
+.sync-box .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.sync-msg { align-self: center; text-wrap: pretty }
+@media (max-width: 560px) {
+  .alert-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .alert-form label, .alert-form select, .alert-form .field { width: 100%; min-width: 0 }
+  .alert-form .muted, .alert-form .btn { grid-column: 1 / -1 }
+  .alert-rule-row { align-items: flex-start }
+  .sync-actions .btn { flex: 1 1 auto }
 }

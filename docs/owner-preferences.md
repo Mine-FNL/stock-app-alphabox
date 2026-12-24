@@ -61,6 +61,14 @@ and add the answer here afterwards. All dates are 2026.
   **rules only** (no LLM), backfilled one year, run on GitHub Actions (12-23).
 - **Watchlist with updates:** "it would be nice to have an easy place to access or get updates on it" → a Watchlist tab with a
   count of what's new (12-23). **No alerts for now** (no email or push; 12-23): the count on the tab is the only notice.
+- **Local-first workarounds approved (12-24):** owner asked for practical workarounds for alerts and cross-device use without
+  accounts or a server. Approved: per-company alert rules stored in the browser and checked when the Watchlist page is opened,
+  browser notifications enabled only by a button click (new alerts only, no background check), an `.ics` calendar export of
+  watchlist events for phone reminders, and a manual **Sync & backup** sync code or `.json` backup file to move personal data
+  between devices. Still **no accounts, no server, no email or background push**. Alerts stay in an "Alerts triggered" section
+  until acknowledged and re-trigger only on new data (later day, crossing again, new filing/event, lens move). Sync covers the
+  explicitly listed personal keys (watchlist, notes, screens, recent lookups, seen/alert state, alerts, chart choices, risk
+  settings and saved portfolios), not unrelated keys; the sync code is readable, not encrypted.
 
 ## Prices and charts
 
@@ -84,10 +92,14 @@ and add the answer here afterwards. All dates are 2026.
 - **Overview is a bird's eye view** ("I want something easier to see birds eye view, for Overview", 12-23): pictures before words. One
   strip of key numbers, the holdings as tiles (size: share of the account, colour: risk for that size), then two small charts.
 - **The portfolio never leaves the browser.**
+- **Local portfolio tracking in the browser is wanted** (owner, 2026-12-24): a Holdings & P&L ledger on Portfolio risk keeps
+  transactions for each tracked portfolio in localStorage, with first-in, first-out cost basis, latest-close profit, CSV
+  import/export and a button to fill the portfolio risk box with net shares. This reverses the earlier decision that
+  **portfolio monitoring and execution stay in the trading project** (owner, 2026-12-23) for local tracking only: still no
+  server, no accounts, and no execution recommendations. The watchlist stays for research, not monitoring.
 - **Longer-term direction** (12-19, said of the trading project's stack): exploratory research → risk management → portfolio
-  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers the first two.
-  **Portfolio monitoring and execution stay in the trading project** (owner, 2026-12-23); the watchlist here is for research,
-  not monitoring.
+  monitoring → execution recommendation → a decision process for a board / humans. The stock app covers research, risk and
+  local portfolio tracking; execution stays in the trading project.
 
 ## Data
 

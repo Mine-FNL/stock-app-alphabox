@@ -1,0 +1,266 @@
+"""The Economy screen's data: FRED CSV parsing and fetch, YoY and change sums, the yield curve, the builder and the page's JS formats."""
+import datetime as dt
+import gzip
+import importlib.util
+import json
+import pathlib
+import subprocess
+import sys
+import urllib.error
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+from stockapp import economy  # noqa: E402
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+BE = load("build_economy", "scripts/build_economy.py")
+PR = load("pick_raw", "scripts/pick_raw.py")
+
+
+# --- CSV parsing and fetch ---
+
+def test_parse_csv_skips_blank_dot_bad_and_keeps_dates():
+    text = ("observation_date,DGS10\n2026-12-17,4.99\n2026-12-18,.\n2026-12-19,\n"
+            "2026-12-21,5.02\n2026-12-22, 5.02 \nnot-a-date,4.0\n2026-12-23,abc\n2026-12-24,nan\n")
+    assert economy.parse_csv(text) == (["2026-12-17", "2026-12-21", "2026-12-22"], [4.99, 5.02, 5.02])
+    assert economy.parse_csv("") == ([], [])
+    with pytest.raises(ValueError):
+        economy.parse_csv("only_one_column\n2026-12-01")
+
+
+def test_get_series_retries_transient_errors_and_trims_to_five_years(monkeypatch):
+    calls = []
+    csv_text = ("observation_date,DGS10\n2019-01-02,2.50\n2026-12-21,5.02\n2026-12-22,.\n2026-12-23,5.10\n")
+
+    def fake_read(sid, timeout):
+        calls.append(sid)
+        if len(calls) == 1:
+            raise urllib.error.URLError("temporary")
+        return csv_text
+    monkeypatch.setattr(economy, "_read", fake_read)
+    monkeypatch.setattr(economy.time, "sleep", lambda s: None)
+    rec = economy.get_series("DGS10", today=dt.date(2026, 12, 24), retries=1)
+    assert len(calls) == 2
+    assert rec["dates"] == ["2026-12-21", "2026-12-23"] and rec["values"] == [5.02, 5.1]
+    assert rec["name"] == "10-year Treasury yield" and rec["unit"] == "percent" and rec["freq"] == "daily"
+
+
+def test_get_series_404_fails_without_retry_and_monthly_keeps_six_years(monkeypatch):
+    calls = []
+
+    def missing(sid, timeout):
+        calls.append(sid)
+        raise urllib.error.HTTPError("https://fred.stlouisfed.org/", 404, "Not Found", {}, None)
+    monkeypatch.setattr(economy, "_read", missing)
+    monkeypatch.setattr(economy.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        economy.get_series("GOLDAMGBD228NLBM", today=dt.date(2026, 12, 24), retries=2)
+    assert len(calls) == 1
+
+    text = "observation_date,CPIAUCSL\n2020-10-01,0.5\n2020-12-01,1.0\n2021-01-01,2.0\n2026-11-01,3.0\n"
+    monkeypatch.setattr(economy, "_read", lambda sid, timeout: text)
+    rec = economy.get_series("CPIAUCSL", today=dt.date(2026, 12, 24))
+    assert rec["dates"] == ["2020-12-01", "2021-01-01", "2026-11-01"]     # six years for monthly YoY bases, not five
+
+
+def test_fetch_saves_partial_snapshot_and_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(economy.stockapp, "RAW", tmp_path)
+
+    def fake_series(sid, today=None, retries=2, timeout=30.0):
+        if sid == "DGS2":
+            raise RuntimeError("HTTP 404")
+        meta = economy.SERIES[sid]
+        return {"id": sid, "name": meta["name"], "unit": meta["unit"], "freq": meta["freq"], "group": meta["group"],
+                "dates": ["2026-12-21", "2026-12-22"], "values": [4.0, 4.1]}
+    monkeypatch.setattr(economy, "get_series", fake_series)
+    folder = economy.fetch(series=["DGS1MO", "DGS2", "DGS10"], captured="20261224T0500Z", today=dt.date(2026, 12, 24))
+    assert folder == tmp_path / "fred/20261224T0500Z"
+    payload = json.loads(gzip.decompress((folder / "economy.json.gz").read_bytes()))
+    assert payload["fetched"] == "20261224T0500Z" and payload["v"] == 1
+    assert set(payload["series"]) == {"DGS1MO", "DGS10"} and set(payload["errors"]) == {"DGS2"}
+    assert payload["series"]["DGS10"]["values"] == [4.0, 4.1]
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert set(manifest["files"]) == {"economy.json.gz"}
+    assert len(manifest["files"]["economy.json.gz"]["sha256"]) == 64
+
+
+def test_fetch_raises_and_stores_nothing_when_every_series_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(economy.stockapp, "RAW", tmp_path)
+    monkeypatch.setattr(economy, "get_series", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    with pytest.raises(economy.stockapp.Empty):
+        economy.fetch(series=["DGS10"], captured="20261224T0500Z")
+    assert not (tmp_path / "fred").exists()
+
+
+# --- YoY, change, GDP and the curve ---
+
+def test_yoy_dates_changes_and_annualized_gdp():
+    monthly = [("2025-01-01", 100.0), ("2025-02-01", 101.0), ("2026-01-01", 102.0), ("2026-02-01", 103.02)]
+    yoy = BE.yoy_pairs(monthly)
+    assert yoy[0][0] == "2026-01-01" and yoy[0][1] == pytest.approx(2.0)
+    assert yoy[1][0] == "2026-02-01" and yoy[1][1] == pytest.approx(2.0)
+    assert BE.yoy_pairs([("2025-01-01", 100.0), ("2025-03-01", 110.0), ("2026-03-01", 121.0)]) == [
+        ("2026-03-01", pytest.approx(10.0))]
+    pay = [("2026-09-01", 159000.0), ("2026-10-01", 159100.0), ("2026-11-01", 159250.0)]
+    assert BE.change_pairs(pay, 1, 1000.0) == [("2026-10-01", pytest.approx(100000.0)), ("2026-11-01", pytest.approx(150000.0))]
+    gdp = [("2026-01-01", 100.0), ("2026-04-01", 101.0), ("2026-07-01", 102.01)]
+    q = BE.annualized_qoq_pairs(gdp)
+    assert q[0][0] == "2026-04-01" and q[0][1] == pytest.approx((1.01 ** 4 - 1) * 100)
+    assert q[1][1] == pytest.approx((1.01 ** 4 - 1) * 100)
+    assert BE.add_months("2024-02-29", -12) == dt.date(2023, 2, 28)
+    assert BE.add_months("2026-12-22", -1).isoformat() == "2026-11-22"
+
+
+def test_curve_at_uses_nearest_earlier_date_and_nulls_stale_tenors():
+    maps = {
+        "DGS2": {"2026-11-13": 4.2, "2026-12-22": 4.9},
+        "DGS10": {"2026-11-13": 4.5, "2026-12-22": 5.02},
+        "DGS5": {"2026-11-13": 4.4, "2026-12-22": 4.86},
+        "DGS1": {"2026-11-13": 4.3, "2026-12-18": 4.74},        # four days old: used within the week
+        "DGS30": {"2026-11-13": 5.3, "2026-10-01": 5.25},       # over a week old on 22 Dec: null
+    }
+    latest = BE.curve_at(maps, "2026-12-22")
+    assert latest["date"] == "2026-12-22"
+    assert latest["values"]["10Y"] == 5.02 and latest["values"]["2Y"] == 4.9 and latest["values"]["5Y"] == 4.86
+    assert latest["values"]["1Y"] == 4.74 and latest["values"]["30Y"] is None and latest["values"]["1M"] is None
+    earlier = BE.curve_at(maps, "2026-11-22")
+    assert earlier["date"] == "2026-11-13" and earlier["values"]["30Y"] == 5.3 and earlier["values"]["10Y"] == 4.5
+    assert BE.curve_at(maps, "2020-01-01") is None
+
+
+def snapshot_folder(tmp_path, series):
+    folder = tmp_path / "raw/fred/20261224T0500Z"
+    folder.mkdir(parents=True)
+    payload = {"v": 1, "fetched": "20261224T0500Z", "source": "test", "series": series, "errors": {}}
+    (folder / "economy.json.gz").write_bytes(gzip.compress(json.dumps(payload).encode(), mtime=0))
+    return tmp_path / "raw/fred"
+
+
+def sample_series():
+    def s(sid, dates, values):
+        meta = economy.SERIES[sid]
+        return {"id": sid, "name": meta["name"], "unit": meta["unit"], "freq": meta["freq"], "group": meta["group"],
+                "dates": dates, "values": values}
+    return {
+        "DGS10": s("DGS10", ["2025-12-22", "2026-11-20", "2026-12-21", "2026-12-22"], [4.17, 4.92, 4.99, 5.02]),
+        "DGS2": s("DGS2", ["2025-12-22", "2026-11-20", "2026-12-21", "2026-12-22"], [3.44, 4.63, 4.85, 4.85]),
+        "T10Y2Y": s("T10Y2Y", ["2026-12-22", "2026-12-23"], [0.1, 0.17]),
+        "DFF": s("DFF", ["2026-12-21", "2026-12-22"], [4.14, 4.14]),
+        "CPIAUCSL": s("CPIAUCSL", ["2024-11-01", "2025-11-01", "2026-11-01"], [100.0, 102.0, 105.0]),
+        "UNRATE": s("UNRATE", ["2026-10-01", "2026-11-01"], [4.1, 4.0]),
+        "PAYEMS": s("PAYEMS", ["2026-09-01", "2026-10-01", "2026-11-01"], [159000.0, 159100.0, 159209.0]),
+        "GDPC1": s("GDPC1", ["2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01"], [100.0, 101.0, 102.0, 103.02]),
+        "BAA10Y": s("BAA10Y", ["2019-01-02", "2025-12-01", "2026-12-22"], [2.0, 1.5, 1.58]),
+        "VIXCLS": s("VIXCLS", ["2026-10-01", "2026-10-02"], [20.0, 21.0]),       # stale for a daily series
+    }
+
+
+def test_build_writes_curve_indicators_histories_and_staleness(tmp_path):
+    raw = snapshot_folder(tmp_path, sample_series())
+    out, used = BE.build(raw_folder=raw)
+    assert used is not None and used.parent.name == "20261224T0500Z"
+    assert out["fetched"] == "2026-12-24" and out["as_of"] == "2026-12-23"
+    assert "VIXCLS" in out["stale"]
+    curve = out["curve"]
+    assert curve["latest"]["date"] == "2026-12-22"
+    assert curve["latest"]["values"]["10Y"] == 5.02 and curve["latest"]["values"]["2Y"] == 4.85
+    assert curve["latest"]["values"]["1M"] is None and len(curve["tenors"]) == 11
+    assert curve["month_ago"]["date"] == "2026-11-20" and curve["month_ago"]["values"]["10Y"] == 4.92
+    assert curve["year_ago"]["date"] == "2025-12-22" and curve["year_ago"]["values"]["2Y"] == 3.44
+    ind = out["indicators"]
+    assert ind["fed_funds"]["value"] == 4.14 and ind["fed_funds"]["change"] == 0.0
+    assert ind["spread_10y_2y"]["value"] == 0.17 and ind["spread_10y_2y"]["prior"] == 0.1
+    assert ind["spread_10y_2y"]["unit"] == "percentage points" and ind["spread_10y_2y"]["freq"] == "daily"
+    assert ind["cpi_yoy"]["value"] == pytest.approx(2.94) and ind["cpi_yoy"]["prior"] == pytest.approx(2.0)
+    assert ind["cpi_yoy"]["date"] == "2026-11-01" and ind["cpi_yoy"]["unit"] == "percent"
+    assert ind["unemployment"]["value"] == 4.0 and ind["unemployment"]["prior"] == 4.1 and ind["unemployment"]["change"] == -0.1
+    assert ind["payrolls"]["value"] == 109000 and ind["payrolls"]["prior"] == 100000 and ind["payrolls"]["unit"] == "jobs"
+    assert ind["gdp_growth"]["value"] == pytest.approx(4.1, abs=0.1) and ind["gdp_growth"]["freq"] == "quarterly"
+    assert ind["credit_spread"]["value"] == 1.58 and ind["vix"]["stale"] is True
+    assert ind["core_cpi_yoy"]["value"] is None and ind["pce_yoy"]["value"] is None     # dash, never zero
+    assert ind["core_cpi_yoy"]["prior"] is None and ind["core_cpi_yoy"]["change"] is None
+    assert "credit_spread" in out["series"] and "cpi_yoy" in out["series"] and "unemployment" in out["series"]
+    cred = out["series"]["credit_spread"]
+    assert cred["dates"][-1] == "2026-12-22" and cred["values"][-1] == 1.58 and "2019-01-02" not in cred["dates"]
+    assert out["series"]["cpi_yoy"]["dates"] == ["2025-11-01", "2026-11-01"]
+    json.dumps(out, allow_nan=False)
+
+
+def test_build_without_raw_and_main_output(tmp_path, monkeypatch, capsys):
+    out, used = BE.build(raw_folder=tmp_path / "missing")
+    assert out is None and used is None
+    monkeypatch.setattr(BE.stockapp, "RAW", tmp_path / "raw")
+    monkeypatch.setattr(BE.stockapp, "DERIVED", tmp_path / "derived")
+    dest = tmp_path / "derived/stock-lookup/site/economy.json"
+    dest.parent.mkdir(parents=True)
+    dest.write_text("{}")
+    BE.main()
+    assert "no economy data stored: economy left out" in capsys.readouterr().err
+    assert not dest.exists()
+    snapshot_folder(tmp_path, sample_series())
+    BE.main()
+    assert "economy to 2026-12-23" in capsys.readouterr().out
+    data = json.loads(dest.read_text())
+    assert data["curve"]["latest"]["values"]["10Y"] == 5.02
+    assert dest.stat().st_size < 1_000_000
+
+
+def test_pick_raw_takes_newest_fred_folder_and_status_lists_source():
+    s3 = {d: {} for d in PR.DATASETS}
+    assert "fred" in PR.DATASETS
+    s3["fred"] = {"20261201T0000Z": {"economy.json.gz": 10, "manifest.json": 1},
+                  "20261224T0500Z": {"economy.json.gz": 12, "manifest.json": 1}}
+    want = PR.pick(s3)
+    assert want["fred/20261224T0500Z"] == {"*"} and "fred/20261201T0000Z" not in want
+    BS = load("build_status", "scripts/build_status.py")
+    assert any(s[0] == "fred" for s in BS.SOURCES)
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="needs node")
+def test_js_formatting_summary_and_curve_rows():
+    js = r"""
+const vm = require("vm"), fs = require("fs");
+const ctx = {document: {querySelector: () => null}, console};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync("web/ui.js", "utf8"), ctx);
+vm.runInContext(fs.readFileSync("web/economy.js", "utf8"), ctx);
+const E = vm.runInContext("ECONOMY", ctx);
+const data = {as_of: "2026-12-23", curve: {
+  tenors: [["10Y", "10 years"], ["2Y", "2 years"], ["30Y", "30 years"]],
+  latest: {date: "2026-12-22", values: {"10Y": 5.02, "2Y": 4.85, "30Y": 5.41}},
+  month_ago: {date: "2026-11-20", values: {"10Y": 4.92, "2Y": 4.63, "30Y": null}},
+  year_ago: null}, stale: []};
+console.log(JSON.stringify({
+  pct: E.format("percent", 4.14, 2), missing: E.format("percent", null, 2),
+  points: E.format("percentage points", -0.17, 2), jobs: E.format("jobs", -6000, 0),
+  oil: E.format("dollars a barrel", 86.64, 2),
+  changePct: E.formatChange({unit: "percent", change: 0.1, decimals: 2}),
+  changeJobs: E.formatChange({unit: "jobs", change: -150000, decimals: 0}),
+  changePts: E.formatChange({unit: "percentage points", change: -0.05, decimals: 2}),
+  dateM: E.dateLabel("2026-11-01", "monthly"), dateQ: E.dateLabel("2026-07-01", "quarterly"),
+  dateD: E.dateLabel("2026-12-22", "daily"),
+  summary: E.summary(data), emptySummary: E.summary({as_of: "2026-12-23"}),
+  rows: E.curveRows(data)
+}));
+"""
+    out = json.loads(subprocess.run(["node", "-e", js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert out["pct"] == "4.14%" and out["missing"] == "–"
+    assert out["points"] == "−0.17 points" and out["jobs"] == "−6,000 jobs" and out["oil"] == "$86.64"
+    assert out["changePct"] == "+0.10 points" and out["changeJobs"] == "−150,000 jobs"
+    assert out["changePts"] == "−0.05 points"
+    assert out["dateM"] == "Nov 2026" and out["dateQ"] == "Q3 2026" and out["dateD"] == "22 Dec 2026"
+    assert out["summary"] == "10-year Treasury 5.02%, 2-year 4.85%, spread +0.17 points"
+    assert out["emptySummary"] == "Latest readings to 23 Dec 2026"
+    assert out["rows"] == [["10 years", "5.02%", "4.92%", "–"],
+                           ["2 years", "4.85%", "4.63%", "–"],
+                           ["30 years", "5.41%", "–", "–"]]

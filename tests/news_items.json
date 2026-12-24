@@ -1,0 +1,33 @@
+[
+  {
+    "id": "7e9b2d0c-1f6e-4c2a-9c44-2a1f4b6d8e01",
+    "content": {
+      "id": "7e9b2d0c-1f6e-4c2a-9c44-2a1f4b6d8e01",
+      "contentType": "STORY",
+      "title": "Apple lifts quarterly dividend and adds $100 billion to buyback",
+      "summary": "A longer article summary that is not stored.",
+      "pubDate": "2026-12-23T18:45:00Z",
+      "provider": {"displayName": "Reuters", "url": "https://www.reuters.com", "sourceId": "reuters"},
+      "canonicalUrl": {"url": "https://finance.yahoo.com/news/apple-dividend-buyback-184500001.html", "site": "finance"},
+      "clickThroughUrl": {"url": "https://finance.yahoo.com/news/apple-dividend-buyback-184500001.html"},
+      "thumbnail": {"resolutions": [{"url": "https://media.zenfs.com/example.jpg", "width": 480, "height": 320}]},
+      "relatedTickers": ["AAPL", "GOOGL"]
+    }
+  },
+  {
+    "uuid": "129194a4-477d-3fd7-9e34-c72c7bf369a9",
+    "title": "Crown Crafts slips after quarterly sales fall",
+    "publisher": "Zacks",
+    "link": "https://finance.yahoo.com/markets/stocks/articles/crws-stock-slips-150200065.html",
+    "providerPublishTime": 1794927720,
+    "type": "STORY",
+    "thumbnail": {"resolutions": [{"url": "https://media.zenfs.com/thumb.jpg", "width": 140, "height": 140}]},
+    "relatedTickers": ["CRWS", "^GSPC"]
+  },
+  {
+    "uuid": "flat-no-publisher",
+    "title": "Microsoft signs a cloud capacity agreement",
+    "link": "https://finance.yahoo.com/news/microsoft-cloud-090000002.html",
+    "providerPublishTime": 1798100000
+  }
+]

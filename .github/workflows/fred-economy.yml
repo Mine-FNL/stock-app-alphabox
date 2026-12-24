@@ -1,0 +1,56 @@
+# US economy series from the St. Louis Fed's public CSV downloads (FRED; free, no key): Treasury constant-maturity yields
+# across the curve, curve and credit spreads, the effective fed funds rate, inflation, unemployment, payrolls, real GDP,
+# industrial production, the VIX and WTI crude oil. Weekly, Saturday 05:00 UTC, so Saturday's refresh (refresh.yml) builds
+# them into the Economy tab on Rankings. Stores raw/fred/<UTC time>/economy.json.gz and manifest.json on S3.
+# Needs the AWS secrets only. The key needs raw/fred/* in its policy (.github/aws-policy.json).
+name: Fetch economy data
+
+on:
+  schedule:
+    - cron: "0 5 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: fred-economy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the scripts)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Fetch the economy series and store them on S3
+        run: make ingest-economy
+
+      # kept a week, so a fetch S3 refused isn't lost
+      - name: Keep the fetch with the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fred-economy
+          path: data/raw/fred/
+          retention-days: 7
+          if-no-files-found: ignore

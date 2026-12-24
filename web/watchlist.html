@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Watchlist · AlphaBox</title>
-<meta name="description" content="Your watchlist: what changed since your last visit, how each company has moved, and its recent filings.">
+<meta name="description" content="Your watchlist: alerts, what changed since your last visit, how each company has moved, its recent filings, and sync.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -19,10 +19,12 @@
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
 <script src="find.js"></script>
+<script src="alerts.js"></script>
+<script src="sync.js"></script>
 <script src="watchlist.js"></script>
 <script>
 "use strict";
-// The watchlist (watchlist.js): what changed since your last visit, your companies and their recent filings.
+// The watchlist (watchlist.js): alerts, what changed since your last visit, your companies, recent filings, calendar export and sync.
 start(() => { tipOff(); WATCH.page(); scrollTo(0, 0); });
 </script>
 </body></html>
