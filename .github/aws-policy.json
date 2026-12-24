@@ -32,6 +32,7 @@
             "raw/sec-13f/*",
             "raw/finra-short/*",
             "raw/congress-trades/*",
+            "raw/yahoo-world/*",
             "stock-app/status/*"
           ]
         }
@@ -67,6 +68,7 @@
         "arn:aws:s3:::trading-data-264663828013/raw/sec-13f/*",
         "arn:aws:s3:::trading-data-264663828013/raw/finra-short/*",
         "arn:aws:s3:::trading-data-264663828013/raw/congress-trades/*",
+        "arn:aws:s3:::trading-data-264663828013/raw/yahoo-world/*",
         "arn:aws:s3:::trading-data-264663828013/stock-app/status/*"
       ]
     }

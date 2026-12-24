@@ -136,7 +136,7 @@ const APP = "AlphaBox";
   let gm = nav.querySelector('a[href="gamma.html"]');
   if (!gm) { gm = h("a", {href: "gamma.html"}, "Gamma"); hm.after(gm); }
   // no Arbitrage tab for now (owner, 2026-12-23): the page stays at arbitrage.html
-  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "heatmap.html": "chart", "gamma.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio"};
+  const pages = {"./": "research", "company.html": "report", "watchlist.html": "star", "rankings.html": "rankings", "markets.html": "chart", "bonds.html": "layers", "shipping.html": "globe", "ipos.html": "rising", "heatmap.html": "chart", "gamma.html": "layers", "arbitrage.html": "exchange", "macro.html": "filters", "risk.html": "portfolio", "world.html": "globe"};
   for (const a of nav.querySelectorAll("a:not(.brand)")) a.prepend(glyph(pages[a.getAttribute("href")]));
   const find = document.querySelector(".find");
   if (find) {

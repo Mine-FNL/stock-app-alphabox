@@ -1,0 +1,47 @@
+# World markets, the US dollar, Treasury yields and commodities, fetched after the US market closes so the newest close is
+# in. The next Refresh data run (refresh.yml) builds them into the site: this job only fetches the raw data.
+#   Mon-Fri 22:30 UTC   after the 16:00 New York close (winter 21:00 UTC, summer 20:00 UTC)
+#   by hand             Actions > Fetch world markets > Run workflow
+name: Fetch world markets
+
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: world
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the upload script)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Fetch world markets, the dollar, Treasury yields and commodities, store them on S3
+        run: |
+          .venv/bin/python scripts/fetch.py world
+          scripts/sync_s3.sh push

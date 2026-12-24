@@ -11,7 +11,7 @@ Crypto listings (raw/crypto-stocks/) are pulled like Yahoo's folders: the newest
 or the pages of a fetch whose requests.json gives "names" as a count), then every daily fetch after it that holds the table
 (requests.json "since" names it, files <table>-delta*); for Yahoo (funds, fund facts, cross-listed companies, estimates, news, profiles),
 crypto listings, options, perpetuals, prediction markets, French, the St. Louis Fed economy series (fred), Motley Fool transcript links
-(transcripts) and congressional trading, the newest folder; for the SEC's bond data, the newest quarter of fund holdings and every
+(transcripts), the world markets (yahoo-world) and congressional trading, the newest folder; for the SEC's bond data, the newest quarter of fund holdings and every
 batch of term sheets (stockapp/nport.py); for its 8-Ks, every fetch's filings.jsonl.gz (stockapp/sec8k.py); for insider trading,
 each quarter's data set and every recent.zip (stockapp/form4.py); for institutional holdings, the newest two Form 13F data sets
 (stockapp/thirteenf.py); for FINRA's short selling, every fetch (stockapp/finra.py). Each Sharadar folder's requests.json must
@@ -29,7 +29,7 @@ import stockapp  # noqa: E402
 from stockapp import thirteenf  # noqa: E402
 
 TABLES = ("tickers", "sf1", "sep", "daily", "events")
-DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short", "congress-trades")
+DATASETS = ("sharadar", "yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "sec-nport", "sec-8k", "sec-form4", "sec-13f", "finra-short", "congress-trades", "yahoo-world")
 SNAP = re.compile(r"\d{8}T\d{4}Z")
 
 
@@ -76,7 +76,7 @@ def pick(s3: dict) -> dict[str, set[str]]:
             r = requests(f)
             if (r.get("since") or {}).get(t.upper()) and any(re.fullmatch(rf"{t}-delta(-\d+)?(-p\d+)?\.(csv|zip)", x) for x in sh[f]):
                 want.setdefault(f"sharadar/{f}", set()).add(f"{t}-delta*")
-    for d in ("yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "congress-trades"):
+    for d in ("yahoo-risk-funds", "yahoo-funds", "yahoo-crosslist", "yahoo-estimates", "yahoo-news", "yahoo-profile", "crypto-stocks", "yahoo-options", "crypto-perps", "liquidation-heatmap", "prediction-markets", "french-factors", "fred", "transcripts", "chokepoints", "congress-trades", "yahoo-world"):
         if s3[d]:
             want[f"{d}/{max(s3[d])}"] = {"*"}
     sec = s3["sec-nport"]
