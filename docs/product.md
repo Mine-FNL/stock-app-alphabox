@@ -113,6 +113,12 @@ measures don't apply.
   60 days, ticker or company name, and market value. Tiles count the earnings and ex-dividend dates in the next 7 days and name
   the next event. A ticker opens the company page (the Analysts screen for earnings). Shows "No upcoming events on file yet" when
   no calendar has been built (`web/calendar.js`).
+- **Economy** (`#economy`): the latest Treasury yield curve against a month and a year earlier, by maturity, with a table;
+  tiles for the federal funds rate, 10-year Treasury yield, 10-year minus 2-year spread, consumer prices year over year,
+  unemployment and real gross domestic product growth; charts of the Baa-rated corporate minus 10-year credit spread, consumer
+  prices year over year and the unemployment rate; and a key indicators table with each reading's latest value, prior value,
+  change and date. Shows the latest data date, the fetch date, and notes when some readings are older than usual; a missing
+  figure shows as a dash. With no stored snapshot the tab shows an empty state (`web/economy.js`).
 
 ### Portfolio risk (`risk.html`)
 
@@ -144,7 +150,7 @@ private document describing it.
 
 | Call | Gives |
 |---|---|
-| `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors, fund count and dates |
+| `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors, fund count and dates, economy dates |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
 | `GET /api/v1/stocks/{ticker}/{section}` | summary, profile, financials, valuation, prices?days=N, peers, filings, news, insiders, institutions, liquidity, short, fund_holders, analysts, quality, raw |
@@ -156,6 +162,7 @@ private document describing it.
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `GET /api/v1/funds?group=Bonds&category=...&q=...&sort=return_1y&order=desc&limit=50&offset=0` | Funds and ETFs: expense ratio, size, yield, returns and risk; filters, sorting and paging |
 | `GET /api/v1/funds/{ticker}` | One fund: facts, top holdings, allocation, sector weights, bond ratings, monthly total-return index |
+| `GET /api/v1/economy` | US economy: Treasury yield curve (latest, a month and a year earlier), indicators with prior readings, and chart histories |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)
@@ -170,4 +177,6 @@ link; company profiles come from Yahoo and pay is as reported; institutions coun
 Form 13F filings by managers with over $100 million in US-listed shares (filings can lag up to 45 days, options, bonds and
 non-matching share classes are left out, some owners do not have to report, and shared discretion can count the same shares more
 than once); fund holders come from quarterly Form N-PORT reports by US mutual funds and ETFs and lag a few months; fund facts are
-Yahoo's latest reported profile data and some fields are often missing.
+Yahoo's latest reported profile data and some fields are often missing; economy figures come from the St. Louis Fed's public CSV
+downloads (yields and rates daily, prices and jobs monthly, GDP quarterly), lag their period, are revised, and a missing reading
+shows as a dash.

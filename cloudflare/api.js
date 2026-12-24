@@ -196,6 +196,13 @@ async function fundOne(env, o, raw) {
     monthly_total_return: D.months.map((month, i) => ({month, index: round(f.monthly?.[i] ?? null, 4)})).filter(x => x.index != null)}};
 }
 
+// --- economy (scripts/build_economy.py) ---
+async function economyFile(env, o) {
+  const d = await file(env, o, "stock-data/economy.json");
+  if (!d) throw new Fail(404, "no_economy", "No economy data is on this site yet.");
+  return d;
+}
+
 // --- portfolio risk ---
 function holdingsText(b) {
   if (typeof b.holdings === "string") return b.holdings;
@@ -254,10 +261,12 @@ async function search(env, o, q) {
   return {query: s, results: [...exact, ...starts, ...names].slice(0, limit).map(([ticker, name, industry, cap]) => ({ticker, name, industry, market_cap_usd: cap}))};
 }
 async function meta(env, o) {
-  const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json");
+  const ix = await stockIndex(env, o), ctx = await riskCtx(env, o), fd = await file(env, o, "stock-data/funds.json"),
+    ec = await file(env, o, "stock-data/economy.json");
   return {version: V, data_as_of: {prices: ix.prices, filings: ix.filings, news: ix.news ?? null, portfolio_prices: ctx.IX.prices, factors: ctx.IX.factors_to},
     companies: ix.list.length, portfolio_assets: ctx.IX.assets.length,
     funds: fd ? {count: fd.funds.length, prices: fd.as_of, facts_fetched: fd.facts ?? null} : null,
+    economy: ec ? {as_of: ec.as_of ?? null, fetched: ec.fetched ?? null} : null,
     lenses: LENSES, metrics: Object.fromEntries(Object.entries(ix.metrics).map(([k, [lens, name, format, higher]]) => [k, {name, lens, format, higher_is_better: higher}])), banks_only_metrics: ix.banks_only,
     stock_sections: Object.keys(SECTIONS), factors: FACTOR, benchmarks: ["SPY", "VTI", "QQQ", "IWM", "ACWI", "AGG"], brokers: BROKERS.GUIDES.map(([id, name]) => ({id, name}))};
 }
@@ -269,6 +278,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["GET", `${BASE}/funds?group=Bonds&category=Intermediate%20Core%20Bond&q=agg&sort=return_1y&order=desc&limit=50&offset=0`, "Funds and ETFs: expenses, size, yield, returns and risk"],
   ["GET", `${BASE}/funds/{ticker}`, "One fund: facts, top holdings, allocation, bond ratings and monthly total-return index"],
+  ["GET", `${BASE}/economy`, "US economy: Treasury yield curve, policy rate, inflation, jobs, growth and market indicators"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];
 
@@ -291,6 +301,7 @@ export async function api(request, env) {
     if (p[0] === "rankings" && p.length === 1) return json(await rankings(env, o, url.searchParams));
     if (p[0] === "funds" && p.length === 1) return json(await fundsList(env, o, url.searchParams));
     if (p[0] === "funds" && p.length === 2) return json(await fundOne(env, o, p[1]));
+    if (p[0] === "economy" && p.length === 1) return json(await economyFile(env, o));
     if (p[0] === "stocks" && (p.length === 2 || p.length === 3)) {
       const sec = p[2] || "summary"; if (!SECTIONS[sec]) throw new Fail(404, "unknown_section", `Sections: ${Object.keys(SECTIONS).join(", ")}`);
       const {ix, c} = await stock(env, o, p[1]); return json(SECTIONS[sec](ix, c, url.searchParams));

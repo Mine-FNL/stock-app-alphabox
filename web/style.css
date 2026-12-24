@@ -1025,4 +1025,18 @@ body.drop::after { content: "Drop your portfolio file"; position: fixed; inset: 
   .cal-control { flex-basis: 100%; flex-wrap: wrap }
   .cal-control .seg { margin-top: 0 }
   .cal-table td, .cal-table th { padding-inline: 8px }
+/* Rankings: Economy. */
+.econ-tiles { margin: 18px 0 4px }
+.econ-tiles .tile b { font-size: 22px }
+.tile .econ-meta { font-size: 12px; margin-top: 2px; font-variant-numeric: tabular-nums }
+.econ-box { margin-top: 16px }
+.econ-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: var(--gap); margin: 16px 0 }
+.econ-charts > .box { margin: 0 }
+.econ-charts + .econ-box { margin-top: 16px }
+.econ-box .scroll { margin-top: 10px }
+.econ-box .scroll th:first-child, .econ-box .scroll td:first-child { white-space: normal; text-wrap: pretty; min-width: 130px }
+.econ-box .muted.small { margin: 8px 0 0; text-wrap: pretty }
+.econ-box > .muted.small:first-of-type { margin-top: 0 }
+@media (max-width: 560px) {
+  .econ-tiles .tile b { font-size: 20px }
 }

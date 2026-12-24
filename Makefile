@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-profile ingest-fundsmeta ingest-bonds ingest-8k ingest-form4 ingest-13f ingest-short ingest-estimates ingest-news ingest-economy fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -55,6 +55,10 @@ ingest-news:      ## recent company headlines from Yahoo for the Research News s
 	$(PY) scripts/fetch.py news
 	scripts/sync_s3.sh push
 
+ingest-economy:   ## US economy series from the St. Louis Fed's free CSV downloads (yields, rates, inflation, jobs, growth), then store them on S3
+	$(PY) scripts/fetch.py economy
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -79,6 +83,7 @@ data:             ## work out every page's data from what was fetched
 	$(PY) scripts/build_debt.py
 	$(PY) scripts/build_risk_data.py
 	$(PY) scripts/build_funds.py
+	$(PY) scripts/build_economy.py
 	$(PY) scripts/build_status.py
 
 serve:            ## run it locally on http://localhost:8800/

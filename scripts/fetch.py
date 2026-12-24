@@ -16,6 +16,7 @@
     python scripts/fetch.py estimates --tickers AAPL,MSFT                             # only these (for a quick check)
     python scripts/fetch.py news [--tickers AAPL,MSFT] [--limit N]                   # Yahoo: recent company headlines, free
     python scripts/fetch.py profile                                                  # Yahoo: company profiles for every listed stock, free
+    python scripts/fetch.py economy                                                  # St. Louis Fed public CSV downloads: US rates, inflation, jobs and growth, free
 
 The whole Sharadar set is a few GB and takes a while (SEP alone is about 1 GB zipped). It is fetched the trading project's way
 (stockapp/sharadar.py): each table whole, or in pages of 30 tickers if Sharadar refuses that.
@@ -26,12 +27,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import crosslist, estimates, finra, form4, french, fundsmeta, news, nport, profile, sec8k, sharadar, thirteenf, yahoo  # noqa: E402
+from stockapp import crosslist, economy, estimates, finra, form4, french, fundsmeta, news, nport, profile, sec8k, sharadar, thirteenf, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "factors", "bonds", "8k", "form4", "13f", "short", "estimates", "news", "profile"))
+    a.add_argument("what", choices=("sharadar", "funds", "fundsmeta", "crosslist", "factors", "bonds", "8k", "form4", "13f", "short", "estimates", "news", "profile", "economy"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
@@ -68,6 +69,8 @@ def main() -> None:
         print(news.fetch(tickers, limit=x.limit))
     elif x.what == "profile":
         print(profile.fetch())
+    elif x.what == "economy":
+        print(economy.fetch())
     else:
         tables = [t.strip().upper() for t in x.tables.split(",") if t.strip()]
         if bad := set(tables) - set(sharadar.TABLES):

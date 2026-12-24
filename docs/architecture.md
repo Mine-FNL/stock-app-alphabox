@@ -6,6 +6,7 @@
 Sharadar (paid) ─┐
 Yahoo Finance ───┤  ingest: fetch.py ─► data/raw/<source>/<UTC time>/  ─► S3 (shared with the trading project)
 Ken French ──────┤                         written once, never edited
+St. Louis Fed ───┤
 SEC (N-PORT, FWP, 13F, 8-K, Form 4)┘
                           build: extract.py ─► build_*.py ─► data/derived/  (JSON, rebuildable any time)
                           deploy: deploy_cloudflare.sh ─► Cloudflare Worker "stock-app": web/ + data as static files,
@@ -27,6 +28,7 @@ is sent anywhere).
 | Yahoo Finance news (`yfinance`) | Recent company headlines: title, publisher, UTC time, link (no article text, summaries or thumbnails) | Weekday mornings | Unofficial; one compact gzipped snapshot in `raw/yahoo-news/` |
 | Yahoo Finance profiles (`yfinance`) | Company description, employees, address, executives and reported pay, governance risk scores | Sundays 06:00 UTC | Unofficial; one compact gzipped snapshot in `raw/yahoo-profile/` |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
+| St. Louis Fed (FRED) | US Treasury constant-maturity yields, curve and credit spreads, fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial production, VIX and WTI crude oil | Weekly (Saturdays 05:00 UTC) | Free, keyless CSV downloads; one compact gzipped snapshot in `raw/fred/` |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text, Form 4 insider trades | Weekly / daily as configured | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
 | SEC EDGAR (Form 13F) | Quarterly holdings of managers over $100 million in US-listed shares (`INFOTABLE`, `SUBMISSION`, `COVERPAGE`) | Monthly check on the 10th; data sets quarterly | Free; needs `SEC_CONTACT`. The newest two data sets are kept; `INFOTABLE` is streamed in PyArrow blocks |
 | FINRA | Short interest and daily short sale volume | Twice a month | Free; stored in `raw/finra-short/` |
@@ -56,7 +58,9 @@ single days, and only those days are replaced. A gap in the chain stops it with 
   changes).
 - `build_performance.py` (factor, sector and industry returns), `build_arbitrage.py` (cross-listed gaps), `build_debt.py` (bonds,
   financing filings, share classes), `build_risk_data.py` (daily returns per stock, fund and coin in 1,024 bundles, plus factor
-  series), `build_funds.py` (fund facts joined with risk returns, one `funds.json`), `build_status.py` (the Data page's status).
+  series), `build_funds.py` (fund facts joined with risk returns, one `funds.json`), `build_economy.py` (latest yield curve,
+  month- and year-earlier curves, indicators with priors, rounded chart histories, one `economy.json`; left out without raw data),
+  `build_status.py` (the Data page's status).
 - The whole build takes about 11 minutes on the runner and must stay under its 7.7 GB of memory (chunk big tables, as
   `write_bars` does in 500-ticker slices). Form 13F's `INFOTABLE` has millions of rows: `stockapp/thirteenf.py` streams it in
   16 MB PyArrow blocks, filters to the site's CUSIPs and the two report periods, groups each block, and keeps only small integer
@@ -99,17 +103,20 @@ Separate scheduled workflows keep the slower or newer sources on S3; the next re
   zip for the company list, fetches Yahoo's estimates into `raw/yahoo-estimates/` and pushes the snapshot to S3.
 - `.github/workflows/yahoo-news.yml` fetches company news weekday mornings into `raw/yahoo-news/` and pushes it.
 - `.github/workflows/yahoo-profile.yml` fetches company profiles Sundays 06:00 UTC into `raw/yahoo-profile/` and pushes it.
+- `.github/workflows/fred-economy.yml` fetches the St. Louis Fed's public CSV series Saturdays 05:00 UTC into `raw/fred/` and
+  pushes the snapshot; no new secrets (existing AWS key only).
 
 Secrets live in GitHub Actions (AWS key of the IAM user `stock-app-refresh`, limited by `.github/aws-policy.json` to list, read
 and add on the raw folders, never delete; Cloudflare token and account; the Sharadar key; `SEC_CONTACT`). The IAM user's inline
-policy must be kept the same as `.github/aws-policy.json`.
+policy must be kept the same as `.github/aws-policy.json`; the economy workflow adds `raw/fred/*` to the policy file, which the
+owner must also add to the IAM user before it can store snapshots.
 
 ## In the browser
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
   `profile.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js`, `inst.js`, `news.js`, `performance.js`, `debt.js`,
-  `funds.js` (the Funds & ETFs screen on Rankings), `calendar.js` (the Calendar screen on Rankings), `vol.js`, `risk-math.js` /
+  `funds.js` (the Funds & ETFs screen on Rankings), `calendar.js` (the Calendar screen on Rankings), `economy.js` (the Economy screen on Rankings), `vol.js`, `risk-math.js` /
   `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
 - Everything personal is in `localStorage`: `research-watch`, `research-notes`, `research-screens`, `watch-since`,
   `watch-seen`, `watch-count`, `stocks-recent`, and the risk page's saved portfolios.
@@ -119,9 +126,10 @@ policy must be kept the same as `.github/aws-policy.json`.
 
 Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths in node against numpy and scipy, broker imports
 against sample files, bonds and N-PORT parsing, Form 13F reading, CUSIP matching, amendments, fund-holder matching, filings
-categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, news parsing,
-profiles, fund facts, and the maths and formatting of the Dividends, Technicals, Seasonality, Analysts, Institutions, Funds and
-Calendar screens. Node is needed.
+categories, debt, performance, risk bundles, analyst estimate and dividend-date parsing, the calendar builder, economy CSV parsing,
+fetch/retry and partial snapshots, year-over-year and change sums, yield-curve date selection, the economy builder and missing
+raw case, news parsing, profiles, fund facts, and the maths and formatting of the Dividends, Technicals, Seasonality, Analysts,
+Institutions, Funds, Calendar and Economy screens. Node is needed.
 
 ## Decisions and why
 

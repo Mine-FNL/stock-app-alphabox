@@ -36,8 +36,9 @@ what an agent must know before changing anything.
   - The 10th of each month: the SEC's Form 13F data sets not stored yet (`.github/workflows/sec-13f.yml`), about 100 MB each,
     kept on S3 for the next refresh to build into the Institutions screen.
   - Analyst estimates (`.github/workflows/yahoo-estimates.yml`, Mon/Thu 05:30 UTC), company news (`.github/workflows/yahoo-news.yml`,
-    weekday mornings) and company profiles (`.github/workflows/yahoo-profile.yml`, Sundays 06:00 UTC) are fetched separately and
-    stored on S3, so they don't slow the main refresh; the next refresh builds them into the pages.
+    weekday mornings), company profiles (`.github/workflows/yahoo-profile.yml`, Sundays 06:00 UTC) and US economy series
+    (`.github/workflows/fred-economy.yml`, Saturdays 05:00 UTC) are fetched separately and stored on S3, so they don't slow the
+    main refresh; the next refresh builds them into the pages.
   - By hand: Actions > Refresh data.
   Each run pulls from S3, ingests, tests, builds, deploys, and records its result in the run log (`scripts/runs.sh`). A failed
   run leaves the site as it was. A run takes about 17 minutes, 11 of them the build. The runner has 7.7 GB of memory, so keep
@@ -49,13 +50,14 @@ what an agent must know before changing anything.
   `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders),
   `raw/sec-13f/` (institutional holdings), `raw/sec-8k/`, `raw/sec-form4/` (insider trading), `raw/finra-short/`, `raw/yahoo-crosslist/`
   (the Arbitrage page's prices), `raw/yahoo-estimates/` (analyst estimates, ratings, price targets and next event dates), `raw/yahoo-news/` (company
-  headlines), `raw/yahoo-profile/` (company profiles, people and governance) and `raw/yahoo-funds/` (fund facts for the Funds & ETFs
-  screen). Each fetch is a new `<UTC time>/` folder, written once. Never overwrite, rename or delete a raw file, here or on S3. The
-  trading repo reads the same folders.
+  headlines), `raw/yahoo-profile/` (company profiles, people and governance), `raw/yahoo-funds/` (fund facts for the Funds & ETFs
+  screen) and `raw/fred/` (US economy series from the St. Louis Fed's free CSV downloads, for the Economy tab on Rankings). Each
+  fetch is a new `<UTC time>/` folder, written once. Never overwrite, rename or delete a raw file, here or on S3. The trading repo
+  reads the other shared folders; it never reads `raw/fred/`.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free`, `make ingest-bonds`,
   `make ingest-8k`, `make ingest-form4`, `make ingest-short`, `make ingest-13f`, `make ingest-estimates`, `make ingest-news`,
-  `make ingest-profile` and `make ingest-fundsmeta` fetch into `data/raw/` and then push to S3. `make data` builds `data/derived/`,
-  which can always be rebuilt.
+  `make ingest-profile`, `make ingest-fundsmeta` and `make ingest-economy` fetch into `data/raw/` and then push to S3. `make data`
+  builds `data/derived/`, which can always be rebuilt.
 - **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
   change `pick_raw.py` in the same commit, or the runner won't download the new files. `pull --all` downloads everything;
@@ -71,6 +73,13 @@ what an agent must know before changing anything.
   break; each stores a compact gzipped snapshot in its own `raw/yahoo-*/` folder. Pages degrade to dashes or empty states when a
   snapshot is absent. Analyst estimates are consensus figures, calendar dates can change (estimated earnings dates are flagged),
   news keeps headlines/publishers/times/links only, fund facts are Yahoo's latest reported profile data.
+- **US economy series** come from the St. Louis Fed's public CSV downloads (`fredgraph.csv`, free, no key): Treasury yields
+  across the curve, curve and credit spreads, the fed funds rate, consumer prices, unemployment, payrolls, real GDP, industrial
+  production, the VIX and WTI crude oil. `stockapp/economy.py` stores one compact gzipped snapshot in `raw/fred/<UTC time>/`,
+  written once with a manifest; missing values are skipped, failures retried and partial snapshots kept. `scripts/build_economy.py`
+  writes `economy.json` with the latest curve, one month and one year earlier, each indicator's latest reading and prior, and
+  rounded chart histories; without a snapshot the file is left out and the Economy tab shows an empty state. The page names no
+  source; the Data page lists the source.
 - **Sharadar is paid, and the owner buys it monthly.** The key is `NASDAQ_DATA_LINK_API_KEY`. It is read from the environment
   and never written down. Accounts are as first reported (ARQ/ART/ARY rows), never restated.
 - **Cloudflare's free plan serves at most 20,000 files a site; about 12,100 are used.** Each company has two files (its page and its
@@ -83,9 +92,10 @@ what an agent must know before changing anything.
 - **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `NASDAQ_DATA_LINK_API_KEY`, `SEC_CONTACT`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
-  app's raw folders (including `raw/sec-13f/`, `raw/yahoo-estimates/`, `raw/yahoo-news/`, `raw/yahoo-profile/` and
-  `raw/yahoo-funds/`) and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
-  file and the user's inline policy the same.
+  app's raw folders (including `raw/sec-13f/`, `raw/yahoo-estimates/`, `raw/yahoo-news/`, `raw/yahoo-profile/`,
+  `raw/yahoo-funds/` and `raw/fred/`) and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's
+  word, and keep the file and the user's inline policy the same. The `raw/fred/*` entry is in `.github/aws-policy.json`; the owner
+  must add it to the IAM user's inline policy too.
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.
 
