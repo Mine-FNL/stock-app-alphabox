@@ -10,6 +10,8 @@
     python scripts/fetch.py 8k [--days 365] [--minutes 100]                          # the SEC's 8-Ks not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py form4 [--minutes 100]                                    # insider trading (Form 4) not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py short                                                    # FINRA short interest and short volume not stored yet, free
+    python scripts/fetch.py estimates [--workers 6] [--limit N] [--minutes 100]      # Yahoo: analyst estimates, ratings and price targets, free
+    python scripts/fetch.py estimates --tickers AAPL,MSFT                             # only these (for a quick check)
 
 The whole Sharadar set is a few GB and takes a while (SEP alone is about 1 GB zipped). It is fetched the trading project's way
 (stockapp/sharadar.py): each table whole, or in pages of 30 tickers if Sharadar refuses that.
@@ -20,17 +22,20 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import crosslist, finra, form4, french, nport, sec8k, sharadar, yahoo  # noqa: E402
+from stockapp import crosslist, estimates, finra, form4, french, nport, sec8k, sharadar, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "factors", "bonds", "8k", "form4", "short"))
+    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "factors", "bonds", "8k", "form4", "short", "estimates"))
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
     a.add_argument("--days", type=int, default=365, help="8k: how far back to look for 8-Ks not stored yet")
-    a.add_argument("--minutes", type=float, default=100, help="8k: stop after this long and store what was fetched")
+    a.add_argument("--minutes", type=float, default=100, help="8k, form4, estimates: stop after this long and store what was fetched")
+    a.add_argument("--workers", type=int, default=6, help="estimates: concurrent requests")
+    a.add_argument("--limit", type=int, help="estimates: only the first N tickers (for a quick check)")
+    a.add_argument("--tickers", help="estimates: only these tickers, comma-separated")
     a.add_argument("--import", dest="imp", type=pathlib.Path, help="a folder holding Sharadar zips to store instead of downloading")
     x = a.parse_args()
     if x.what == "funds":
@@ -47,6 +52,9 @@ def main() -> None:
         print(form4.fetch(x.minutes) or "nothing new")
     elif x.what == "short":
         print(finra.fetch() or "nothing new")
+    elif x.what == "estimates":
+        tickers = [t.strip() for t in x.tickers.split(",") if t.strip()] if x.tickers else None
+        print(estimates.fetch(tickers=tickers, workers=x.workers, limit=x.limit, minutes=x.minutes))
     else:
         tables = [t.strip().upper() for t in x.tables.split(",") if t.strip()]
         if bad := set(tables) - set(sharadar.TABLES):

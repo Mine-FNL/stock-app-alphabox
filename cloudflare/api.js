@@ -82,6 +82,27 @@ const SECTIONS = {
       last_cluster_buy: I.cluster, monthly: I.months.end.map((month, i) => ({month, dollars_bought: I.months.bought[i], dollars_sold: I.months.sold[i]})),
       trades: I.rows.map(([date, who, role, code, shares, price, dollars, held_after, under_plan, url]) => ({date, who, role, trade: {P: "buy", S: "sell"}[code] || code, shares, price, dollars, held_after, under_plan, url}))}; },
   // short selling from FINRA (scripts/build_short.py): short interest twice a month, and short sales' share of trading on the venues reporting to FINRA
+  // analyst estimates, ratings and price targets (scripts/build_estimates.py)
+  analysts: (ix, c) => { const E = c.est; if (!E) return {ticker: c.t, analysts: null};
+    const P = {"0q": "current_quarter", "+1q": "next_quarter", "0y": "current_year", "+1y": "next_year"};
+    const counts = a => Array.isArray(a) ? {strong_buy: a[0], buy: a[1], hold: a[2], sell: a[3], strong_sell: a[4], total: a.reduce((x, y) => x + (y ?? 0), 0)} : null;
+    const growth = v => v && v.avg != null && v.ya != null && v.ya > 0 && v.avg >= 0 ? round(v.avg / v.ya - 1) : round(v?.g);
+    const est = block => block ? Object.fromEntries(Object.entries(block).map(([p, v]) => [P[p] || p, {period_end: v.end ?? null, average: round(v.avg), low: round(v.low), high: round(v.high),
+      analysts: v.n ?? null, year_before: round(v.ya), growth: growth(v)}])) : null;
+    const fpe = v => v && v.avg != null && v.avg > 0 && c.close > 0 ? round(c.close / v.avg) : null;
+    const px = E.px ? {mean: round(E.px.mean), median: round(E.px.median), high: round(E.px.high), low: round(E.px.low), analysts: E.px.n ?? null,
+      implied_change_vs_close: E.px.mean != null && c.close > 0 ? round(E.px.mean / c.close - 1) : null} : null;
+    return {ticker: c.t, as_of: E.at ?? null, price_targets: px,
+      consensus: E.rat ? {mean_score: round(E.rat.mean), key: E.rat.key ?? null, current: counts(E.rat.now), one_month_ago: counts(E.rat.m1), three_months_ago: counts(E.rat.m3)} : null,
+      estimates: {currency: E.cur || null, earnings_per_share: est(E.eps), revenue: est(E.rev)},
+      forward_price_to_earnings: {current_year: fpe(E.eps?.["0y"]), next_year: fpe(E.eps?.["+1y"])},
+      estimate_trend: E.tr ? Object.fromEntries(Object.entries(E.tr).map(([p, v]) => [P[p] || p, {current: round(v.cur), days_7: round(v.d7), days_30: round(v.d30), days_60: round(v.d60), days_90: round(v.d90)}])) : null,
+      revision_counts: E.rv ? Object.fromEntries(Object.entries(E.rv).map(([p, v]) => [P[p] || p, {raised_7_days: v.u7 ?? null, cut_7_days: v.d7 ?? null, raised_30_days: v.u30 ?? null, cut_30_days: v.d30 ?? null}])) : null,
+      earnings_surprises: (E.surp || []).map(([quarter_end, reported, estimated, surprise]) => ({quarter_end, reported, estimated,
+        difference: reported != null && estimated != null ? round(reported - estimated) : null, surprise: round(surprise)})),
+      next_earnings: E.next ? {date: E.next.d ?? null, time_et: E.next.t ?? null, estimated: !!E.next.est} : null,
+      rating_changes: (E.ud || []).map(([date, firm, action, from, to, targetAction, target, prior]) => ({date, firm, action, from_grade: from, to_grade: to,
+        price_target_action: targetAction, price_target: target, prior_price_target: prior}))}; },
   short: (ix, c) => { const Q = c.short; if (!Q) return {ticker: c.t, short: null}; const V = Q.vol;
     return {ticker: c.t, short_interest: Q.date ? {settlement_date: Q.date, shares_short: Q.shares, share_of_shares_outstanding: Q.pct ?? null, days_to_cover: Q.cover ?? null, change_since_previous: Q.chg ?? null, percentile_among_companies: Q.pr ?? null,
         history: Q.hist.d.map((settlement_date, i) => ({settlement_date, shares_short: Q.hist.v[i]}))} : null,
@@ -180,7 +201,7 @@ const ENDPOINTS = [
   ["GET", `${BASE}/meta`, "Data dates, lenses, metric definitions, sections, factors"],
   ["GET", `${BASE}/search?q=apple&limit=10`, "Find tickers by ticker or company name"],
   ["GET", `${BASE}/stocks/{ticker}`, "A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings"],
-  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, quality, raw"],
+  ["GET", `${BASE}/stocks/{ticker}/{section}`, "summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, analysts, quality, raw"],
   ["GET", `${BASE}/rankings?lens=value&vs=peer&sector=Technology&min_market_cap=2e9&sort=score&order=desc&limit=50&offset=0`, "Companies ranked by a lens, metric, size or return"],
   ["POST", `${BASE}/portfolio/risk`, "Body {holdings, amounts?, account_value?, window_days?, confidence?, benchmark?}: the full risk report"],
 ];

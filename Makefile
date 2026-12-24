@@ -1,6 +1,6 @@
 PY := .venv/bin/python
 
-.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-short fetch fetch-free data serve test cloudflare staging redirect
+.PHONY: setup pull ingest ingest-daily ingest-free ingest-bonds ingest-8k ingest-form4 ingest-short ingest-estimates fetch fetch-free data serve test cloudflare staging redirect
 
 setup:            ## make the Python environment, and turn on the hook that refuses pushes to main (.githooks/pre-push)
 	git config core.hooksPath .githooks
@@ -35,6 +35,10 @@ ingest-short:     ## short interest and short volume from FINRA, not stored yet,
 	$(PY) scripts/fetch.py short
 	scripts/sync_s3.sh push
 
+ingest-estimates: ## analyst estimates, ratings and price targets from Yahoo, then store them on S3
+	$(PY) scripts/fetch.py estimates
+	scripts/sync_s3.sh push
+
 fetch: fetch-free ## everything: Sharadar (needs NASDAQ_DATA_LINK_API_KEY) plus the free sources
 	$(PY) scripts/fetch.py sharadar
 
@@ -46,6 +50,7 @@ fetch-free:       ## Yahoo funds and cross-listed companies, and French factors
 data:             ## work out every page's data from what was fetched
 	$(PY) scripts/extract.py
 	$(PY) scripts/build_stock_pages.py
+	$(PY) scripts/build_estimates.py
 	$(PY) scripts/build_liquidity.py
 	$(PY) scripts/build_insiders.py
 	$(PY) scripts/build_short.py

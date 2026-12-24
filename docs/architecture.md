@@ -23,6 +23,7 @@ is sent anywhere).
 |---|---|---|---|
 | Sharadar (Nasdaq Data Link) | TICKERS, SF1 (fundamentals), SEP (daily prices, OHLC and volume), DAILY (valuations), EVENTS (8-K items) | Full snapshot monthly; SEP and DAILY daily | Paid, about $69 a month, key `NASDAQ_DATA_LINK_API_KEY`. Accounts as first reported (ARQ/ART/ARY), never restated |
 | Yahoo Finance (`yfinance`) | Funds and coins for the risk page | Weekly | Unofficial; can break |
+| Yahoo Finance estimates (`yfinance`) | Analyst estimates, ratings, price targets, revisions, next results dates and recent rating changes for US-listed companies | Twice weekly (Mon/Thu 05:30 UTC) | Unofficial; one quoteSummary request per ticker; one compact gzipped snapshot in `raw/yahoo-estimates/` |
 | Kenneth French's library | Factor returns (Fama-French five, momentum) | Weekly check; updated monthly upstream | Free |
 | SEC EDGAR | Form N-PORT (fund holdings: bonds and stocks), Form FWP (term sheets), 8-K text | Weekly | Free; needs a contact address (`SEC_CONTACT`) that goes only to sec.gov |
 
@@ -43,6 +44,7 @@ single days, and only those days are replaced. A gap in the chain stops it with 
 - `build_performance.py` (factor, sector and industry returns), `build_debt.py` (bonds, financing filings, share classes),
   `build_holders.py` (US mutual funds and ETFs holding each company, from Form N-PORT: latest filing per series including
   amendments, concentration and total shares; a broken zip warns and leaves fund holders out),
+  `build_estimates.py` (analyst estimates, ratings, price targets and recent rating changes as `"est"` in each company JSON),
   `build_risk_data.py` (daily returns per stock, fund and coin, in 1,024 bundles, and the factor series).
 - `scripts/build_status.py`: the Data page's status.
 - The whole build takes about 11 minutes on the runner and must stay under its 7.7 GB of memory (chunk big tables, as
@@ -76,6 +78,10 @@ Sharadar snapshot. Also by hand. Each run: pull from S3 (only what the build rea
 builders' own rule), ingest, test, build, switch to the pages of the commit now live, deploy, record the result in the run log. A failed
 run leaves the site as it was. About 17 minutes.
 
+Analyst estimates are fetched by a separate workflow (`.github/workflows/yahoo-estimates.yml`) Mondays and Thursdays at 05:30 UTC,
+so they don't slow the refresh. It downloads only the newest Sharadar TICKERS zip for the company list, fetches Yahoo's estimates
+into `raw/yahoo-estimates/` and pushes the snapshot to S3; the next refresh pulls the newest folder and builds it into the pages.
+
 Secrets live in GitHub Actions (AWS key of the IAM user `stock-app-refresh`, limited by `.github/aws-policy.json` to list, read
 and add on the raw folders, never delete; Cloudflare token and account; the Sharadar key).
 
@@ -83,7 +89,8 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 
 - `ui.js` (building blocks, formats, charts, the site frame and the Watchlist tab's count), `find.js` (search and screen codes),
   `research.js` (the home's tools), `company.html` (the sheet), `watchlist.js`, `pricechart.js` (Lightweight Charts),
-  `performance.js`, `debt.js`, `vol.js`, `div.js`, `tech.js`, `season.js`, `holders.js`, `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
+  `div.js`, `tech.js`, `season.js`, `holders.js`, `estimates.js` (the Analysts screen), `performance.js`, `debt.js`,
+  `risk-math.js` / `risk-run.js` / `brokers.js` / `xlsx.js` (the risk page).
 - Everything personal is in `localStorage`: `research-watch`, `research-notes`, `research-screens`, `watch-since`,
   `watch-seen`, `watch-count`, `stocks-recent`, and the risk page's saved portfolios.
 - Text always goes into the page as text, never as markup (`h()` in `ui.js`).
@@ -91,7 +98,8 @@ and add on the raw folders, never delete; Cloudflare token and account; the Shar
 ## Tests (`make test`, about 3 seconds)
 
 Sharadar fetch and merge (chains, rescaling, corrections, gaps), the risk maths in node against numpy and scipy, broker imports
-against sample files, bonds and N-PORT parsing, filings categories, debt, performance, risk bundles. Node is needed.
+against sample files, bonds and N-PORT parsing, filings categories, debt, performance, risk bundles, analyst estimate parsing
+and the Analysts screen's maths and formats. Node is needed.
 
 ## Decisions and why
 

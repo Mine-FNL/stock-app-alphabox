@@ -34,6 +34,8 @@ what an agent must know before changing anything.
   - Tuesday to Saturday: Sharadar's daily prices.
   - The 2nd of each month: a full Sharadar snapshot.
   - By hand: Actions > Refresh data.
+  Analyst estimates (`.github/workflows/yahoo-estimates.yml`) are fetched separately on Mondays and Thursdays at 05:30 UTC and
+  stored on S3, so the fetch doesn't slow the main refresh; the next refresh builds them into the pages.
   Each run pulls from S3, ingests, tests, builds, deploys, and records its result in the run log (`scripts/runs.sh`). A failed
   run leaves the site as it was. A run takes about 17 minutes, 11 of them the build. The runner has 7.7 GB of memory, so keep
   the build under that.
@@ -41,10 +43,10 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders) and `raw/yahoo-crosslist/` (the Arbitrage page's prices). Each fetch is a new `<UTC time>/` folder, written once.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds and fund holders), `raw/yahoo-crosslist/` (the Arbitrage page's prices) and `raw/yahoo-estimates/` (analyst estimates, ratings and price targets). Each fetch is a new `<UTC time>/` folder, written once.
   Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
-- **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily` and `make ingest-free` fetch into
-  `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
+- **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily`, `make ingest-free` and
+  `make ingest-estimates` fetch into `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.
 - **`make pull` downloads only what the build reads.** `scripts/pick_raw.py` chooses it by the builders' own rule
   (`stockapp.sharadar_parts`, `stockapp.newest`). If you change how Sharadar snapshots or daily fetches are named or chained,
   change `pick_raw.py` in the same commit, or the runner won't download the new files. `pull --all` downloads everything;
@@ -63,7 +65,7 @@ what an agent must know before changing anything.
 - **GitHub Actions secrets:** `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `NASDAQ_DATA_LINK_API_KEY`.
 - **The AWS key belongs to the IAM user `stock-app-refresh`.** Its policy is `.github/aws-policy.json`: list, read and add the
-  four raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
+  app's raw folders and `stock-app/status/`, and nothing else, with no delete. Widen it only on the owner's word, and keep the
   file and the user's inline policy the same.
 - **Never put a key in git, a log or a message.** Pass it straight from the environment into `gh secret set` or
   `wrangler secret put`.

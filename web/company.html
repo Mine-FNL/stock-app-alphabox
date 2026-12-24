@@ -19,7 +19,7 @@
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
-<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="div.js"></script><script src="tech.js"></script><script src="season.js"></script><script src="holders.js"></script>
+<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="div.js"></script><script src="tech.js"></script><script src="season.js"></script><script src="holders.js"></script><script src="estimates.js"></script>
 <script src="find.js"></script>
 <script src="research.js"></script>
 <script>
@@ -341,9 +341,10 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], div: () => [DIV.section(C)], gp: () => [...market(), ...liquidity(), ...shorts()], vol: () => [VOL.section(C)], tech: () => [TECH.section(C)], season: () => [SEASON.section(C)], rv: peers, cf: () => [...filings(), ...insiders()], own: () => HOLDERS.section(C), all: full};
+const analysts = () => EST.section(C);
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, anr: analysts, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], div: () => [DIV.section(C)], gp: () => [...market(), ...liquidity(), ...shorts()], vol: () => [VOL.section(C)], tech: () => [TECH.section(C)], season: () => [SEASON.section(C)], rv: peers, cf: () => [...filings(), ...insiders()], own: () => HOLDERS.section(C), all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Dividends", () => [DIV.section(C)]], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Fund holders", () => "own" in C ? HOLDERS.section(C) : []], ["Share price", market], ["Trading", liquidity], ["Short selling", shorts], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Analysts", analysts], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Dividends", () => [DIV.section(C)]], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Fund holders", () => "own" in C ? HOLDERS.section(C) : []], ["Share price", market], ["Trading", liquidity], ["Short selling", shorts], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),

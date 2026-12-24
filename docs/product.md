@@ -54,6 +54,7 @@ jumps between them:
 | Summary | DES | "What stands out": the case for (In its favour) and against (Worth a question), each with "Why →" to the figure; the 1-year return; key data; the lens scores; the price chart; your notes |
 | Factor lenses | LENS | Six lens scores (below), each open to its measures, their workings, history and full peer ranking |
 | Latest quarter | ERN | The latest results against the quarter before and the year before, and how the price reacted to past results |
+| Analysts | ANR | Analyst consensus: price targets (mean, median, high, low) against the last close; rating counts now and one and three months ago; earnings-a-share and revenue estimates for the current and next quarter and year with forward price to earnings; earnings estimate revisions over 90 days and raised/cut counts; past results against estimates; next results date and time; recent rating and price-target changes |
 | Valuation | VAL | Multiples now and in history, and the growth today's price needs |
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
@@ -130,11 +131,10 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, quality, raw |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, fund_holders, analysts, quality, raw |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 
 ## What it doesn't do (by the owner's choice so far)
 
-No accounts or sign-in, no email or push alerts, no analysts' forecasts or price targets, no news, no hedge-fund holdings
-(13F), no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
+No accounts or sign-in, no email or push alerts, no intraday prices. Prices are daily closes. It's not commercial and has no licence yet.
