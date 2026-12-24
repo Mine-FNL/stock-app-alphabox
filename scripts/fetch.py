@@ -5,11 +5,16 @@
     python scripts/fetch.py sharadar --import /path/to/zips                          # zips you already hold (tickers.zip, sf1.zip, ...)
     python scripts/fetch.py funds                                                    # Yahoo: the ~125 funds and coins, free
     python scripts/fetch.py crosslist                                                # Yahoo: companies listed on more than one exchange, free
+    python scripts/fetch.py crypto                                                   # Hyperliquid, xStocks, OKX, Binance: crypto listings of US stocks, free
+    python scripts/fetch.py options [--tickers AAPL,MSFT]                              # Yahoo option chains for the Options screen, free
+    python scripts/fetch.py perps                                                    # OKX and Hyperliquid stock perpetuals and recent liquidations, free
     python scripts/fetch.py factors                                                  # Kenneth French's daily factors, free
     python scripts/fetch.py bonds                                                    # the SEC's fund holdings, free: needs SEC_CONTACT, an email address
     python scripts/fetch.py 8k [--days 365] [--minutes 100]                          # the SEC's 8-Ks not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py form4 [--minutes 100]                                    # insider trading (Form 4) not stored yet, free: needs SEC_CONTACT
     python scripts/fetch.py short                                                    # FINRA short interest and short volume not stored yet, free
+    python scripts/fetch.py congress                                                 # House and Senate share disclosures, free
+    python scripts/fetch.py predictions                                              # Kalshi and Polymarket next-results markets, free
 
 The whole Sharadar set is a few GB and takes a while (SEP alone is about 1 GB zipped). It is fetched the trading project's way
 (stockapp/sharadar.py): each table whole, or in pages of 30 tickers if Sharadar refuses that.
@@ -20,12 +25,13 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import crosslist, finra, form4, french, nport, sec8k, sharadar, yahoo  # noqa: E402
+from stockapp import congress, crosslist, crypto_perps, crypto_stocks, finra, form4, french, nport, options, predictions, sec8k, sharadar, yahoo  # noqa: E402
 
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "factors", "bonds", "8k", "form4", "short"))
+    a.add_argument("what", choices=("sharadar", "funds", "crosslist", "crypto", "options", "perps", "factors", "bonds", "8k", "form4", "short", "congress", "predictions"))
+    a.add_argument("--tickers", default="", help="options: comma-separated symbols instead of the default list")
     a.add_argument("--via", default="sharadar", choices=sorted(sharadar.ROUTES))
     a.add_argument("--tables", default=",".join(sharadar.TABLES))
     a.add_argument("--daily", action="store_true", help="TICKERS whole, plus SEP and DAILY rows from a week before the newest stored")
@@ -37,6 +43,12 @@ def main() -> None:
         print(yahoo.fetch())
     elif x.what == "crosslist":
         print(crosslist.fetch())
+    elif x.what == "crypto":
+        print(crypto_stocks.fetch())
+    elif x.what == "options":
+        print(options.fetch([t.strip().upper() for t in x.tickers.split(",") if t.strip()] or None))
+    elif x.what == "perps":
+        print(crypto_perps.fetch())
     elif x.what == "factors":
         print(french.fetch())
     elif x.what == "bonds":
@@ -47,6 +59,10 @@ def main() -> None:
         print(form4.fetch(x.minutes) or "nothing new")
     elif x.what == "short":
         print(finra.fetch() or "nothing new")
+    elif x.what == "congress":
+        print(congress.fetch() or "nothing new")
+    elif x.what == "predictions":
+        print(predictions.fetch())
     else:
         tables = [t.strip().upper() for t in x.tables.split(",") if t.strip()]
         if bad := set(tables) - set(sharadar.TABLES):

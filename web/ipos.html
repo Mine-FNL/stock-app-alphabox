@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recent IPOs · AlphaBox</title>
+<meta name="description" content="Companies that recently listed on US exchanges: first trading day, first-day move, price now and return since listing.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body><main>
+<div class="bar0"><nav class="app" aria-label="Pages"><a href="./">Market Overview</a><a href="company.html">Research</a><a href="rankings.html">Rankings</a><a href="ipos.html" aria-current="page">IPOs</a><a href="risk.html">Portfolio risk</a></nav></div>
+<div id="page"><p class="muted">Loading recent listings…</p></div>
+</main><div id="tip" hidden></div>
+<script src="ui.js"></script>
+<script>
+"use strict";
+// Recent IPOs (scripts/build_ipos.py writes stock-data/ipos.json): companies still listed whose first price is in the
+// past three years. The address holds the view: #window/sector/column/direction.
+let D = null, at = {}, shown = 80;
+const WIN = {"3m": ["3 months", 3], "6m": ["6 months", 6], "1y": ["1 year", 12], "2y": ["2 years", 24], "all": ["3 years", 36]};
+const COLS = [
+  {k: "date", n: "Listed", v: r => r.date, f: v => day(v)},
+  {k: "first", n: "First-day close", v: r => r.first, f: v => money(v)},
+  {k: "day", n: "First day", v: r => r.day, f: v => sgn(v, 1), tone: true},
+  {k: "px", n: "Price now", v: r => r.px, f: v => money(v)},
+  {k: "ret", n: "Since first close", v: r => r.ret, f: v => sgn(v, 1), tone: true},
+  {k: "y1", n: "Last year", v: r => r.y1, f: v => sgn(v, 1), tone: true},
+  {k: "cap", n: "Market value", v: r => r.cap, f: v => usd(v)},
+  {k: "sector", n: "Sector", v: r => r.sector, f: v => v || "–"},
+];
+const money = v => has(v) ? "$" + num(v, 2) : "–";
+const short = n => !n ? "" : n.length > 34 ? n.slice(0, 33).trim() + "…" : n;
+const hashOf = a => "#" + [a.win, a.sector, a.col, a.dir].map(encodeURIComponent).join("/");
+const go = o => { shown = 80; const h = hashOf({...at, ...o}); if (location.hash === h) draw(); else location.hash = h; };
+const shiftMonths = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+const monthRange = (a, b) => { let [y, m] = a.slice(0, 7).split("-").map(Number); const [ey, em] = b.slice(0, 7).split("-").map(Number), out = []; while (y < ey || (y === ey && m <= em)) { out.push(`${y}-${String(m).padStart(2, "0")}`); if (++m > 12) { m = 1; y++; } } return out; };
+const fromOf = k => k === "all" ? D.since : shiftMonths(D.prices, WIN[k][1]);
+function read() {
+  const raw = location.hash.slice(1).split("/").map(x => { try { return decodeURIComponent(x); } catch { return ""; } });
+  at = {win: WIN[raw[0]] ? raw[0] : "all", sector: D.sectors.includes(raw[1]) ? raw[1] : "",
+        col: COLS.some(c => c.k === raw[2]) ? raw[2] : "date", dir: raw[3] === "up" ? "up" : "down"};
+}
+function draw() {
+  read(); tipOff();
+  const from = fromOf(at.win), by = COLS.find(c => c.k === at.col) || COLS[0];
+  const pool = D.rows.filter(r => r.date >= from && (!at.sector || r.sector === at.sector));
+  const missing = x => x == null || (typeof x === "number" && !isFinite(x));
+  const rows = pool.slice().sort((a, b) => {
+    const x = by.v(a), y = by.v(b);
+    if (missing(x) && missing(y)) return String(b.date).localeCompare(String(a.date)) || String(a.t).localeCompare(String(b.t));
+    if (missing(x)) return 1;
+    if (missing(y)) return -1;
+    const d = typeof x === "string" ? x.localeCompare(y) : x - y;
+    return (at.dir === "up" ? d : -d) || String(b.date).localeCompare(String(a.date)) || String(a.t).localeCompare(String(b.t));
+  });
+  const withRet = pool.filter(r => has(r.ret));
+  const best = withRet.length ? withRet.reduce((a, b) => b.ret > a.ret ? b : a) : null;
+  const worst = withRet.length ? withRet.reduce((a, b) => b.ret < a.ret ? b : a) : null;
+  const medRet = med(pool.map(r => r.ret)), upShare = withRet.length ? withRet.filter(r => r.ret > 0).length / withRet.length : null;
+  const pick = h("select", {onchange: e => go({sector: e.target.value})}, [["", "Every sector"], ...D.sectors.map(x => [x, x])].map(([v, n]) => h("option", {value: v}, n)));
+  pick.value = at.sector;
+  const seg = h("div", {class: "seg"}, Object.entries(WIN).map(([k, [n]]) => h("button", {type: "button", "aria-pressed": String(k === at.win), onclick: () => go({win: k})}, n)));
+  const months = monthRange(from, D.prices);
+  const counts = Object.fromEntries(months.map(m => [m, 0])); pool.forEach(r => { const m = r.date.slice(0, 7); if (m in counts) counts[m]++; });
+  const lab = m => MON[+m.slice(5, 7) - 1] + " " + m.slice(2, 4);
+  const monthChart = h("div", {class: "box"},
+    h("h3", {}, "Listings by month"),
+    h("div", {class: "muted small"}, "How many companies in this view first traded each month."),
+    chart({x: months, series: [{name: "Listings", v: months.map(m => counts[m]), col: S1}], kind: "col", fmt: v => num(v, 0), tick: v => Number.isInteger(v) ? String(v) : "", lab, full: m => MON[+m.slice(5, 7) - 1] + " " + m.slice(0, 4), w: 900, h: 190, name: "Listings by month"}));
+  const head = h("tr", {}, h("th", {}, "Company"), COLS.map(c => h("th", {"aria-sort": c.k === by.k ? (at.dir === "up" ? "ascending" : "descending") : null},
+    h("button", {type: "button", onclick: () => go({col: c.k, dir: c.k === at.col ? (at.dir === "down" ? "up" : "down") : "down"})}, c.n + (c.k === by.k ? (at.dir === "up" ? " ↑" : " ↓") : "")))));
+  const body = rows.slice(0, shown).map(r => {
+    const cells = COLS.map(c => { const v = c.v(r); return h("td", {class: c.tone ? tone(v) : ""}, c.f(v)); });
+    return h("tr", {},
+      h("td", {class: "l"}, h("a", {href: "company.html#" + encodeURIComponent(r.t), title: r.name || r.t}, h("b", {}, r.t)), " ", h("span", {class: "muted small", title: r.name || ""}, short(r.name))),
+      cells);
+  });
+  const parts = [
+    h("h1", {}, "Recent IPOs"),
+    h("p", {class: "muted"}, `${D.rows.length.toLocaleString("en-US")} US-listed companies first traded between ${day(D.since)} and ${day(D.prices)} and still have a research sheet.`),
+    h("div", {class: "tiles"},
+      tile(pool.length.toLocaleString("en-US"), "listings in this view"),
+      tile(has(medRet) ? sgn(medRet, 1) : "–", "median return since first close"),
+      tile(has(upShare) ? pct(upShare, 0) : "–", "trading above their first-day close"),
+      tile(best ? best.t : "–", best ? `best since first close, ${sgn(best.ret, 0)}` : "best since first close"),
+      tile(worst ? worst.t : "–", worst ? `weakest since first close, ${sgn(worst.ret, 0)}` : "weakest since first close")),
+    h("div", {class: "set rank-filters"}, seg, h("label", {}, "Sector", pick)),
+    pool.length ? monthChart : null,
+    h("div", {class: "scroll"}, h("table", {}, h("thead", {}, head), h("tbody", {}, body))),
+    !pool.length ? h("p", {class: "note"}, "No listings match these filters.") : null,
+    rows.length > shown ? h("button", {class: "btn", type: "button", onclick: () => { shown += 100; draw(); }}, `Show ${Math.min(100, rows.length - shown)} more of ${(rows.length - shown).toLocaleString("en-US")}`) : null,
+    how("Listed: the first day the company traded with a price in the data. The table includes ordinary IPOs, SPACs, direct listings and companies that moved up from another market; companies that have since delisted or been bought out are not in the data.",
+      "First-day close is that day's closing price as it traded; First day is the close against the open, because an offer price isn't in the data. Price now is the latest close. Since first close is the total return, with dividends, from the first day's close. Last year is the latest year's total return; a dash means it listed less than a year ago. Market value is the latest figure. A dash means a figure can't be worked out."),
+  ];
+  $("page").replaceChildren(...parts.filter(Boolean));
+}
+fetch("stock-data/ipos.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(x => {
+  D = x; D.sectors = [...new Set(D.rows.map(r => r.sector).filter(Boolean))].sort();
+  addEventListener("hashchange", draw); draw();
+}).catch(() => $("page").replaceChildren(h("h1", {}, "Recent IPOs"), h("p", {}, "The recent IPO data hasn't been built yet, or couldn't be loaded. Reload the page to try again.")));
+</script>
+</body></html>

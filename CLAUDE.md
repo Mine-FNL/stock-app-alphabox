@@ -2,7 +2,7 @@
 
 A website for reading about US companies and portfolios: **Market Overview** (the home, `web/index.html`: the market, a screener,
 a watchlist and companies side by side), **Research** (a research sheet per company, `web/company.html`), **Rankings** (every company
-by lens or measure), **Arbitrage** (companies listed in New York and abroad, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
+by lens or measure), **Recent IPOs** (companies that first traded in the past three years, `web/ipos.html`), **Arbitrage** (companies listed in New York and abroad, plus crypto listings of US stocks, `web/arbitrage.html`), **Portfolio risk** (a full risk breakdown worked out in the browser, so a portfolio never reaches a
 server), and **Data** (each source's freshness and the refresh runs). There is also a JSON API at `/api/v1`. The owner moved it
 out of the trading repo on 2026-12-23 to make it a self-contained project. It describes companies and portfolios. It is not a
 trading signal, and the trading project's studies never read it. `README.md` covers setup and every command; this file covers
@@ -33,6 +33,7 @@ what an agent must know before changing anything.
   - Mondays: Yahoo and French.
   - Tuesday to Saturday: Sharadar's daily prices.
   - The 2nd of each month: a full Sharadar snapshot.
+  - Mon-Fri 22:30 UTC (separate workflow `.github/workflows/options.yml`): listed option quotes and crypto stock perpetuals, stored on S3; the next refresh builds them into the site.
   - By hand: Actions > Refresh data.
   Each run pulls from S3, ingests, tests, builds, deploys, and records its result in the run log (`scripts/runs.sh`). A failed
   run leaves the site as it was. A run takes about 17 minutes, 11 of them the build. The runner has 7.7 GB of memory, so keep
@@ -41,7 +42,7 @@ what an agent must know before changing anything.
 ## Data
 
 - **Shared with the trading project.** Raw data lives in its S3 bucket (`settings.toml` `bucket`), in the same layout:
-  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds) and `raw/yahoo-crosslist/` (the Arbitrage page's prices). Each fetch is a new `<UTC time>/` folder, written once.
+  `raw/sharadar/`, `raw/yahoo-risk-funds/`, `raw/french-factors/`, and this app's own `raw/sec-nport/` (bonds), `raw/yahoo-crosslist/` and `raw/crypto-stocks/` (the Arbitrage page's prices), `raw/yahoo-options/` (listed option quotes) and `raw/crypto-perps/` (stock perpetuals and recent liquidations) for the Options screen, plus `raw/congress-trades/` (House and Senate share disclosures). Short selling and dark pools use FINRA's daily files (`raw/finra-short/`) against the daily bars. Each fetch is a new `<UTC time>/` folder, written once.
   Never overwrite, rename or delete a raw file, here or on S3. The trading repo reads the same folders.
 - **Ingest is its own step,** kept apart from the build: `make ingest`, `make ingest-daily` and `make ingest-free` fetch into
   `data/raw/` and then push to S3. `make data` builds `data/derived/`, which can always be rebuilt.

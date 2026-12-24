@@ -20,7 +20,11 @@ const WATCH = (() => {
   const load = w => Promise.all(w.map(company)).then(cs => cs.filter(Boolean));
   const dataKey = ix => ix.prices + "|" + ix.filings;
   const evKey = e => e[0] + "|" + e[3] + "|" + e[1].join(";");
-  const snap = c => ({lens: Object.fromEntries(Object.entries(c.lens || {}).map(([z, v]) => [z, v[0]])), alarms: c.alarms || [], ev: (c.events || []).map(evKey), filed: c.filed});
+  const flowKey = r => [r[0], r[1], r[2], r[3], r[6]].join("|");
+  const snap = (c, ix) => ({lens: Object.fromEntries(Object.entries(c.lens || {}).map(([z, v]) => [z, v[0]])), alarms: c.alarms || [], ev: (c.events || []).map(evKey), filed: c.filed,
+    ins: (((c.ins || {}).rows) || []).map(r => [r[0], r[1], r[3], r[6]].join("|")),
+    cong: (((c.cong || {}).rows) || []).map(r => [r[0], r[1], r[4], r[5], r[6], r[7]].join("|")),
+    flow: ((((ix || {}).flow || {}).unusual) || []).filter(r => r[0] === c.t).map(flowKey)});
   const upto = (px, d) => { let i = -1; for (let k = 0; k < px.end.length && px.end[k] <= d; k++) i = k; return i; };   // the last close on or before d
   const move = (px, i) => i >= 0 && i < px.v.length - 1 && px.v[i] > 0 ? px.v[px.v.length - 1] / px.v[i] - 1 : null;
 
@@ -56,6 +60,23 @@ const WATCH = (() => {
     if (old && old.lens) for (const [z, v] of Object.entries(c.lens || {})) { const was = old.lens[z], now = v[0];
       if (has(was) && has(now) && Math.abs(now - was) >= MOVE) add(c.price_date, `${LENSES[z] || z} score ${now > was ? "rose" : "fell"} from ${was} to ${now}, against its industry`, now < was, "score"); }
     if (old && old.alarms) for (const a of c.alarms || []) if (!old.alarms.includes(a)) add(c.price_date, "New warning: " + a, true, "warning");
+    // congress and insider trades, and unusual option contracts from the latest market feed
+    const oldCong = old && old.cong ? new Set(old.cong) : null;
+    for (const r of (((c.cong || {}).rows) || [])) {
+      const key = [r[0], r[1], r[4], r[5], r[6], r[7]].join("|"), disc = r[7];
+      if (oldCong ? !oldCong.has(key) && disc > late : disc > base.date) {
+        const lo = has(r[5]) ? usd(r[5]) : null, hi = has(r[6]) ? usd(r[6]) : null, amount = lo && hi ? ` (${lo}–${hi})` : lo ? ` (over ${lo})` : hi ? ` (up to ${hi})` : "";
+        add(disc, `Congress: ${r[1]} (${r[2]}${r[3] && r[3] !== "–" ? ", " + r[3].toLowerCase() : ""}) ${r[4] === "B" ? "bought" : "sold"}${amount}`, false, "congress");
+      }
+    }
+    const oldIns = old && old.ins ? new Set(old.ins) : null;
+    for (const r of (((c.ins || {}).rows) || [])) if (r[3] === "P") {
+      const key = [r[0], r[1], r[3], r[6]].join("|"), d = r[0];
+      if (oldIns ? !oldIns.has(key) && d > late : d > base.date) add(d, `Insider buy: ${r[1]} (${r[2]}) bought ${usd(r[6])}`, false, "insider");
+    }
+    const oldFlow = old && old.flow ? new Set(old.flow) : null, flow = (((ix || {}).flow || {}).unusual) || [], mine = flow.filter(r => r[0] === c.t);
+    const showFlow = oldFlow ? mine.filter(r => !oldFlow.has(flowKey(r))) : mine.slice(0, 3);
+    for (const r of showFlow) add(((ix || {}).flow || {}).at || ix.prices, `Options activity: ${r[3]} ${r[2] === "C" ? "call" : "put"} expiring ${day(r[1])}, volume ${num(r[6], 0)} against ${num(r[7], 0)} open, ${usd(r[8])} premium`, false, "options");
     return out.sort((a, b) => b.date.localeCompare(a.date));
   }
 
@@ -89,7 +110,7 @@ const WATCH = (() => {
     let ix, cs;
     try { ix = await index(); cs = await load(w); } catch { return P.replaceChildren(title, h("p", {}, "Couldn't load the data. Reload the page to try again.")); }
     const seen = read("watch-seen", null), base = baseFor(ix, seen), since = stamp(ix, w);
-    const all = {...(seen && seen.snap || {})}; for (const c of cs) all[c.t] = snap(c);
+    const all = {...(seen && seen.snap || {})}; for (const c of cs) all[c.t] = snap(c, ix);
     for (const t of Object.keys(all)) if (!w.includes(t)) delete all[t];
     write("watch-seen", {at: ix.prices, data: dataKey(ix), snap: all, base});
     write("watch-count", {key: [dataKey(ix), dataKey(ix), w.join(",")].join("#"), n: 0});
@@ -109,7 +130,7 @@ const WATCH = (() => {
   function whatsNew(cs, base, ix) {
     const items = cs.map(c => [c, news(c, base, ix)]).filter(x => x[1].length), n = items.reduce((s, x) => s + x[1].length, 0);
     const when = base.first ? `Your first visit, so the last two weeks: since ${day(base.date)}.` : `Since your last visit, when prices were as of ${day(base.date)}.`;
-    const rule = h("p", {class: "muted small"}, `Shows new filings and accounts, a move of ${100 * DAY}% or more in a day or ${100 * SINCE}% since your last visit, a lens score that moved ${MOVE} points or more, and a new warning. Red marks bad news or a fall.`);
+    const rule = h("p", {class: "muted small"}, `Shows new filings and accounts, a move of ${100 * DAY}% or more in a day or ${100 * SINCE}% since your last visit, a lens score that moved ${MOVE} points or more, a new warning, new congressional or insider purchases, and new unusual option activity. Red marks bad news or a fall.`);
     if (!n) return [h("h2", {}, "What's new"), h("p", {}, `Nothing new. ${when}`), rule];
     return [h("h2", {}, `What's new: ${n} item${n === 1 ? "" : "s"}`), h("p", {class: "muted"}, when),
       h("div", {class: "wnews"}, items.map(([c, list_]) => h("div", {class: "box"},

@@ -1,11 +1,14 @@
 """Price gaps between a company's listings on different exchanges, for the Arbitrage page (web/arbitrage.html).
 
-    python scripts/build_arbitrage.py      # writes data/derived/stock-lookup/site/arb.json from the newest raw/yahoo-crosslist/ folder
+    python scripts/build_arbitrage.py      # writes data/derived/stock-lookup/site/arb.json from the newest raw/yahoo-crosslist/ and raw/crypto-stocks/ folders
 
-For each pair (stockapp/crosslist.py): the other listing's close in dollars (at that day's exchange rate, times the shares in one US
-share) against the US close. The gap is how far the US share sits above (+) or below (-) that. Every pair is checked before it is
+For each pair (stockapp/crosslist.py), and for each crypto listing of a US stock (stockapp/crypto_stocks.py): the other listing's
+close in dollars (at that day's exchange rate, times the shares in one US share; one token or perpetual per share for crypto) against
+the US close. Crypto rows also carry the venue's order-book depth within 1% of the best price and the estimated slippage on a $10,000
+order (computed at fetch time). The gap is how far the US share sits above (+) or below (-) that. Every pair is checked before it is
 shown, and a pair that fails is listed with the reason instead of being shown with figures that can't be trusted:
-  - both listings have prices, a year or so in common, and a price in the last few days;
+  - both listings have prices, enough days in common (about six months for cross-listed pairs, three for crypto), and a price in
+    the last few days;
   - the two move together week to week (else one of them is probably a different share);
   - the stated ratio fits the prices: if the gap would be over 25%, the ratio has probably changed, so the pair is shown against
     its own usual level only; a pair with no stated ratio takes a round ratio within 1.5% of the prices, or the same;
@@ -28,12 +31,15 @@ import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import stockapp  # noqa: E402
-from stockapp import crosslist  # noqa: E402
+from stockapp import crosslist, crypto_stocks  # noqa: E402
+
+us_key = crypto_stocks.key
 
 OUT = stockapp.DERIVED / "stock-lookup" / "site" / "arb.json"
 SHOW_DAYS = 520            # about two years of the gap on the page
 USUAL_DAYS = 250           # the usual gap: its median over about a year
 MIN_DAYS = 120             # fewest days in common
+MIN_DAYS_CRYPTO = 60       # crypto venues are newer: about three months of common days is enough
 STALE_DAYS = 6             # calendar days a listing may go without a price before the pair is left out
 MIN_CORR = .5              # weekly moves of the two over the last year
 RATIO_SLACK = .25          # a stated ratio further than this from the prices has probably changed
@@ -120,9 +126,15 @@ def last_step(ratio: pd.Series) -> pd.Timestamp | None:
 
 
 def pair(close: dict, cur: dict, group: str, us: str, other: str, stated: float | None, note: str, newest: pd.Timestamp,
-         sharadar: dict | None = None) -> dict:
+         sharadar: dict | None = None, exchange: str | None = None, us_exchange: str | None = None,
+         extra: dict | None = None, min_days: int = MIN_DAYS) -> dict:
     """The page's figures for one pair, or {"why": ...} when a check fails."""
-    base = {"group": group, "us": us, "other": other, "exchange": EXCHANGE.get(other.rsplit(".", 1)[-1], other), "note": note or None}
+    base = {"group": group, "us": us, "other": other,
+            "exchange": exchange or EXCHANGE.get(other.rsplit(".", 1)[-1], other), "note": note or None}
+    if us_exchange:
+        base["us_exchange"] = us_exchange
+    if extra:
+        base.update(extra)
     a, b = close.get(us), in_usd(close, other, cur.get(other))
     a, differ = us_closes(a, (sharadar or {}).get(us))
     if a is None or b is None:
@@ -132,7 +144,7 @@ def pair(close: dict, cur: dict, group: str, us: str, other: str, stated: float 
         if (newest - s.index[-1]).days > STALE_DAYS:
             return base | {"why": f"{sym} has had no price since {s.index[-1].date()}"}
     d = pd.concat([a.rename("us"), b.rename("home")], axis=1, sort=True).dropna()
-    if len(d) < MIN_DAYS:
+    if len(d) < min_days:
         return base | {"why": f"only {len(d)} days with prices on both, too few to know the usual gap"}
     ratio, bad = drop_bad_prints(d["us"] / d["home"])
     if differ is not None:
@@ -168,37 +180,112 @@ def pair(close: dict, cur: dict, group: str, us: str, other: str, stated: float 
                    "last_us": str(a.index[-1].date()), "last_other": str(b.index[-1].date()), "days": len(gap), "series": show}
 
 
-def names() -> dict[str, str]:
+def companies() -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    """(name by US ticker, US ticker by normalized key, US exchange by normalized key) from the built lookup."""
     p = stockapp.DERIVED / "stock-lookup" / "site" / "index.json"
     try:
-        return {r[0]: r[1] for r in json.loads(p.read_text())["list"]}
+        d = json.loads(p.read_text())
     except (OSError, ValueError, KeyError):
-        return {}
+        return {}, {}, {}
+    nm = {r[0]: r[1] for r in d.get("list", [])}
+    by_key = {us_key(t): t for t in nm}
+    for k, t in (d.get("alias") or {}).items():
+        if t in nm:
+            by_key.setdefault(us_key(k), t)
+    ex = {}
+    q = stockapp.DERIVED / "stock-lookup" / "tickers.parquet"
+    if q.is_file():
+        import pyarrow.parquet as pq
+        t = pq.read_table(q, columns=["ticker", "table", "isdelisted", "exchange"]).to_pandas()
+        t = t[(t["table"] == "stocks") & (t["isdelisted"] == "N") & t["ticker"].notna()]
+        for r in t.itertuples(index=False):
+            ex.setdefault(us_key(r.ticker), r.exchange)
+    return nm, by_key, ex
+
+
+def names() -> dict[str, str]:
+    return companies()[0]
+
+
+def crypto_folder() -> pathlib.Path | None:
+    try:
+        return stockapp.newest("crypto-stocks/*/meta.json").parent
+    except SystemExit:
+        return None
+
+
+def load_crypto(folder: pathlib.Path) -> tuple[list[tuple[dict, pd.Series]], dict]:
+    """The crypto raw folder's listings: [(metadata, close series)] and its meta."""
+    meta = json.loads((folder / "meta.json").read_text())
+    out = []
+    for p in meta.get("pairs", []):
+        f = folder / p.get("file", "")
+        if not f.is_file():
+            continue
+        x = pd.read_csv(f, parse_dates=["date"], index_col="date")
+        s = x["close"].where(x["close"] > 0)
+        if "volume" in x:
+            s = s.where(~((x["volume"] == 0) & (s == s.shift())))
+        out.append((p, s.dropna()))
+    return out, meta
+
+
+def crypto_pairs(items: list[tuple[dict, pd.Series]], by_key: dict[str, str], ex: dict[str, str],
+                 sh: dict[str, pd.Series], newest: pd.Timestamp) -> list[dict]:
+    """Crypto listings whose token maps to a US stock, one row per venue."""
+    rows = []
+    for p, s in items:
+        us = by_key.get(p.get("us_key"))
+        if not us or us not in sh or not p.get("other"):
+            continue
+        other = p["other"]
+        rows.append(pair({other: s}, {other: "USD"}, p.get("group", "crypto"), us, other, 1.0, p.get("note") or "", newest,
+                         sharadar={us: sh[us]}, exchange=p.get("exchange"), us_exchange=ex.get(us_key(us)),
+                         extra={"issuer": p.get("issuer"), "venue": p.get("venue"), "kind": p.get("kind"), "crypto": True,
+                                "book": p.get("book")},
+                         min_days=MIN_DAYS_CRYPTO))
+    return rows
 
 
 def build(folder: pathlib.Path) -> dict:
     close, meta = load(folder)
-    newest = max(s.index[-1] for k, s in close.items() if not k.endswith("=X"))
-    sh = sharadar_closes(sorted({p[1] for p in meta["pairs"]}))
+    cfolder = crypto_folder()
+    citems, cmeta = load_crypto(cfolder) if cfolder else ([], {})
+    crypto_newest = max((s.index[-1] for _, s in citems if len(s)), default=None)
+    newest = max([s.index[-1] for k, s in close.items() if not k.endswith("=X")]
+                 + ([crypto_newest] if crypto_newest is not None else []))
+    nm, by_key, ex = companies()
+    crypto_us = sorted({by_key.get(p.get("us_key")) for p, _ in citems if by_key.get(p.get("us_key"))})
+    sh = sharadar_closes(sorted({p[1] for p in meta["pairs"]} | set(crypto_us)))
     if not sh:
         print("warning: no Sharadar prices to check the US closes against (scripts/extract.py first)")
-    rows = [pair(close, meta["currency"], *p, newest=newest, sharadar=sh) for p in meta["pairs"]]
+    rows = [pair(close, meta["currency"], *p, newest=newest, sharadar=sh,
+                 us_exchange=ex.get(us_key(p[1]))) for p in meta["pairs"]]
+    rows += crypto_pairs(citems, by_key, ex, sh, newest)
     shown = [r for r in rows if "why" not in r]
     days = sorted({d for r in shown for d in r["series"].index})[-SHOW_DAYS:]
-    nm = names()
     for r in shown:
         s = r.pop("series").reindex(days)
         r["gap"] = [None if pd.isna(v) else round(float(v) * 1e4) for v in s]           # basis points, on the shared days
     for r in rows:
         r["name"] = nm.get(r["us"])
-    return {"built": stockapp.captured_now(), "folder": folder.name, "prices_to": str(newest.date()), "days": [str(d.date()) for d in days],
-            "groups": crosslist.GROUPS, "pairs": [clean(r) for r in shown], "left_out": [clean(r) for r in rows if "why" in r]}
+    groups = dict(crosslist.GROUPS)
+    for g, label in crypto_stocks.GROUPS.items():
+        if any(r.get("group") == g for r in shown):
+            groups[g] = label
+    return {"built": stockapp.captured_now(), "folder": folder.name, "prices_to": str(days[-1].date()) if days else str(newest.date()),
+            "days": [str(d.date()) for d in days], "groups": groups, "pairs": [clean(r) for r in shown],
+            "left_out": [clean(r) for r in rows if "why" in r], "notes": cmeta.get("notes", [])}
 
 
 def clean(r: dict) -> dict:
     def f(v):
         if isinstance(v, float):
             return None if not math.isfinite(v) else round(v, 5)
+        if isinstance(v, dict):
+            return {k: f(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [f(x) for x in v]
         return v
     return {k: f(v) for k, v in r.items()}
 

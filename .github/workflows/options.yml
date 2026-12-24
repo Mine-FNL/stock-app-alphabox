@@ -1,0 +1,52 @@
+# Listed option quotes and crypto stock perpetuals, fetched after the US market closes so the quotes are live (not premarket
+# zeros), stored on S3. The next Refresh data run (refresh.yml) builds them into the site: this job only fetches the raw data.
+#   Mon-Fri 22:30 UTC   after the 16:00 New York close (winter 21:00 UTC, summer 20:00 UTC)
+#   by hand             Actions > Fetch option quotes > Run workflow
+name: Fetch option quotes
+
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: options
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  options:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools (zsh runs the upload script)
+        run: sudo apt-get update -q && sudo apt-get install -yq zsh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Python environment
+        run: make setup
+
+      - name: AWS key
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-northeast-1
+
+      - name: Fetch listed option chains and store them on S3
+        run: |
+          .venv/bin/python scripts/fetch.py options
+          scripts/sync_s3.sh push
+
+      - name: Fetch crypto stock perpetuals and recent liquidations, store them on S3
+        run: |
+          .venv/bin/python scripts/fetch.py perps
+          scripts/sync_s3.sh push

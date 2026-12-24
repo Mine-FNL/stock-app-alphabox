@@ -133,7 +133,8 @@ def interest() -> pd.DataFrame:
 
 
 def volume() -> pd.DataFrame:
-    """Every stored day: date, key, short (shares sold short), total (all shares traded), on the venues reporting to FINRA."""
+    """Every stored day: date, key, short (shares sold short), total (all shares traded), on FINRA's off-exchange reporting
+    venues (its Trade Reporting Facilities, ADF and ORF). The consolidated file CNMS holds their combined volume."""
     parts = []
     for p in files():
         if p.name == "shvol.zip":

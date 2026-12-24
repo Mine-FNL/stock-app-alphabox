@@ -22,8 +22,7 @@ is worked out and kept in the visitor's own browser. Live at https://stock-app.t
 
 ## The pages
 
-The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings ·
-Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
+The top bar on every page: the AlphaBox mark (back to the home), **Market Overview · Research · Watchlist · Rankings · IPOs · Portfolio risk**, and "Prices as of <date>". The Data page is not in the bar. A search box on Market Overview, Research and
 Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/` focuses it and `?` lists the codes.
 
 ### Market Overview (the home, `index.html`)
@@ -37,6 +36,12 @@ Watchlist takes a ticker, a name, or a ticker plus a screen code (`AAPL RV`); `/
   measure between two values, by sector, industry and size. The address holds the screen, so it can be bookmarked or shared.
 - **Filings worth a look:** the market's recent 8-Ks and ownership filings, filterable by All, Bad news, Activist stakes,
   Deals.
+- **Dark pools and off-exchange trading:** the market's off-exchange share of trading and the companies with the most, with each
+  company's own daily history on its Price screen. FINRA reports dark pools, wholesalers and other off-exchange venues together.
+- **Options activity:** estimated premium traded across the liquid names from the latest option quotes, the largest contracts,
+  contracts whose volume is high against open interest, and a per-company summary, each opening the company's Options screen.
+- **Insider buying, most shorted and Congress trading:** market-wide feeds of insider purchases, the most shorted companies and
+  the latest share purchases and sales members of Congress disclosed, each opening the company's sheet.
 - **Compare** (`#:compare?t=AAPL,MSFT`): up to five companies side by side, the best in each row marked, their returns on one
   chart.
 - **Company screens:** the list of codes.
@@ -49,16 +54,17 @@ jumps between them:
 
 | Screen | Code | What it shows |
 |---|---|---|
-| Summary | DES | "What stands out": the case for (In its favour) and against (Worth a question), each with "Why →" to the figure; the 1-year return; key data; the lens scores; the price chart; your notes |
+| Summary | DES | "What stands out": the case for (In its favour) and against (Worth a question), each with "Why →" to the figure; the 1-year return; key data; the lens scores; the price chart; your notes; near results, what Kalshi and Polymarket expect for the next quarter |
 | Factor lenses | LENS | Six lens scores (below), each open to its measures, their workings, history and full peer ranking |
-| Latest quarter | ERN | The latest results against the quarter before and the year before, and how the price reacted to past results |
+| Latest quarter | ERN | The latest results against the quarter before and the year before, how the price reacted to past results, and near the next results what Kalshi and Polymarket expect (earnings, revenue, guidance, results date), with every threshold priced |
 | Valuation | VAL | Multiples now and in history, and the growth today's price needs |
 | Financials | FA | The accounts by quarter or year; any row drawn as a chart |
 | Debt and accounts | DEBT | Debt, cash, where the money went, warning scores (Piotroski and others); every bond the company has sold (coupon, maturity, price, conversion price, amount, what falls due each year); financing filings; likely convertibles; debt by quarter; other listed share classes |
-| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500, and liquidation levels: if the price falls or rises to a level, the call price for a 1.5×, 2×, 3× or 4× long or short from today's close at standard upkeep (25% long, 30% short), with how often the stock has fallen that far from a high (or risen that far from a low) |
+| Price | GP | A TradingView-style chart (candles, volume, 50/200-day averages, day/week/month bars, ranges 3M to All back to 1998, log scale, the S&P 500 to compare), returns and risk against the S&P 500, short selling and dark pools (FINRA off-exchange share of trading, recent days and short sales within it), and liquidation levels: if the price falls or rises to a level, the call price for a 1.5×, 2×, 3× or 4× long or short from today's close at standard upkeep (25% long, 30% short), with how often the stock has fallen that far from a high (or risen that far from a low) |
 | Volatility | VOL | Worked out in the browser from the daily bars (`web/vol.js`), not option prices: the vol cone (1 week to 1 year against the past 10 years), a heatmap of volatility at each horizon over 5 years or since 1998, five estimators (close-to-close, Parkinson, Garman-Klass, Rogers-Satchell, Yang-Zhang), and a model surface: GARCH(1,1) sets each expiry's level, options priced on 10,000 paths replaying the stock's own past moves give the smile. Labelled as not market prices |
+| Options | OPT | `web/options.js`: the expiry calendar with triple/quadruple witching dates highlighted (third Friday of March, June, September and December, moved to Thursday on a holiday) and this stock's own witching-day volume and moves; option pricing with a payoff picture and the volatility smile; a **Layman / Professional** switch (Greeks, Black-Scholes inputs, full chain); **Model / Market quotes** source switch (model from GARCH + filtered historical simulation, or real quotes for the liquid names from `stock-data/options/`); leveraged liquidation levels and the selected position on a simulated path fan with major expiry dates marked; open interest and gamma by strike, max pain; and recent forced liquidations on OKX stock perpetuals with Hyperliquid open interest and funding |
 | Peers | RV | Every peer, sorted any way, and a plot of any two measures |
-| Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad |
+| Filings | CF | What the company has told the SEC: 8-K events in plain words, flagged when bad; insider trading from Form 4; and share purchases and sales members of Congress disclosed, with amounts as ranges, disclosure dates and filing links |
 | Full report | ALL | Everything on one page, to read through or print |
 
 **The six lenses** and their measures (each scored as a percentile, 0 to 100, against the company's industry, or its sector
@@ -78,13 +84,21 @@ measures don't apply.
 ### Watchlist (`watchlist.html`)
 
 - **What's new since your last visit:** for each company, new filings and accounts, a move of 5% or more in a day or 10% since
-  the last visit, a lens score that moved 10 points or more, and new warnings; bad news and falls in red. The first visit shows
-  the last two weeks.
+  the last visit, a lens score that moved 10 points or more, new warnings, new congressional or insider purchases, and new
+  unusual option activity; bad news and falls in red. The first visit shows the last two weeks.
 - **Your companies:** price; change over a day, a week, a month and a year; change since you added it; four lens scores; your
   note; a button to take it off; "Compare them side by side".
 - **Recent filings** of your companies over 90 days.
 - **The tab's count:** every page's Watchlist tab shows "N new" until you open the page.
 - All of it stays in the browser (localStorage); another device keeps its own list.
+
+### Recent IPOs (`ipos.html`)
+
+Companies still listed that first traded in the past three years and have a research sheet: listing date, first-day close,
+first-day open-to-close move, price now, total return since the first close, last year's return, market value and sector.
+Filter by period (3 months to 3 years) and sector; sort any column; tiles show the count, median return, share above their
+first-day close and the best and weakest since listing, with a chart of listings by month. Includes ordinary IPOs, SPACs,
+direct listings and up-listings; companies since delisted or bought out are not in the data.
 
 ### Rankings (`rankings.html`)
 
@@ -124,7 +138,7 @@ private document describing it.
 | `GET /api/v1/meta` | Data dates, lenses, metric definitions, sections, factors |
 | `GET /api/v1/search?q=apple` | Tickers by ticker or name (BRK-B finds BRK.B) |
 | `GET /api/v1/stocks/{ticker}` | A company: profile, price, figures, metrics with percentiles, lens scores, returns, findings |
-| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, quality, raw |
+| `GET /api/v1/stocks/{ticker}/{section}` | summary, financials, valuation, prices?days=N, peers, filings, insiders, liquidity, short, congress, predictions, quality, raw |
 | `GET /api/v1/rankings?lens=value&vs=peer&...` | Companies ranked by a lens, metric, size or return |
 | `POST /api/v1/portfolio/risk` | The risk page's sums for a posted portfolio (also a broker export); keeps nothing |
 

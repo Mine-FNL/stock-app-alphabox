@@ -19,7 +19,7 @@
 <div id="page"></div>
 </main><div id="tip" hidden></div><dialog id="help"></dialog>
 <script src="ui.js"></script>
-<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="margin.js"></script>
+<script src="pricechart.js"></script><script src="debt.js"></script><script src="vol.js"></script><script src="options.js"></script><script src="margin.js"></script>
 <script src="find.js"></script>
 <script src="research.js"></script>
 <script>
@@ -43,7 +43,7 @@ function keyData() {
 function summary() {
   const q = C.quarters, lab = z => MON[z.slice(5, 7) - 1] + " " + z.slice(2, 4);
   return [...facts(), PriceChart(C.t, {small: true}), h("div", {class: "front"}, h("div", {}, ...readout(), h("h2", {}, lensTitle()), lensBars(), openTab("lens", "Open the lenses, down to each measure"),
-      h("h2", {}, quarterTitle()), chart({x: q.end, lab, full: day, series: [{name: "Revenue", v: q.revenue, col: S1}], kind: "col", fmt: big, w: 800, name: "Revenue by quarter"}), h("p", {class: "muted small"}, `Revenue by quarter, ${C.currency}`), openTab("ern", "Open the latest quarter"),
+      h("h2", {}, quarterTitle()), chart({x: q.end, lab, full: day, series: [{name: "Revenue", v: q.revenue, col: S1}], kind: "col", fmt: big, w: 800, name: "Revenue by quarter"}), h("p", {class: "muted small"}, `Revenue by quarter, ${C.currency}`), openTab("ern", "Open the latest quarter"), ...predictions(),
       h("h2", {}, valueTitle()), openTab("val", "Open the valuation, and what growth the price assumes")),
     h("div", {class: "side"}, keyData(), h("p", {class: "small muted"}, "Tap a figure's name to see what's behind it.")))];
 }
@@ -56,6 +56,58 @@ function quarterTitle() {
   const {q, qy} = C; if (!q) return "No quarterly accounts held"; const g = chg(q.revenue, qy && qy.revenue), e = chg(q.epsdil, qy && qy.epsdil);
   return !has(g) ? `The latest quarter, to ${day(q.end)}` : `Latest quarter: sales ${g >= 0 ? "up" : "down"} ${pct(Math.abs(g), 0)} on a year earlier` + (has(e) ? `, earnings a share ${e >= 0 ? "up" : "down"} ${pct(Math.abs(e), 0)}` : q.epsdil < 0 ? ", at a loss" : "");
 }
+// What Kalshi and Polymarket expect for the next quarterly results (scripts/build_predictions.py)
+function predLevel(g, v) {
+  if (!has(v)) return "–";
+  if (g.u === "usd") return usd(v);
+  if (g.u === "pct") return num(v, Math.abs(v - Math.round(v)) < .005 ? 0 : 2) + "%";
+  if (g.u === "num") return num(v, Math.abs(v) < 10 ? 2 : Math.abs(v - Math.round(v)) < .005 ? 0 : 1);
+  return num(v);
+}
+function predSummary(g) {
+  const rows = (g.rows || []).filter(r => has(r[2])); if (!rows.length) return "–";
+  const lvl = v => predLevel(g, v), top = rows.reduce((a, b) => b[2] > a[2] ? b : a);
+  if (g.t === "beat") return has(rows[0][0]) ? `${pct(rows[0][2], 0)} chance of beating ${lvl(rows[0][0])} consensus` : `${pct(rows[0][2], 0)} chance of beating expectations`;
+  if (g.t === "above") {
+    if (rows.length === 1) return `${pct(rows[0][2], 0)} chance above ${lvl(rows[0][0])}`;
+    if (has(g.med)) {
+      const near = rows.filter(r => has(r[0])).reduce((a, b) => Math.abs(b[2] - .5) < Math.abs(a[2] - .5) ? b : a);
+      return `Median ${lvl(g.med)} · ${pct(near[2], 0)} above ${lvl(near[0])}`;
+    }
+    const ps = rows.map(r => r[2]);
+    if (Math.max(...ps) - Math.min(...ps) < .02) return "Quotes near 50% at every level";
+    const near = rows.filter(r => has(r[0])).reduce((a, b) => Math.abs(b[2] - .5) < Math.abs(a[2] - .5) ? b : a);
+    return `${pct(near[2], 0)} chance above ${lvl(near[0])}`;
+  }
+  if (g.t === "range") {
+    const r = top, span = has(r[0]) && has(r[1]) ? `${lvl(r[0])} to ${lvl(r[1])}` : !has(r[0]) && has(r[1]) ? `under ${lvl(r[1])}` :
+      has(r[0]) && !has(r[1]) ? `${lvl(r[0])} or more` : (r[3] || "–");
+    return `Most likely ${span} (${pct(r[2], 0)})`;
+  }
+  if (g.t === "date") return `${top[3] || "–"} most likely (${pct(top[2], 0)})`;
+  if (g.t === "yes") return `${pct(top[2], 0)} chance: ${top[3] || "yes"}`;
+  return `${pct(top[2], 0)} chance`;
+}
+function predictions() {
+  const P = C.pred; if (!P || !P.g || !P.g.length) return [];
+  const groups = P.g, periods = [...new Set(groups.map(g => g.q).filter(Boolean))];
+  const venue = g => g.url ? h("a", {href: g.url, target: "_blank", rel: "noreferrer"}, g.v) : g.v;
+  const main = table(["What", "Results", "Market", "Implied expectation"], groups.map(g => [
+    h("td", {class: "l"}, g.n), g.q || "–", h("td", {}, venue(g)), predSummary(g)]));
+  const every = groups.flatMap(g => (g.rows || []).filter(r => has(r[2])).map(r => {
+    let level;
+    if (g.t === "date") level = r[3] || "–";
+    else if (g.t === "yes") level = "Yes";
+    else if (g.t === "beat") level = has(r[0]) ? `Beats ${predLevel(g, r[0])} consensus` : "Beats consensus";
+    else if (g.t === "range") level = has(r[0]) && has(r[1]) ? `${predLevel(g, r[0])} to ${predLevel(g, r[1])}` :
+      !has(r[0]) && has(r[1]) ? `Under ${predLevel(g, r[1])}` : has(r[0]) && !has(r[1]) ? `${predLevel(g, r[0])} or more` : (r[3] || "–");
+    else level = has(r[0]) ? `Above ${predLevel(g, r[0])}` : (r[3] || "–");
+    return [h("td", {class: "l"}, g.n), g.q || "–", h("td", {}, venue(g)), level, pct(r[2], 0)];
+  }));
+  return [h("h2", {}, periods.length === 1 ? `What prediction markets expect for ${periods[0]}` : "What prediction markets expect"), main,
+    every.length && h("details", {}, h("summary", {}, `Every level priced (${every.length})`), table(["What", "Results", "Market", "Level", "Chance"], every)),
+    how("Chance is the venue's quoted probability. For a ladder of thresholds, the median is the level where the chance crosses 50%.")];
+}
 function quarter() {
   const {q, qy, qp} = C; if (!q) return [h("h2", {}, quarterTitle())];
   const m = (r, a, b = "revenue") => r && has(r[a]) && r[b] > 0 ? r[a] / r[b] : null, months = qp ? Math.round((Date.parse(q.end) - Date.parse(qp.end)) / 2.63e9) : 3;
@@ -66,6 +118,7 @@ function quarter() {
   const Q = C.quarters, r = C.reactions, lab = z => { const [y, mo] = z.split("-"); return MON[mo - 1] + " " + y.slice(2); };
   return [h("h2", {}, title), months > 4 && h("p", {class: "note"}, `Reports every ${months} months; "quarter" means the latest report.`),
     table(["", day(q.end.slice(0, 7)), "Quarter before", "Year before", "On the quarter", "On the year"], rows),
+    ...predictions(),
     h("div", {class: "two"}, box("Revenue by quarter", C.currency, chart({x: Q.end, lab, full: day, series: [{name: "Revenue", v: Q.revenue, col: S1}], kind: "col", fmt: big, name: "Revenue by quarter"})),
       box("Earnings a share by quarter", "diluted, " + C.currency, chart({x: Q.end, lab, full: day, series: [{name: "Earnings a share", v: Q.epsdil, col: S1}], kind: "col", fmt: v => num(v), name: "Earnings a share by quarter"})),
       r.length > 1 && box(`Results moved the stock ${pct(med(r.map(z => Math.abs(z[1]))))} either way, typically`, "two-day move, percent", chart({x: r.map(z => z[0]), lab, full: day, series: [{name: "Stock", v: r.map(z => z[1]), col: S1}, {name: "Less the S&P 500", v: r.map(z => z[2]), col: S2}], kind: "col", fmt: v => pct(v), tip: v => sgn(v), name: "Stock move around each results release"}))),
@@ -266,6 +319,20 @@ function shorts() {
     "Short share of trading: shares sold short divided by all shares traded, on the trading venues that report to FINRA. Market makers sell short all day to fill buy orders, so it sits near half for most stocks. Read it against its own past, not as a bet against the company."));
   return out;
 }
+// dark pools and off-exchange trading, from FINRA and the daily bars (scripts/build_dark.py)
+function dark() {
+  if (!("dark" in C)) return []; const D = C.dark;
+  if (!D) return [h("h2", {}, "Dark pools and off-exchange trading"), h("p", {class: "muted"}, "No recent FINRA off-exchange figures for this stock.")];
+  const mon = x => MON[+x.slice(5, 7) - 1] + " " + x.slice(2, 4), H = D.hist;
+  return [h("h2", {}, `Dark pools and off-exchange trading: ${pct(D.r20, 0)} of trading was off-exchange over the last 20 days`),
+    h("div", {class: "tiles"}, tile(pct(D.r20, 1), `off-exchange share, last 20 days${has(D.pr) ? `, more than at ${D.pr}% of companies` : ""}`),
+      tile(has(D.chg) ? sgn(D.chg, 1) : "–", "change from the 20 days before"), tile(pct(D.r63, 1), "off-exchange share, last 63 days"),
+      tile(has(D.sr20) ? pct(D.sr20, 0) : "–", "of that trading was short sales")),
+    h("div", {class: "box"}, h("h3", {}, "Off-exchange share of trading, each day"), h("div", {class: "muted small"}, `${pct(D.med, 0)} on a typical day this past year`),
+      chart({x: H.d, series: [{name: "Off-exchange share", v: H.v, col: S1}], zero: true, fmt: v => pct(v, 0), lab: mon, full: day, name: "Off-exchange share of trading each day"})),
+    how("Dark pools, wholesalers and other off-exchange venues report their trades to FINRA's trade reporting facilities. FINRA publishes the total volume reported there each day, and the short sales within it. The share here is that off-exchange volume against all shares traded that day. FINRA does not separate dark pools from wholesalers' internalised orders, so this covers the whole off-exchange market.",
+      "Short sales are a large part of off-exchange volume because market makers sell short to fill buy orders. Read the off-exchange share against its own past: a rising share means more trading is happening away from the exchanges.")];
+}
 function nearest() {
   if (!C.peers.length) return []; const k = C.financial ? [["pb", "Price to book", v => mult(v)], ["roe", "Return on equity", v => pct(v, 0)]] : [["evebitda", "EV / EBITDA", v => mult(v)], ["opm", "Operating margin", v => pct(v, 0)], ["roic", "Return on capital", v => pct(v, 0)]];
   const row = (p, me) => h("tr", {class: me ? "me" : ""}, h("td", {}, me ? p.t : h("a", {href: to(AT.tab === "all" ? "des" : AT.tab, "", p.t), title: p.name}, p.t)), h("td", {class: "l co"}, short(p.name)), h("td", {}, usd(p.cap)), h("td", {}, pe(p.pe, p.ey)), k.map(([z, , f]) => h("td", {}, f(p[z]))), h("td", {}, sgn(p.rev_g, 0)), h("td", {}, sgn(p.y1, 0)));
@@ -329,6 +396,23 @@ function insiders() {
     how("Directors, officers and holders of over 10% must report each trade on Form 4 within two business days. Only buying and selling in the market counts here: awards, option exercises, shares withheld for tax and gifts are left out.",
       "Insiders sell for many reasons, such as taxes, spreading their wealth, or a plan fixed months ahead (10b5-1). Buying with their own money is rarer, and usually read as telling more. A trade split across several prices on one form shows as one row, at the average price.")];
 }
+// congressional trading, from House and Senate disclosures (scripts/build_congress.py): bands are the middle of the disclosed range
+function congress() {
+  if (!("cong" in C)) return []; const Q = C.cong;
+  if (!Q) return [h("h2", {}, "Congress trading"), h("p", {class: "muted"}, "No disclosed purchases or sales in the last two years.")];
+  const y = Q.y, mo = Q.m, band = (lo, hi) => !has(lo) ? (has(hi) ? "up to " + usd(hi) : "–") : !has(hi) ? "over " + usd(lo) : lo === hi ? usd(lo) : `${usd(lo)}–${usd(hi)}`;
+  const people = (n, word) => `${n} member${n === 1 ? "" : "s"} ${word}`;
+  return [h("h2", {}, y.buys + y.sells ? `Congress trading: ${usd(y.bought || 0)} bought, ${usd(y.sold || 0)} sold in the last year` : "Congress trading: none in the last year"),
+    h("div", {class: "tiles"}, tile(usd(y.bought || 0), `bought by ${people(y.buyers, "buying")}`), tile(usd(y.sold || 0), `sold by ${people(y.sellers, "selling")}`),
+      tile(String(y.buys), "purchase reports"), tile(String(y.sells), "sale reports")),
+    h("div", {class: "box"}, h("h3", {}, "Estimated dollars bought and sold by members of Congress, each month"), h("div", {class: "muted small"}, "Buying above the line, selling below"),
+      chart({x: mo.end, series: [{name: "Bought", v: mo.bought, col: S1}, {name: "Sold", v: mo.sold.map(v => has(v) ? -v : v), col: S3}], kind: "col", w: 960, h: 220, fmt: v => usd(Math.abs(v)), lab: x => MON[+x.slice(5) - 1], full: x => day(x), name: "Estimated dollars bought and sold by members of Congress each month"})),
+    table(["Traded", h("span", {class: "l"}, "Member"), h("span", {class: "l"}, "Chamber"), h("span", {class: "l"}, "Owner"), h("span", {class: "l"}, "Trade"), "Amount", "Disclosed", ""],
+      Q.rows.map(([d, who, chamber, owner, a, lo, hi, filed, url]) => [day(d), h("td", {class: "l"}, who), h("td", {class: "l small"}, chamber), h("td", {class: "l small"}, owner || "–"),
+        h("td", {class: "l " + (a === "B" ? "up" : "down")}, a === "B" ? "Bought" : "Sold"), band(lo, hi), day(filed), h("a", {href: url, target: "_blank", rel: "noreferrer"}, "Filing ↗")])),
+    how("Members of Congress must disclose share purchases and sales under the STOCK Act, usually within 45 days. The law asks for a dollar range, not the exact amount; the totals and chart use the middle of each range, so they are rough. Owners are the member, a spouse, a joint account or a dependent child.",
+      "The date shown is when the trade happened, not when it became public; check the disclosure date when judging what was known.")];
+}
 function statements() {
   const rows = [["Revenue", "revenue"], ["Gross profit", "gp"], ["Research", "rnd"], ["Sales and admin costs", "sgna"], ["Operating profit", "opinc"], ["Net profit", "netinccmn"], ["Earnings a share, diluted", "epsdil"], ["Dividends a share", "dps"], ["Cash from operations", "ncfo"], ["Capital spending", "capex"], ["Free cash flow", "fcf"], ["Stock-based pay", "sbcomp"], ["Cash", "cashneq"], ["Debt", "debt"], ["Equity", "equity"], ["Diluted shares", "shareswadil"]];
   const st = {per: "quarters", view: "amount", row: "revenue"}, hold = h("div", {}), PER = new Set(["epsdil", "dps", "shareswadil", "cashneq", "debt", "equity"]);
@@ -342,9 +426,9 @@ function statements() {
   draw(); return [h("h2", {}, "The accounts"), h("p", {class: "muted"}, `${C.currency}, as first reported, adjusted for share splits.`), hold];
 }
 
-const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...margin(), ...liquidity(), ...shorts()], vol: () => [VOL.section(C)], rv: peers, cf: () => [...filings(), ...insiders()], all: full};
+const SCREENS = {des: () => [...summary(), RESEARCH.note(C.t)], lens: lenses, ern: quarter, val: valuation, fa: () => [...statements(), ...business()], debt: () => [DEBT.bonds(C), ...balance(), DEBT.section(C), ...accounts()], gp: () => [...market(), ...margin(), ...liquidity(), ...shorts(), ...dark()], vol: () => [VOL.section(C)], opt: () => [OPTIONS.section(C)], rv: peers, cf: () => [...filings(), ...insiders(), ...congress()], all: full};
 function full() {
-  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Liquidation levels", margin], ["Trading", liquidity], ["Short selling", shorts], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
+  const part = [["What stands out", readout], ["Factor lenses", () => [h("h2", {}, lensTitle()), lensBars(), table(["Lens", h("span", {class: "l"}, "Measure"), "Now", "3 months ago", "Peer median", "Peers", "Market"], Object.keys(LENS).flatMap(z => kids(z).map(k => [LENS[z][0], h("td", {class: "l"}, h("a", {href: to("lens", k)}, IX.metrics[k][1])), val(k, C.m[k]), val(k, C.then && C.then.m[k]), val(k, C.rank[k][2]), C.rank[k][0] ?? "–", C.rank[k][1] ?? "–"])))]], ["Latest quarter", quarter], ["Valuation", valuation], ["Profitability", business], ["Balance sheet", balance], ["Bonds and financing", () => [DEBT.bonds(C), DEBT.section(C)]], ["Quality of the accounts", accounts], ["Share price", market], ["Liquidation levels", margin], ["Options", () => [OPTIONS.section(C)]], ["Trading", liquidity], ["Short selling", shorts], ["Dark pools and off-exchange trading", dark], ["Nearest peers", nearest], ["Recent filings", filings], ["Insider trading", insiders], ["Congress trading", congress], ["The accounts", statements]].map(([n, fn], i) => [n, "part" + i, fn()]).filter(q => q[2].filter(Boolean).length);
   return [...facts(), h("div", {class: "two report-index"},
     h("div", {class: "box contents noprint"},
       h("header", {}, h("h3", {}, "Contents"), h("button", {class: "btn", type: "button", onclick: () => print()}, glyph("print"), "Print or save as PDF")),
